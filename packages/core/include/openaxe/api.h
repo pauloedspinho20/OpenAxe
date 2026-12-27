@@ -641,6 +641,10 @@ void openaxe_set_rail_input_config(OpenAxeGraph* graph, int32_t port, int32_t hw
                                    int32_t muted);
 void openaxe_set_rail_output_config(OpenAxeGraph* graph, int32_t port, int32_t hw_code, float level,
                                     int32_t muted);
+// Outputs in use leave the rig together: each waits for the one with the slowest
+// path. 1 takes this port out of that, so it plays as early as it can and no other
+// waits for it. OUT 2..4 are in use when the interface has their hw_code. Default 0.
+void openaxe_set_rail_output_low_latency(OpenAxeGraph* graph, int32_t port, int32_t low_latency);
 int32_t openaxe_get_rail_input_hw_code(OpenAxeGraph* graph, int32_t port);
 int32_t openaxe_get_rail_output_hw_code(OpenAxeGraph* graph, int32_t port);
 float openaxe_get_rail_input_meter(OpenAxeGraph* graph, int32_t port);

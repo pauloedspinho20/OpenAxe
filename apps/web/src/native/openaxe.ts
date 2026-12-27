@@ -365,6 +365,7 @@ export interface OpenAxeBridge {
     hwCode: number
     level: number
     muted: boolean
+    lowLatency: boolean
   }): Promise<OpenAxeOk>
   /** `auditionPort` 0..3 plays a DI take into that input alone (-1 = live);
    * `liveMuted` silences IN 2-4; `tunerPort` is the input the tuner tap follows. */
@@ -801,7 +802,13 @@ class NativeBridge implements OpenAxeBridge {
   setRailInputConfig(args: { port: number; hwCode: number; trim: number; muted: boolean }) {
     return this.call<OpenAxeOk>('setRailInputConfig', args)
   }
-  setRailOutputConfig(args: { port: number; hwCode: number; level: number; muted: boolean }) {
+  setRailOutputConfig(args: {
+    port: number
+    hwCode: number
+    level: number
+    muted: boolean
+    lowLatency: boolean
+  }) {
     return this.call<OpenAxeOk>('setRailOutputConfig', args)
   }
   setRailLiveState(args: { auditionPort: number; liveMuted: boolean; tunerPort: number }) {
