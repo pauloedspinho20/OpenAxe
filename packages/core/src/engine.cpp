@@ -2188,6 +2188,7 @@ void AudioEngine::ClearTopology() {
     block_states_.clear();
   }
   has_looper_.store(false, std::memory_order_relaxed);
+  RestartPortGlides();  // the next rig opens at its own level
   RecomputeRouting();
 }
 
@@ -2246,6 +2247,8 @@ void AudioEngine::Reset(double sample_rate, int max_block_size) {
     rail_out_cfg_[static_cast<size_t>(p)].meter_hold = 0;
   }
   scene_gain_.assign(static_cast<size_t>(max_block_size), 1.0f);
+  port_gain_.assign(static_cast<size_t>(max_block_size), 1.0f);
+  RestartPortGlides();
   RecomputeRouting();
 }
 
@@ -2915,6 +2918,7 @@ void AudioEngine::Process(const float* const* input, int input_channels, float* 
     const int hw_code = cfg.hw_code.load(std::memory_order_relaxed);
     const bool muted = cfg.muted.load(std::memory_order_relaxed);
     const float trim = muted ? 0.0f : cfg.trim.load(std::memory_order_relaxed);
+    const float* gliding = GlidePort(cfg.glide, trim, num_frames, glide_frames);
 
     int left = 0;
     int right = 0;
@@ -2927,16 +2931,17 @@ void AudioEngine::Process(const float* const* input, int input_channels, float* 
     for (int i = 0; i < num_frames; ++i) {
       float l = 0.0f;
       float r = 0.0f;
+      const float gain = gliding ? gliding[i] : trim;
       if (use_hw) {
-        const float g = rail_gain ? trim * rail_gain[i] : trim;
+        const float g = rail_gain ? gain * rail_gain[i] : gain;
         l = hardware.in[left][i] * g;
         r = hardware.in[right][i] * g;
       } else if (use_primary) {
         if (input_channels == 1 && input && input[0]) {
-          l = r = input[0][i] * trim;
+          l = r = input[0][i] * gain;
         } else if (input_channels >= 2 && input && input[0] && input[1]) {
-          l = input[0][i] * trim;
-          r = input[1][i] * trim;
+          l = input[0][i] * gain;
+          r = input[1][i] * gain;
         }
       }
       dst_l[static_cast<size_t>(i)] = l;
@@ -3397,15 +3402,18 @@ void AudioEngine::Process(const float* const* input, int input_channels, float* 
     auto& dst_r = rail_out_r_[static_cast<size_t>(p)];
     const bool port_muted = cfg.muted.load(std::memory_order_relaxed);
     const float port_level = cfg.level.load(std::memory_order_relaxed);
-    // A latency ping owns the interface outputs, so OUT 2..4 stay off them.
-    const bool port_silent = silent || port_muted || (pinging && p > 0);
-    const float gain = port_silent ? 0.0f : (master_gain * port_level);
+    const float level = port_muted ? 0.0f : master_gain * port_level;
+    const float* gliding = GlidePort(cfg.glide, level, num_frames, glide_frames);
+    // A latency ping owns the interface outputs, so OUT 2..4 are off them at once.
+    if (pinging && p > 0) gliding = nullptr;
+    const float gain = pinging && p > 0 ? 0.0f : level;
     const float* src_l = final_l[static_cast<size_t>(p)];
     const float* src_r = final_r[static_cast<size_t>(p)];
 
     float peak = 0.0f;
     for (int i = 0; i < num_frames; ++i) {
-      const float g = scene_gain ? gain * scene_gain[i] : gain;
+      const float port_gain = gliding ? gliding[i] : gain;
+      const float g = scene_gain ? port_gain * scene_gain[i] : port_gain;
       const float l = (src_l ? src_l[i] : 0.0f) * g;
       const float r = (src_r ? src_r[i] : 0.0f) * g;
       dst_l[static_cast<size_t>(i)] = l;
@@ -4176,6 +4184,7 @@ std::vector<AudioEngine::AutomationSlotSnapshot> AudioEngine::ListBoundAutomatio
 // ── Session-state carryover for gapless switching (issue #367) ──────────
 
 void AudioEngine::ImportSessionStateFrom(const AudioEngine& other) {
+  RestartPortGlides();
   master_level_.store(other.master_level_.load(std::memory_order_relaxed), std::memory_order_relaxed);
   master_muted_.store(other.master_muted_.load(std::memory_order_relaxed), std::memory_order_relaxed);
   tuner_muted_.store(other.tuner_muted_.load(std::memory_order_relaxed), std::memory_order_relaxed);
@@ -6281,6 +6290,18 @@ void AudioEngine::SetTunerMuted(bool muted) { tuner_muted_.store(muted, std::mem
 bool AudioEngine::IsTunerMuted() const { return tuner_muted_.load(std::memory_order_relaxed); }
 
 // ── Multi-I/O rail ports (issue #697) ───────────────────────────────────
+
+const float* AudioEngine::GlidePort(GainGlide& glide, float target, int num_frames, int glide_frames) {
+  glide.Aim(target, true, glide_frames);
+  if (glide.Settled()) return nullptr;
+  for (int i = 0; i < num_frames; ++i) port_gain_[static_cast<size_t>(i)] = glide.Next();
+  return port_gain_.data();
+}
+
+void AudioEngine::RestartPortGlides() {
+  for (auto& cfg : rail_in_cfg_) cfg.glide = {};
+  for (auto& cfg : rail_out_cfg_) cfg.glide = {};
+}
 
 void AudioEngine::SetRailInputConfig(int port, int hw_code, float trim, bool muted) {
   if (port < 0 || port >= graph::kMaxRailInputs) return;
