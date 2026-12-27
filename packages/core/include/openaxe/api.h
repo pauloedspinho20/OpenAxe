@@ -1313,6 +1313,9 @@ void openaxe_global_mixer_set_channel_output_port(OpenAxeGlobalMixer* mixer, int
                                                   int32_t port);
 void openaxe_global_mixer_set_master_level(OpenAxeGlobalMixer* mixer, float level);
 void openaxe_global_mixer_set_master_mute(OpenAxeGlobalMixer* mixer, int32_t muted);
+// A true-peak limiter at -1 dB on every output (issue #723). Off by default; it delays them
+// all alike, by about 1 ms.
+void openaxe_global_mixer_set_limiter(OpenAxeGlobalMixer* mixer, int32_t enabled);
 // Post-fader peak of one side: 0 = left, 1 = right.
 float openaxe_global_mixer_get_channel_meter(OpenAxeGlobalMixer* mixer, int32_t channel,
                                              int32_t side);

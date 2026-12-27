@@ -874,6 +874,10 @@ class OpenAxeRigProcessor extends AudioWorkletProcessor {
               module._openaxe_global_mixer_set_master_mute(this.globalMixer, message.muted ? 1 : 0)
               if (reply) reply.ok = true
               break
+            case 'setLimiter':
+              module._openaxe_global_mixer_set_limiter(this.globalMixer, message.enabled ? 1 : 0)
+              if (reply) reply.ok = true
+              break
             case 'reset':
               module._openaxe_global_mixer_reset_params(this.globalMixer)
               if (reply) reply.ok = true

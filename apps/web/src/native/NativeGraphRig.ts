@@ -421,6 +421,10 @@ export class NativeGraphRig implements LooperRig, GraphRigControls, PresetRig, S
     void this.bridge.globalMixer({ op: 'setMasterMute', muted })
   }
 
+  setGlobalMixerLimiter(enabled: boolean): void {
+    void this.bridge.globalMixer({ op: 'setLimiter', enabled })
+  }
+
   resetGlobalMixer(): void {
     void this.bridge.globalMixer({ op: 'reset' })
   }

@@ -44,6 +44,8 @@ export interface GlobalMixerState {
   master: {
     level: number
     mute: boolean
+    /** True-peak limiter at -1 dB on every output (issue #723). */
+    limiter: boolean
   }
 }
 
@@ -58,8 +60,11 @@ export interface GlobalMixerActions {
   setChannelOutputPort: (channel: GlobalMixerChannelKey, port: number) => void
   setMasterLevel: (level: number) => void
   setMasterMute: (mute: boolean) => void
+  setLimiter: (limiter: boolean) => void
   reset: () => void
 }
+
+const DEFAULT_MASTER: GlobalMixerState['master'] = { level: 1, mute: false, limiter: false }
 
 type GlobalMixerStore = GlobalMixerState & GlobalMixerActions
 
@@ -92,7 +97,7 @@ export const useGlobalMixerStore = create<GlobalMixerStore>()(
     (set) => ({
       isOpen: false,
       channels: createDefaultChannels(),
-      master: { level: 1, mute: false },
+      master: DEFAULT_MASTER,
 
       open: () => set({ isOpen: true }),
       close: () => set({ isOpen: false }),
@@ -146,10 +151,12 @@ export const useGlobalMixerStore = create<GlobalMixerStore>()(
 
       setMasterMute: (mute) => set((s) => ({ master: { ...s.master, mute } })),
 
+      setLimiter: (limiter) => set((s) => ({ master: { ...s.master, limiter } })),
+
       reset: () =>
         set({
           channels: createDefaultChannels(),
-          master: { level: 1, mute: false },
+          master: DEFAULT_MASTER,
         }),
     }),
     {
@@ -183,6 +190,7 @@ export const useGlobalMixerStore = create<GlobalMixerStore>()(
           master: {
             level: clamp(p.master?.level ?? 1, 0, 1.5, 1),
             mute: Boolean(p.master?.mute),
+            limiter: Boolean(p.master?.limiter),
           },
         }
       },

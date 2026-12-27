@@ -33,6 +33,14 @@ The metronome fader and the volume in the tempo menu (right-click the metronome)
 The **Preset** knob on the output rail is saved with each preset, so use it to match your presets to each other. The mixer stays the same when you change preset: use it to balance the rig with the click and the track. An output's own **Lvl**, in the Output dialog, sets what goes to that output.
 :::
 
+## Limiter
+
+**LIMITER**, on the **MASTER** strip, keeps every output below -1 dB, peaks between the samples included. Turn it on if your rig and a loud backing track clip when they play together. It's off to start with.
+
+Below -1 dB it changes nothing but the timing: everything plays about 1 ms later. If it works all the time, the sound gets flatter, so turn the faders down first.
+
+It can't catch a [Send](/docs/rig/grid-and-cabling#send-and-return) that plays straight into your interface, or two outputs set to the same channel, because those are added after it.
+
 ## Send the click to its own output
 
 With an interface that has more than two outputs, you can keep the metronome in your headphones and out of the main mix:

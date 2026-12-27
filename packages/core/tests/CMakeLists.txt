@@ -172,6 +172,10 @@ add_executable(multi_io_global_mixer_test multi_io_global_mixer_test.cpp)
 target_link_libraries(multi_io_global_mixer_test PRIVATE openaxe_core)
 add_test(NAME multi_io_global_mixer_test COMMAND multi_io_global_mixer_test)
 
+add_executable(output_limiter_test output_limiter_test.cpp)
+target_link_libraries(output_limiter_test PRIVATE openaxe_core)
+add_test(NAME output_limiter_test COMMAND output_limiter_test)
+
 add_executable(rail_level_test rail_level_test.cpp)
 target_link_libraries(rail_level_test PRIVATE openaxe_core)
 add_test(NAME rail_level_test COMMAND rail_level_test)

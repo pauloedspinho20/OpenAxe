@@ -174,6 +174,32 @@ describe('Web->WASM ABI boundary (real core)', () => {
     scope.currentFrame = 0
   })
 
+  it('limits what the global mixer puts out once it is switched on (#723)', async () => {
+    const rig = (await makeProcessor()).proc
+    await rig.handleMessage({ type: 'addBlock', block: 'm', kind: 2, row: 0, col: 0 })
+    await rig.handleMessage({ type: 'connect', fromId: 'IN', fromPort: 0, toId: 'm', toPort: 0 })
+    await rig.handleMessage({ type: 'connect', fromId: 'm', fromPort: 0, toId: 'OUT', toPort: 0 })
+    let frame = 0
+    const peak = () => {
+      let max = 0
+      for (let quantum = 0; quantum < 200; quantum++) {
+        const input = Float32Array.from({ length: 128 }, () => 3 * Math.sin(frame++ * 0.05))
+        const left = new Float32Array(128)
+        const right = new Float32Array(128)
+        rig.process([[input]], [[left, right]])
+        if (quantum >= 50) max = Math.max(max, ...left.map(Math.abs), ...right.map(Math.abs))
+      }
+      return max
+    }
+    expect(peak()).toBeGreaterThan(2)
+    await rig.handleMessage({ type: 'globalMixer', op: 'setLimiter', enabled: true })
+    const limited = peak()
+    expect(limited).toBeLessThan(10 ** (-1 / 20) + 0.001)
+    expect(limited).toBeGreaterThan(0.85)
+    await rig.handleMessage({ type: 'globalMixer', op: 'setLimiter', enabled: false })
+    expect(peak()).toBeGreaterThan(2)
+  })
+
   it('connect message drives a real core edge and round-trips', async () => {
     await proc.handleMessage({
       id: 2,

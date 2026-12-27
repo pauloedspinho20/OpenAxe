@@ -3,12 +3,21 @@
 #include <algorithm>
 #include <cmath>
 
+#include "Effects/Limiter.h"
+
 namespace openaxe::core {
 namespace {
 
 constexpr float kHalfPi = 1.57079632679489661923f;
 constexpr float kSmoothTimeSeconds = 0.005f;
 constexpr double kMeterHoldSeconds = 0.12;
+
+constexpr float kLimiterCeilingDb = -1.0f;
+// The shortest that reads between the samples. The slow release makes up for it: a longer
+// lookahead distorts no less, and everything played through it would come later.
+constexpr float kLimiterLookaheadMs = 1.0f;
+constexpr float kLimiterReleaseMs = 200.0f;
+constexpr double kLimiterFadeSeconds = 0.01;
 
 // Equal-power stereo balance/pan law: -1 = L100, 0 = C (unity on both), +1 = R100.
 void EqualPowerBalance(float pan, float& gain_l, float& gain_r) {
@@ -23,6 +32,95 @@ void EqualPowerBalance(float pan, float& gain_l, float& gain_r) {
 void RaisePeak(float& peak, float sample) { peak = std::max(peak, std::abs(sample)); }
 
 }  // namespace
+
+// The limiter of issue #723, one for each output. They fade in and out together, and rest
+// while the switch is off or their output is silent.
+struct GlobalMixer::Limiter {
+  static constexpr int kChunk = 128;
+
+  struct Port {
+    dspark::Limiter<float> dsp;
+    int silent_frames = 0;
+  };
+  std::array<Port, graph::kMaxRailOutputs> ports;
+  int latency = 0;
+  int filling = 0;  // frames until the limiters put out what they are given
+  bool running = false;
+  float mix = 0.0f;
+  float fade_step = 1.0f;
+
+  void Prepare(double sample_rate, bool on) {
+    for (Port& port : ports) {
+      port.dsp.setTruePeak(true);
+      port.dsp.setCeiling(kLimiterCeilingDb);
+      port.dsp.setLookahead(kLimiterLookaheadMs);
+      port.dsp.setRelease(kLimiterReleaseMs);
+      port.dsp.prepare(sample_rate, 2);
+    }
+    latency = ports[0].dsp.getLatency();
+    fade_step = static_cast<float>(1.0 / std::max(1.0, kLimiterFadeSeconds * sample_rate));
+    Empty();
+    running = on;
+    mix = on ? 1.0f : 0.0f;
+  }
+
+  void Empty() {
+    for (Port& port : ports) {
+      port.dsp.reset();
+      port.silent_frames = 0;
+    }
+    filling = latency;
+  }
+
+  // False: nothing to do, the outputs are as they were. RT-safe.
+  bool Process(bool on, float* const* left, float* const* right, int num_frames) {
+    if (!on && mix == 0.0f) running = false;
+    if (!on && !running) return false;
+    if (!running) Empty();
+    running = true;
+    for (int at = 0; at < num_frames; at += kChunk) {
+      const int n = std::min(kChunk, num_frames - at);
+      const bool fading = !on || mix < 1.0f;
+      std::array<float, kChunk> wet;
+      for (int i = 0; fading && i < n; ++i) {
+        if (on && filling > 0) {
+          --filling;
+        } else {
+          mix = std::clamp(mix + (on ? fade_step : -fade_step), 0.0f, 1.0f);
+        }
+        wet[static_cast<size_t>(i)] = mix;
+      }
+      for (size_t p = 0; p < ports.size(); ++p) {
+        if (left[p] && right[p]) Run(ports[p], left[p] + at, right[p] + at, n, fading ? wet.data() : nullptr);
+      }
+    }
+    return true;
+  }
+
+  void Run(Port& port, float* left, float* right, int n, const float* wet) {
+    const auto silent = [n](const float* x) { return std::all_of(x, x + n, [](float s) { return s == 0.0f; }); };
+    if (silent(left) && silent(right)) {
+      if (port.silent_frames > latency) return;  // it is empty
+      port.silent_frames += n;
+    } else {
+      port.silent_frames = 0;
+    }
+    std::array<float, kChunk> dry_l;
+    std::array<float, kChunk> dry_r;
+    if (wet) {
+      std::copy_n(left, n, dry_l.begin());
+      std::copy_n(right, n, dry_r.begin());
+    }
+    float* sides[2] = {left, right};
+    port.dsp.processBlock(dspark::AudioBufferView<float>(sides, 2, n));
+    if (port.silent_frames > latency) port.dsp.reset();  // the next note starts at its own level
+    for (int i = 0; wet && i < n; ++i) {
+      const auto k = static_cast<size_t>(i);
+      left[i] = dry_l[k] + wet[i] * (left[i] - dry_l[k]);
+      right[i] = dry_r[k] + wet[i] * (right[i] - dry_r[k]);
+    }
+  }
+};
 
 void GlobalMixer::PeakHold::Reset() {
   value.store(0.0f, std::memory_order_relaxed);
@@ -41,7 +139,8 @@ void GlobalMixer::PeakHold::Update(float peak, int num_frames, int window) {
   }
 }
 
-GlobalMixer::GlobalMixer() { Reset(48000.0); }
+GlobalMixer::GlobalMixer() : limiter_(std::make_unique<Limiter>()) { Reset(48000.0); }
+GlobalMixer::~GlobalMixer() = default;
 
 void GlobalMixer::Reset(double sample_rate) {
   sample_rate_ = sample_rate > 0.0 ? sample_rate : 48000.0;
@@ -69,6 +168,7 @@ void GlobalMixer::Reset(double sample_rate) {
   smooth_master_ = m_mute ? 0.0f : master_level_.load(std::memory_order_relaxed);
   smooth_master_unmuted_ = m_mute ? 0.0f : 1.0f;
   for (auto& side : master_meter_) side.Reset();
+  limiter_->Prepare(sample_rate_, limiter_on_.load(std::memory_order_relaxed));
 }
 
 void GlobalMixer::ResetParams() {
@@ -82,6 +182,7 @@ void GlobalMixer::ResetParams() {
   }
   master_level_.store(1.0f, std::memory_order_relaxed);
   master_mute_.store(false, std::memory_order_relaxed);
+  SetLimiter(false);
 }
 
 void GlobalMixer::SetChannelLevel(int channel, float level) {
@@ -262,6 +363,16 @@ void GlobalMixer::ProcessMulti(const float* const rig_l_ports[graph::kMaxRailOut
       const float or_ = sum_r[static_cast<size_t>(p)] * smooth_master_unmuted_;
       if (out_l_ports && out_l_ports[p]) out_l_ports[p][i] = ol;
       if (out_r_ports && out_r_ports[p]) out_r_ports[p][i] = or_;
+    }
+  }
+
+  if (out_l_ports && out_r_ports &&
+      limiter_->Process(limiter_on_.load(std::memory_order_relaxed), out_l_ports, out_r_ports, num_frames) &&
+      out_l_ports[0] && out_r_ports[0]) {
+    master_peak = {};
+    for (int i = 0; i < num_frames; ++i) {
+      RaisePeak(master_peak[0], out_l_ports[0][i]);
+      RaisePeak(master_peak[1], out_r_ports[0][i]);
     }
   }
 

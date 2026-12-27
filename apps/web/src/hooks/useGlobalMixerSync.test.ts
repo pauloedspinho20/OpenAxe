@@ -25,6 +25,17 @@ describe('useGlobalMixerSync mixer', () => {
     expect(rig.setGlobalMixerChannelPan).toHaveBeenCalledTimes(4)
     expect(renders).toBe(before)
   })
+
+  it('sends the limiter off at first, then each time it is switched', () => {
+    useGlobalMixerStore.getState().reset()
+    const rig = { setGlobalMixerLimiter: vi.fn(), setGlobalMixerMasterMute: vi.fn() }
+    renderHook(() => useGlobalMixerSync(rig))
+    act(() => useGlobalMixerStore.getState().setLimiter(true))
+    act(() => useGlobalMixerStore.getState().setMasterLevel(0.5))
+    act(() => useGlobalMixerStore.getState().reset())
+    expect(rig.setGlobalMixerLimiter.mock.calls).toEqual([[false], [true], [false]])
+    expect(rig.setGlobalMixerMasterMute).toHaveBeenCalledTimes(1)
+  })
 })
 
 describe('useGlobalMixerSync rails', () => {

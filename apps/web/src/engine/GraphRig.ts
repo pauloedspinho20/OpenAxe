@@ -585,6 +585,10 @@ export class GraphRig implements GraphRigControls, PresetRig, StageCapableRig, L
     this.worklet.globalMixerSend('setMasterMute', { muted })
   }
 
+  setGlobalMixerLimiter(enabled: boolean): void {
+    this.worklet.globalMixerSend('setLimiter', { enabled })
+  }
+
   resetGlobalMixer(): void {
     this.worklet.globalMixerSend('reset')
   }

@@ -1838,6 +1838,10 @@ std::string StudioBridge::HandleGlobalMixer(const std::string& req) {
       openaxe_global_mixer_set_master_mute(mix, o.value("muted", false) ? 1 : 0);
       return (json{{"ok", true}}).dump();
     }
+    if (op == "setLimiter") {
+      openaxe_global_mixer_set_limiter(mix, o.value("enabled", false) ? 1 : 0);
+      return (json{{"ok", true}}).dump();
+    }
     if (op == "reset") {
       openaxe_global_mixer_reset_params(mix);
       return (json{{"ok", true}}).dump();
