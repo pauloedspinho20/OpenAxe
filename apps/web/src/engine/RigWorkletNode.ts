@@ -547,6 +547,11 @@ export class RigWorkletNode {
     this.send({ type: 'setRailOutputConfig', port, hwCode, level, muted, lowLatency })
   }
 
+  /** Run captures at twice their rate, which loads them again: audio pauses for a moment. */
+  setModelOversampling(on: boolean): void {
+    this.send({ type: 'setModelOversampling', on })
+  }
+
   /** The tuner port stays in Web Audio (useAudioEngine), so it is not sent. */
   setRailLiveState(auditionPort: number, liveMuted: boolean): void {
     this.send({ type: 'setRailLiveState', auditionPort, liveMuted })

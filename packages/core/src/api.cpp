@@ -260,6 +260,7 @@ OpenAxeGraph* openaxe_staged_graph_create(OpenAxeGraph* parent) {
   auto* staged = new (std::nothrow) OpenAxeGraph();
   if (!staged) return nullptr;
   staged->engine = parent->switch_->TakeStagedEngine();
+  staged->engine->SetModelOversampling(LiveEngine(parent)->ModelOversampling());
   staged->staged_parent = parent;
   staged->sample_rate = parent->sample_rate;
   staged->max_block_size = parent->max_block_size;
@@ -650,6 +651,14 @@ int32_t openaxe_get_rig_latency(OpenAxeGraph* graph) { return LiveEngine(graph)-
 
 void openaxe_set_bypass_keeps_time(OpenAxeGraph* graph, int32_t keeps_time) {
   LiveEngine(graph)->SetBypassKeepsTime(keeps_time != 0);
+}
+
+void openaxe_set_model_oversampling(OpenAxeGraph* graph, int32_t on) {
+  LiveEngine(graph)->SetModelOversampling(on != 0);
+}
+
+int32_t openaxe_get_model_oversampling(OpenAxeGraph* graph) {
+  return LiveEngine(graph)->ModelOversampling() ? 1 : 0;
 }
 
 void openaxe_set_rail_output_low_latency(OpenAxeGraph* graph, int32_t port, int32_t low_latency) {
@@ -1077,6 +1086,10 @@ OpenAxeAsset* openaxe_asset_begin_ir(const float* samples, int32_t length, doubl
   if (length < 0 || (length > 0 && !samples)) return nullptr;
   return WrapAsset(openaxe::engine::AudioEngine::PreparedAsset::Ir(std::vector<float>(samples, samples + length),
                                                                    sample_rate, max_block_size));
+}
+
+void openaxe_asset_set_oversampling(OpenAxeAsset* asset, int32_t on) {
+  if (asset && asset->asset) asset->asset->SetModelOversampling(on != 0);
 }
 
 void openaxe_asset_set_source(OpenAxeAsset* asset, const char* name, const char* path) {

@@ -260,6 +260,11 @@ if(OPENAXE_HAS_NAM_CORE AND OPENAXE_HAS_REVERB_ALGOS AND OPENAXE_HAS_DSPARK)
   target_compile_definitions(level_match_test PRIVATE NAM_CORE_EXAMPLE_MODELS_DIR="${OPENAXE_TEST_MODELS_DIR}")
   add_test(NAME level_match_test COMMAND level_match_test)
 
+  add_executable(oversampling_test oversampling_test.cpp)
+  target_link_libraries(oversampling_test PRIVATE "$<LINK_LIBRARY:WHOLE_ARCHIVE,openaxe_core>")
+  target_compile_definitions(oversampling_test PRIVATE NAM_CORE_EXAMPLE_MODELS_DIR="${OPENAXE_TEST_MODELS_DIR}")
+  add_test(NAME oversampling_test COMMAND oversampling_test)
+
   # Channels in the rig state document, version 3 (issue #729).
   add_executable(api_channel_state_test api_channel_state_test.cpp)
   target_link_libraries(api_channel_state_test PRIVATE "$<LINK_LIBRARY:WHOLE_ARCHIVE,openaxe_core>")

@@ -101,6 +101,7 @@ describe('dataBundle', () => {
       powerOnMuted: false,
       checkForUpdates: true,
       matchNewBlocks: false,
+      oversampleCaptures: false,
       midiEngine: 'builtin',
       activeSoundFontId: null,
       soundFonts: [],
@@ -209,6 +210,7 @@ describe('dataBundle', () => {
       expect(parsed.powerOnMuted).toBe(false)
       expect(parsed.checkForUpdates).toBe(true)
       expect(parsed.matchNewBlocks).toBe(false)
+      expect(parsed.oversampleCaptures).toBe(false)
       // Sections an older backup never had stay absent, so a restore leaves them alone.
       expect(parsed.sound).toBeUndefined()
       expect(parsed.tempo).toBeUndefined()
@@ -341,6 +343,7 @@ describe('dataBundle', () => {
         powerOnMuted: true,
         checkForUpdates: false,
         matchNewBlocks: true,
+        oversampleCaptures: true,
         midiEngine: 'soundfont',
         soundFonts: [SOUNDFONT],
         activeSoundFontId: SOUNDFONT.id,
@@ -363,6 +366,7 @@ describe('dataBundle', () => {
         powerOnMuted: false,
         checkForUpdates: true,
         matchNewBlocks: false,
+        oversampleCaptures: false,
         midiEngine: 'builtin',
         soundFonts: [],
         activeSoundFontId: null,
@@ -379,6 +383,7 @@ describe('dataBundle', () => {
       expect(settings.powerOnMuted).toBe(true)
       expect(settings.checkForUpdates).toBe(false)
       expect(settings.matchNewBlocks).toBe(true)
+      expect(settings.oversampleCaptures).toBe(true)
       expect(settings.midiEngine).toBe('soundfont')
       expect(settings.soundFonts).toEqual([SOUNDFONT])
       expect(settings.activeSoundFontId).toBe(SOUNDFONT.id)

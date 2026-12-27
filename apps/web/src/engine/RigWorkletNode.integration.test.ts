@@ -412,6 +412,28 @@ describe('loading while audio runs (issue #730)', () => {
     }
   })
 
+  it('oversamples what is loaded and what loads later, 25 samples late (#574)', async () => {
+    const plain = await makeRig()
+    const made = await makeRig()
+    await plain.proc.handleMessage(load(10, 'wavenet.nam', { live: false }))
+    await made.proc.handleMessage(load(10, 'wavenet.nam', { live: false }))
+    await made.proc.handleMessage({ id: 11, type: 'setModelOversampling', on: true })
+    expect(reply(made, 11)).toMatchObject({ ok: true })
+    await made.proc.handleMessage(load(12, 'wavenet.nam'))
+    untilReply(made, 12)
+    expect(reply(made, 12)).toMatchObject({ ok: true })
+    expect(made.proc.module._openaxe_get_model_oversampling(made.proc.graph)).toBe(1)
+    plain.run(200)
+    plain.n = made.n = 0
+    plain.run(200)
+    made.run(200)
+    const now = plain.run(20)
+    const later = made.run(20)
+    expect(Math.max(...now.map(Math.abs))).toBeGreaterThan(1e-3)
+    const apart = now.subarray(0, -25).map((v, i) => Math.abs(v - later[i + 25]!))
+    expect(Math.max(...apart)).toBeLessThan(1e-3)
+  })
+
   it('leaves the sound alone until the new model fades in', async () => {
     const rig = await makeRig()
     const still = await makeRig()

@@ -186,6 +186,7 @@ std::string VstBridge::HandleMessage(const std::string& jsonStr) {
   else if (method == "openAxe.hostMidi") result = HandleHostMidi(args.dump());
   else if (method == "openAxe.getTap") result = HandleGetTap(args.dump());
   else if (method == "openAxe.setInputGain") result = (json{{"ok", true}}).dump();
+  else if (method == "openAxe.setModelOversampling") result = HandleSetModelOversampling(args.dump());
   else if (method == "openAxe.setInputChannel") result = HandleSetInputChannel(args.dump());
   else if (method == "openAxe.setTunerMuted") result = (json{{"ok", true}}).dump();
   else result = JsonError("unknown method: " + method);
@@ -449,6 +450,20 @@ std::string VstBridge::HandleVersion(const std::string&) {
   return json(OPENAXE_VERSION_STR).dump();
 }
 std::string VstBridge::HandleListDevices(const std::string&) { return json::array().dump(); }
+std::string VstBridge::HandleSetModelOversampling(const std::string& req) {
+  try {
+    const json args = ParseArgs(req);
+    const json o = args.empty() ? json::object() : args[0];
+    const int32_t on = o.value("on", false) ? 1 : 0;
+    if (!plugin_ || !graph_) return JsonError("setModelOversampling: no plugin");
+    if (openaxe_get_model_oversampling(graph_) != on) {
+      plugin_->WithSuspend([&] { openaxe_set_model_oversampling(graph_, on); });
+    }
+    return (json{{"ok", true}}).dump();
+  } catch (...) {
+    return JsonError("setModelOversampling failed");
+  }
+}
 std::string VstBridge::HandleSetInputChannel(const std::string& req) {
   try {
     json args = ParseArgs(req);
@@ -491,6 +506,8 @@ std::string VstBridge::HandleGetConfig(const std::string&) {
                {"latencyMs", 0.0},
                {"lastError", ""},
                {"cpuLoad", graph_ ? openaxe_get_cpu_load(graph_) : 0.0},
+               // Kept with this instance too, for the same reason as inputChannel.
+               {"modelOversampling", graph_ && openaxe_get_model_oversampling(graph_) == 1},
                // Which input channels feed the rig. Reported here so the UI
                // adopts the plugin's own setting on open rather than pushing
                // whatever the shared store happened to hold — the choice

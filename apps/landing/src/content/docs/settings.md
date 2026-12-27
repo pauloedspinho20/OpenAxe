@@ -28,9 +28,10 @@ The channel choices are explained in [Audio setup](/docs/audio-setup).
 
 ## Sound
 
-![Settings → Sound tab with Neural Amp Modeler quality, the Match new blocks switch and the Tab MIDI SoundFont selector](../../assets/screenshots/doc-settings-sound.webp)
+![Settings → Sound tab with Neural Amp Modeler quality, the 2x oversampling and Match new blocks switches and the Tab MIDI SoundFont selector](../../assets/screenshots/doc-settings-sound.webp)
 
 - **Neural Amp Modeler Quality**: from 1% to 100% (the default). Lowering it saves processing on models captured as "slimmable", such as most TONE3000 A2 captures; other models aren't affected. It applies straight away to every loaded model.
+- **2x oversampling** (off by default): runs every capture at twice its sample rate. High notes through a high-gain capture can pick up harsh overtones that are out of tune, called aliasing, and this removes most of them. It doubles the CPU each capture uses and adds 0.5 ms of latency, and audio pauses for a moment when you switch it. In the plugin each instance has its own, saved with your project.
 - **Match new blocks** (off by default): every amp, pedal, outboard or space block you add starts with [Match](/docs/amps-and-cabs) on, so captures play about equally loud. Blocks already on the grid and saved presets keep their own setting.
 - **Tab MIDI Sound Engine** (not in the plugin): the sound TABS plays notation with. **Built-in (Sonivox)** is the default; **HD SoundFont** uses an SF2 or SF3 bank. Download GeneralUser GS, MuseScore General or FluidR3 Mono from the **SoundFont Library**, or **Import .sf2 / .sf3** of your own.
 

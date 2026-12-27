@@ -772,6 +772,10 @@ class OpenAxeRigProcessor extends AudioWorkletProcessor {
           }
           if (reply) reply.ok = true
           break
+        case 'setModelOversampling':
+          module._openaxe_set_model_oversampling?.(this.graph, message.on ? 1 : 0)
+          if (reply) reply.ok = true
+          break
         case 'setRailLiveState':
           if (typeof module._openaxe_set_rail_live_state === 'function') {
             module._openaxe_set_rail_live_state(
@@ -1389,6 +1393,10 @@ class OpenAxeRigProcessor extends AudioWorkletProcessor {
       if (!load.asset) {
         load.asset = this.beginLoad(module, message)
         if (!load.asset) done('the core rejected this file')
+        else if (message.type === 'loadModel') {
+          const on = module._openaxe_get_model_oversampling(load.graph)
+          module._openaxe_asset_set_oversampling(load.asset, on)
+        }
         return
       }
       const status = module._openaxe_asset_step(load.asset)

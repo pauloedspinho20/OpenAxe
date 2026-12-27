@@ -49,6 +49,8 @@ export interface OpenAxeConfig {
    * absent on older builds — the plugin owns this rather than the shared
    * store, because it describes how this instance's track is wired. */
   inputChannel?: 'stereo' | 'l' | 'r' | 'sum'
+  /** Whether this instance oversamples its captures; the plugin's own, like inputChannel. */
+  modelOversampling?: boolean
   /** False in a plugin, where the DAW owns the device. Absent on older builds;
    * prefer shellOwnsAudioDevice() for the synchronous check. */
   ownsAudioDevice?: boolean
@@ -369,6 +371,8 @@ export interface OpenAxeBridge {
     muted: boolean
     lowLatency: boolean
   }): Promise<OpenAxeOk>
+  /** Run captures at twice their rate, which loads them again: audio pauses for a moment. */
+  setModelOversampling(args: { on: boolean }): Promise<OpenAxeOk>
   /** `auditionPort` 0..3 plays a DI take into that input alone (-1 = live);
    * `liveMuted` silences IN 2-4; `tunerPort` is the input the tuner tap follows. */
   setRailLiveState(args: {
@@ -812,6 +816,9 @@ class NativeBridge implements OpenAxeBridge {
     lowLatency: boolean
   }) {
     return this.call<OpenAxeOk>('setRailOutputConfig', args)
+  }
+  setModelOversampling(args: { on: boolean }) {
+    return this.call<OpenAxeOk>('setModelOversampling', args)
   }
   setRailLiveState(args: { auditionPort: number; liveMuted: boolean; tunerPort: number }) {
     return this.call<OpenAxeOk>('setRailLiveState', args)

@@ -966,6 +966,8 @@ void TestLoadModelJson() {
     CHECK(Parse(bridge.HandleAddBlock(args({{"kind", "amp"}, {"row", 0}, {"col", 0}, {"id", "m1"}})))["ok"] == true);
     CHECK(Parse(bridge.HandleAddBlock(args({{"kind", "cab"}, {"row", 0}, {"col", 1}, {"id", "c1"}})))["ok"] == true);
     CHECK(Parse(bridge.HandleLoadModelJson(args({{"json", model}})))["ok"] == true);
+    CHECK(Parse(bridge.HandleSetModelOversampling(stage ? R"([{"on":false}])" : R"([{"on":true}])"))["ok"] == true);
+    CHECK(Parse(bridge.HandleLoadModelJson(args({{"json", model}})))["ok"] == true);
     CHECK(Parse(bridge.HandleLoadModelJson(args({{"json", "{}"}})))["result"] == 2);
     CHECK(Parse(bridge.HandleLoadModelJson(args({{"json", model}, {"blockId", "c1"}})))["ok"] == false);
     CHECK(Parse(bridge.HandleLoadModelJson(args({{"json", model}, {"blockId", "x"}})))["ok"] == false);
