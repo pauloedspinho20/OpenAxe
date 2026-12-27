@@ -237,6 +237,11 @@ if(OPENAXE_HAS_NAM_CORE AND OPENAXE_HAS_REVERB_ALGOS AND OPENAXE_HAS_DSPARK)
   endif()
 
   # Four channels in the blocks that hold a NAM model or an IR (issue #725).
+  add_executable(dc_block_test dc_block_test.cpp)
+  target_link_libraries(dc_block_test PRIVATE "$<LINK_LIBRARY:WHOLE_ARCHIVE,openaxe_core>")
+  target_compile_definitions(dc_block_test PRIVATE NAM_CORE_EXAMPLE_MODELS_DIR="${OPENAXE_TEST_MODELS_DIR}")
+  add_test(NAME dc_block_test COMMAND dc_block_test)
+
   add_executable(channel_test channel_test.cpp)
   target_link_libraries(channel_test PRIVATE "$<LINK_LIBRARY:WHOLE_ARCHIVE,openaxe_core>")
   target_compile_definitions(channel_test PRIVATE NAM_CORE_EXAMPLE_MODELS_DIR="${OPENAXE_TEST_MODELS_DIR}")

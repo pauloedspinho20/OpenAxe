@@ -2026,6 +2026,7 @@ static void TestSessionStateKeepsHasRelease() {
 }
 
 int main() {
+  openaxe::engine::AudioEngine::blocks_dc = false;
   TestSessionStateKeepsHasRelease();
 #if OPENAXE_BLOCK_FILTER_COMPILED
   TestFilterReportsAndAlignsLatency();

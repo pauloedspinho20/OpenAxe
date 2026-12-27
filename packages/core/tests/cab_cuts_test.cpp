@@ -234,6 +234,7 @@ void TestCabAddedLiveUsesEngineRate() {
 }  // namespace
 
 int main() {
+  openaxe::engine::AudioEngine::blocks_dc = false;
   TestParamSurface();
   TestDefaultsAreBitIdentical();
   TestLowCutAttenuates();

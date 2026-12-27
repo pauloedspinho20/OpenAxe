@@ -2,6 +2,7 @@
 // mute, and each IN and OUT port's own. They have to move smoothly, by the sample and
 // not by the buffer, and apply at once to a rig that has not been heard yet.
 #include "openaxe/api.h"
+#include "openaxe/engine.h"
 
 #include <algorithm>
 #include <cmath>
@@ -178,6 +179,7 @@ void TestRecoversFromBadLevels() {
 }  // namespace
 
 int main() {
+  openaxe::engine::AudioEngine::blocks_dc = false;
   TestChangesDoNotJump();
   TestBufferSizeDoesNotMatter();
   TestNewRigStartsAtItsLevels();

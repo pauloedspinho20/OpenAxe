@@ -5,8 +5,10 @@
 #include <vector>
 
 #include "openaxe/api.h"
+#include "openaxe/engine.h"
 
 int main() {
+  openaxe::engine::AudioEngine::blocks_dc = false;  // it compares bit by bit
   OpenAxeGraph* g = openaxe_graph_create();
   if (!g) {
     std::fprintf(stderr, "graph_create failed\n");

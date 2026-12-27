@@ -139,6 +139,15 @@ a band boost measurably louder than a cut, silence measurably crushed), and
 run all four kinds in a chain through the engine and the full `extern "C"`
 surface.
 
+## The outputs
+
+Each OUT port has a DC blocker (issue #573), a 5 Hz high-pass without delay before the
+scene, port and master levels. Amp models put out an offset even at rest. Without the
+filter that costs headroom, and mutes and rig switches thump. A bass low B (31 Hz) loses
+0.1 dB. It is always on; tests that send a constant through a rig, or compare it bit by
+bit, turn it off with `AudioEngine::blocks_dc`. A Send that drives the interface goes
+out before it.
+
 ## Channels (issues #727, #728)
 
 After `openaxe_enable_channels`, every amp, amp+cab, pedal, outboard, space and

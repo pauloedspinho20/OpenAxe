@@ -14,6 +14,7 @@
 #include <vector>
 
 #include "openaxe/api.h"
+#include "openaxe/engine.h"
 #include "openaxe/generated/enabled_blocks.h"
 #include "test_harness.h"
 
@@ -167,6 +168,7 @@ void ExpectParamMatches(OpenAxeGraph* a, OpenAxeGraph* b, int32_t block,
 }  // namespace
 
 int main() {
+  openaxe::engine::AudioEngine::blocks_dc = false;
   OpenAxeGraph* source = openaxe_graph_create();
   openaxe_enable_channels(source);  // as every loaded rig has them (#732)
   BuildRig(source);

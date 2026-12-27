@@ -7,6 +7,7 @@
 #include <cstring>
 #include <filesystem>
 #include <mutex>
+#include <numbers>
 #include <span>
 #include <system_error>
 #include <thread>
@@ -550,6 +551,7 @@ constexpr dsp::ParamSmoothing kLooperSmoothing[] = {
 // Bypassing a block with a tail: how fast the input is moved off the DSP, and
 // how quiet (-100 dBFS) the DSP must stay before it stops running.
 constexpr double kBypassFadeSeconds = 0.010;
+constexpr double kDcCornerHz = 5.0;  // of the high-pass on each output
 constexpr float kTailSilencePeak = 1e-5f;
 
 // How long that quiet must last, i.e. longer than any gap inside the block's
@@ -1625,6 +1627,33 @@ void AudioEngine::PortDelay::Grow(size_t room) {
     side->resize(room, 0.0f);
   }
   pos = old_room;
+}
+
+// Take out what amp models and drives leave of an offset: it costs headroom, and mutes and
+// switches would thump. A 5 Hz high-pass, the input less its slow average; a bass low B
+// loses 0.1 dB. RT-safe.
+void AudioEngine::BlockDc(int port, const float*& left, const float*& right, int num_frames) {
+  DcOffset& dc = dc_offsets_[static_cast<size_t>(port)];
+  if (!left || !right) {
+    dc = {};
+    return;
+  }
+  float* const out_l = rail_out_l_[static_cast<size_t>(port)].data();
+  float* const out_r = rail_out_r_[static_cast<size_t>(port)].data();
+  const double pull = 1.0 - std::exp(-2.0 * std::numbers::pi * kDcCornerHz / sample_rate_);
+  for (int i = 0; i < num_frames; ++i) {
+    const double l = left[i] - dc.l;
+    const double r = right[i] - dc.r;
+    dc.l += pull * l;
+    dc.r += pull * r;
+    out_l[i] = static_cast<float>(l);
+    out_r[i] = static_cast<float>(r);
+  }
+  // After silence, end at 0 and not in denormals.
+  if (std::fabs(dc.l) < 1e-12) dc.l = 0.0;
+  if (std::fabs(dc.r) < 1e-12) dc.r = 0.0;
+  left = out_l;
+  right = out_r;
 }
 
 void AudioEngine::DelayPort(int port, int target, const float*& left, const float*& right, int num_frames,
@@ -3486,6 +3515,7 @@ void AudioEngine::Process(const float* const* input, int input_channels, float* 
   const auto waits = PortWaits();
   for (size_t p = 0; p < waits.size(); ++p) {
     DelayPort(static_cast<int>(p), waits[p], final_l[p], final_r[p], num_frames, glide_frames);
+    if (blocks_dc) BlockDc(static_cast<int>(p), final_l[p], final_r[p], num_frames);
   }
 
   // The scene's own output level (#711), the same on every output port.
@@ -6427,6 +6457,7 @@ const float* AudioEngine::GlidePort(GainGlide& glide, float target, int num_fram
 
 void AudioEngine::RestartPorts() {
   for (auto& line : port_delays_) line.Restart();
+  dc_offsets_ = {};
   for (auto& cfg : rail_in_cfg_) cfg.glide = {};
   for (auto& cfg : rail_out_cfg_) cfg.glide = {};
 }

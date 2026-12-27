@@ -6,6 +6,7 @@
 #include <vector>
 
 #include "openaxe/api.h"
+#include "openaxe/engine.h"
 #include "openaxe/grid_config.h"
 
 namespace {
@@ -303,6 +304,7 @@ void TestGlobalMixerMetersEachSide() {
 }  // namespace
 
 int main() {
+  openaxe::engine::AudioEngine::blocks_dc = false;
   TestMultiIoValidationAndRouting();
   TestRailOutputsCrossfadeOnSwitch();
   TestRailLiveState();

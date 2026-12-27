@@ -188,6 +188,7 @@ void RampStepUnitSemantics() {
 }  // namespace
 
 int main() {
+  openaxe::engine::AudioEngine::blocks_dc = false;
   ExponentialParamRampsSmoothly();
   RampStepUnitSemantics();
   if (g_failures != 0) {

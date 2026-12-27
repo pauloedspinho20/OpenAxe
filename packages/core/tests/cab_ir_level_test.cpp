@@ -218,6 +218,7 @@ void TestNewCabStartsAtMinusSixDb() {
 }  // namespace
 
 int main() {
+  openaxe::engine::AudioEngine::blocks_dc = false;
   TestNewCabStartsAtMinusSixDb();
   TestHotIrNoLongerClipsBroadbandInput();
   TestQuietIrInstallsVerbatim();
