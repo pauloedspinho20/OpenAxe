@@ -10,7 +10,9 @@ import {
   apiSearchTones,
 } from '../../tone3000/client'
 import type { BlockLoadTarget } from '../../tone3000/importService'
-import type { Tone } from '../../tone3000/types'
+import type { SimilarModelMatch, Tone } from '../../tone3000/types'
+import { formatSimilarityPercent } from '../../tone3000/audioPrep'
+import { AudioSearchPanel, type AudioSearchResult } from './AudioSearchPanel'
 import type { Tone3000ToneSnapshot } from '../../tone3000/library'
 import type { GraphRig } from '../../engine/GraphRig'
 import { bulkDownloadToneModels } from '../../tone3000/bulkDownload'
@@ -23,6 +25,7 @@ import { NamModelDetails } from '../grid/NamModelDetails/NamModelDetails'
 import { useIsMobile } from '../../hooks/useViewport'
 import {
   ButtonGroup,
+  CaptureIcon,
   Dialog,
   HardwareButton,
   HelpIcon,
@@ -105,6 +108,8 @@ export function Tone3000Browser({ target, context, rig = null }: Props) {
   const [accountBusy, setAccountBusy] = useState(false)
   const [accountProgress, setAccountProgress] = useState<AccountImportProgress | null>(null)
   const [confirmDeleteGroup, setConfirmDeleteGroup] = useState<LibraryGroup | null>(null)
+  const [audioSearchOpen, setAudioSearchOpen] = useState(false)
+  const [audioResult, setAudioResult] = useState<AudioSearchResult | null>(null)
 
   useEffect(() => {
     void Tone3000Library.refresh()
@@ -125,13 +130,15 @@ export function Tone3000Browser({ target, context, rig = null }: Props) {
 
   // Curated startup view (#535): ALL tab with no query and no filters. Any
   // typed query or filter leaves it immediately, so nothing is ever blocked.
+  const isAudioSearchActive = scope === 'browse' && audioResult !== null
   const isPicksView =
     scope === 'browse' &&
     !showAll &&
     !search.query &&
     !debouncedQuery &&
     search.sort === 'trending' &&
-    !creatorFilter
+    !creatorFilter &&
+    !audioResult
 
   // After connecting, let the shelves remount and fetch again.
   useEffect(() => {
@@ -146,8 +153,8 @@ export function Tone3000Browser({ target, context, rig = null }: Props) {
   useEffect(() => {
     const activeGear = browser.target?.gear ?? browser.previewGear
     if (scope === 'library' || !browser.open || !activeGear) return
-    // The picks view loads its own shelves; skip the trending search entirely.
-    if (isPicksView) return
+    // The picks view loads its own shelves; audio search supplies its own ranked matches.
+    if (isPicksView || isAudioSearchActive) return
     // A typed query is still inside its debounce window: wait for it to settle
     // instead of firing a stale-query request first (#535 brand chips/typing).
     if (search.query !== debouncedQuery) return
@@ -211,6 +218,7 @@ export function Tone3000Browser({ target, context, rig = null }: Props) {
     search.sort,
     creatorFilter,
     isPicksView,
+    isAudioSearchActive,
     search.query,
     auth.status,
   ])
@@ -342,6 +350,8 @@ export function Tone3000Browser({ target, context, rig = null }: Props) {
     setDetailTone(null)
     setQuickDownloadingToneId(null)
     setAccountProgress(null)
+    setAudioSearchOpen(false)
+    setAudioResult(null)
   }
 
   if (!browser.open || (!browser.target && !browser.previewGear)) return null
@@ -372,11 +382,28 @@ export function Tone3000Browser({ target, context, rig = null }: Props) {
     setCreatorFilter('')
     setSearch(DEFAULT_SEARCH)
     setDebouncedQuery('')
+    setAudioResult(null)
+    setAudioSearchOpen(false)
     setPage(1)
   }
   const showBrowseFilters = scope === 'browse' && (!isMobile || filtersOpen)
+  const canSearchByAudio = scope === 'browse' && slot === 'model'
 
-  const renderToneCard = (tone: Tone, className: string) => {
+  // Deduplicate similar-model matches by parent tone (keeping the closest matching model).
+  const dedupedAudioMatches: SimilarModelMatch[] = audioResult
+    ? (() => {
+        const seen = new Map<number, SimilarModelMatch>()
+        for (const match of audioResult.matches) {
+          const prev = seen.get(match.tone.id)
+          if (!prev || match.similarity > prev.similarity) {
+            seen.set(match.tone.id, match)
+          }
+        }
+        return [...seen.values()].sort((a, b) => b.similarity - a.similarity)
+      })()
+    : []
+
+  const renderToneCard = (tone: Tone, className: string, similarity?: number) => {
     const inLibrary = library.some((e) => e.sourceUrl === tone.url)
     const hasCached = hasCachedForTone(tone)
     const isDownloading = quickDownloadingToneId === tone.id
@@ -392,11 +419,27 @@ export function Tone3000Browser({ target, context, rig = null }: Props) {
           {tone.images?.[0] ? (
             <div className={styles.cardImageContainer}>
               <CardImage key={tone.images[0]} src={tone.images[0]} />
+              {similarity !== undefined && (
+                <span
+                  className={styles.similarityBadge}
+                  title={`Tone2Vec cosine similarity: ${similarity.toFixed(3)}`}
+                >
+                  {formatSimilarityPercent(similarity)} MATCH
+                </span>
+              )}
               {inLibrary && <span className={styles.inLibraryBadge}>LIBRARY</span>}
             </div>
           ) : (
             <div className={styles.cardImageContainer}>
               <div className={styles.cardImage} />
+              {similarity !== undefined && (
+                <span
+                  className={styles.similarityBadge}
+                  title={`Tone2Vec cosine similarity: ${similarity.toFixed(3)}`}
+                >
+                  {formatSimilarityPercent(similarity)} MATCH
+                </span>
+              )}
               {inLibrary && <span className={styles.inLibraryBadge}>LIBRARY</span>}
             </div>
           )}
@@ -515,9 +558,24 @@ export function Tone3000Browser({ target, context, rig = null }: Props) {
                 type="text"
                 placeholder="Search tones"
                 value={search.query}
-                onChange={(e) => setSearch((s) => ({ ...s, query: e.target.value }))}
+                onChange={(e) => {
+                  const next = e.target.value
+                  if (next && audioResult) setAudioResult(null)
+                  setSearch((s) => ({ ...s, query: next }))
+                }}
                 className={`${styles.input} ${styles.searchInput}`}
               />
+              {canSearchByAudio && (
+                <HardwareButton
+                  size="small"
+                  icon={<CaptureIcon size={14} />}
+                  label={isMobile ? 'Audio' : 'Search by Audio'}
+                  active={audioSearchOpen || isAudioSearchActive}
+                  ariaExpanded={audioSearchOpen}
+                  title="Search by Audio (Tone2Vec): upload a guitar or bass clip to find matching NAM A2 captures"
+                  onClick={() => setAudioSearchOpen((v) => !v)}
+                />
+              )}
               {isMobile && scope === 'browse' && (
                 <HardwareButton
                   size="small"
@@ -555,6 +613,21 @@ export function Tone3000Browser({ target, context, rig = null }: Props) {
             )}
           </div>
 
+          {canSearchByAudio && audioSearchOpen && (
+            <AudioSearchPanel
+              gear={gear}
+              context={context}
+              onResults={(result) => {
+                setAudioResult(result)
+                setAudioSearchOpen(false)
+                setNeedsConnect(false)
+                setError(null)
+              }}
+              onNeedsConnect={() => setNeedsConnect(true)}
+              onClose={() => setAudioSearchOpen(false)}
+            />
+          )}
+
           {scope === 'favorites' && (
             <p className={styles.hint}>
               Tones you've favorited on tone3000.com - filtered by title, from {GEAR_LABELS[gear]}.
@@ -582,6 +655,20 @@ export function Tone3000Browser({ target, context, rig = null }: Props) {
               <OutlineButton onClick={backToPicks} title="Back to Picked by OpenAxe">
                 ← Picks
               </OutlineButton>
+              {audioResult && (
+                <span className={`label ${styles.creatorChip}`}>
+                  Audio match: {audioResult.filename} ({audioResult.startSec.toFixed(1)}s–
+                  {audioResult.endSec.toFixed(1)}s)
+                  <button
+                    type="button"
+                    className={styles.creatorChipClear}
+                    onClick={() => setAudioResult(null)}
+                    aria-label="Clear audio search"
+                  >
+                    <CloseIcon size={12} />
+                  </button>
+                </span>
+              )}
               {creatorFilter && (
                 <span className={`label ${styles.creatorChip}`}>
                   Creator: {creatorFilter}
@@ -610,6 +697,26 @@ export function Tone3000Browser({ target, context, rig = null }: Props) {
                 onNeedsConnect={() => setNeedsConnect(true)}
               />
             )
+          ) : isAudioSearchActive ? (
+            <>
+              {dedupedAudioMatches.length === 0 ? (
+                <div className={styles.empty} role="status">
+                  <p className={styles.emptyTitle}>No matching tones found</p>
+                  <p className={styles.hint}>
+                    Try a cleaner isolated guitar or bass clip, or adjust the selected region.
+                  </p>
+                  <OutlineButton onClick={() => setAudioSearchOpen(true)}>
+                    Try another clip
+                  </OutlineButton>
+                </div>
+              ) : (
+                <ul className={listClass} data-tour="t3k-results">
+                  {dedupedAudioMatches.map((match) =>
+                    renderToneCard(match.tone, cardClass, match.similarity),
+                  )}
+                </ul>
+              )}
+            </>
           ) : loading ? (
             <div className={styles.loadingWrapper} aria-busy="true" aria-live="polite">
               <div className={styles.spinner} role="status" aria-label="Loading" />
@@ -841,6 +948,7 @@ export function Tone3000Browser({ target, context, rig = null }: Props) {
           open={!!detailTone}
           onClose={() => setDetailTone(null)}
           onLoaded={close}
+          onSelectTone={(nextTone) => setDetailTone(nextTone)}
           zIndex={340}
           kindLabel={GEAR_LABELS[gear] ?? gear}
           loadedName={detailIsLoaded ? (loadedInTarget?.name ?? null) : null}
