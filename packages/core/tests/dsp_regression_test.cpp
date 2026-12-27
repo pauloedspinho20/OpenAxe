@@ -380,6 +380,7 @@ int Compare(const char* case_name, const char* stimulus, const Value& golden,
 }  // namespace
 
 int main(int argc, char** argv) {
+  openaxe::engine::AudioEngine::blocks_dc = false;
   bool bless = false;
   for (int i = 1; i < argc; ++i) {
     if (std::strcmp(argv[i], "--bless") == 0) bless = true;

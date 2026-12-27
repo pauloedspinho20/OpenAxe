@@ -900,6 +900,9 @@ class AudioEngine {
   void SetRailOutputLowLatency(int port, bool low_latency);
   // How late OUT 1 is, its wait for other outputs included.
   int LatencySamples() const;
+  // Only for tests that send a constant through a rig, or compare it bit by bit: false
+  // leaves out the DC blocker on the outputs, in every engine.
+  static inline bool blocks_dc = true;
   // Delay what goes around a bypassed block by the latency of the block. Tier 2.
   void SetBypassKeepsTime(bool keeps_time);
   int GetRailOutputHwCode(int port) const;
@@ -989,6 +992,13 @@ class AudioEngine {
     }
   };
   std::array<PortDelay, graph::kMaxRailOutputs> port_delays_;
+  // The offset that BlockDc takes out of each OUT port (#573). Audio thread only.
+  struct DcOffset {
+    double l = 0.0;
+    double r = 0.0;
+  };
+  std::array<DcOffset, graph::kMaxRailOutputs> dc_offsets_;
+  void BlockDc(int port, const float*& left, const float*& right, int num_frames);
   // Output channels of the interface, audio thread only. A rig on its way out is not
   // given the interface any more, but still plays: it goes by the last count.
   std::atomic<int> interface_outputs_{0};

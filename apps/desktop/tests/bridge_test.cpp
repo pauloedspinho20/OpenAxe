@@ -14,6 +14,7 @@
 #include "audio.h"
 #include "bridge.h"
 #include "openaxe/api.h"
+#include "openaxe/engine.h"
 
 // Tests the window.openAxe bridge through its public Handle* interface -
 // the exact entry points webview::bind calls - so the whole round-trip (JSON
@@ -1138,6 +1139,7 @@ void TestLooperFile() {
 }  // namespace
 
 int main() {
+  openaxe::engine::AudioEngine::blocks_dc = false;  // it sends constants, and compares bit by bit
   TestLooperFile();
   TestVersion();
   TestPlayerOps();

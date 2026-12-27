@@ -10,6 +10,7 @@ import {
   initWaveNetWeights,
   trainWaveNetCpu,
 } from './cpuTrainer'
+import { atEngineOutput } from './engineOutput'
 import { deserializeNamWeights, serializeWaveNetToNamJson } from './namSerializer'
 import {
   WAVENET_PRESETS,
@@ -296,7 +297,7 @@ describe('WaveNet config & .nam serializer', () => {
     const padded = new Float32Array(rf + frames)
     padded.set(signal, rf)
     const cpuFull = forwardWaveNetCpu(TINY_TEST_CONFIG, weights, padded)
-    const cpuTail = cpuFull.subarray(rf)
+    const cpuTail = atEngineOutput(cpuFull.subarray(rf))
 
     let mae = 0
     for (let t = 0; t < frames; t++) {

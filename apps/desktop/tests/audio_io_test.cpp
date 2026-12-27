@@ -8,6 +8,7 @@
 
 #include "audio.h"
 #include "openaxe/api.h"
+#include "openaxe/engine.h"
 
 // The audio callback test is deterministic - it calls RtProcessCallback with
 // fake buffers, no hardware needed. The open/start/stop test only runs when
@@ -851,6 +852,7 @@ void TestMultiChannelRoutingAndCapture() {
 }  // namespace
 
 int main() {
+  openaxe::engine::AudioEngine::blocks_dc = false;  // it sends constants, and compares bit by bit
   TestCallbackPassthrough();
   TestTunerTapFollowsRailInput();
   TestPlayerBusFollowsLoadedTrack();

@@ -456,6 +456,7 @@ void TestEditsRacingRecalls() {
 }  // namespace
 
 int main(int argc, char** argv) {
+  openaxe::engine::AudioEngine::blocks_dc = false;
   const std::string only = argc > 1 ? argv[1] : "";
   std::vector<BlockKind> all;
   for (const Kind& k : kKinds) all.push_back(k.kind);

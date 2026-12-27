@@ -843,6 +843,7 @@ void TestAmpIsInTimeWithDry() {
 }  // namespace
 
 int main(int argc, char** argv) {
+  openaxe::engine::AudioEngine::blocks_dc = false;
   const std::string what = argc > 1 ? argv[1] : "";
   // `channel_test switch 10000` is the full run of #727; it takes a minute.
   const int switches = argc > 2 ? std::atoi(argv[2]) : 1000;

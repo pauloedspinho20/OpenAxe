@@ -236,6 +236,7 @@ void TestRapidTogglingDoesNotClick() {
 }  // namespace
 
 int main() {
+  openaxe::engine::AudioEngine::blocks_dc = false;
   TestToggleDoesNotClick();
   TestNoOldAudioComesBack();
   TestSettledBypassIsExact();

@@ -9,6 +9,7 @@
 #include <vector>
 
 #include "openaxe/api.h"
+#include "openaxe/engine.h"
 #include "openaxe/dsp/synth_midi_queue.h"
 #include "openaxe/generated/enabled_blocks.h"
 #include "test_harness.h"
@@ -214,6 +215,7 @@ void TestOverflowNeverBlocks() {
 }  // namespace
 
 int main() {
+  openaxe::engine::AudioEngine::blocks_dc = false;
   TestParser();
   TestOverflowDropsOldest();
   if (openaxe::blocks::IsCompiled(openaxe::graph::BlockKind::kSynth)) {

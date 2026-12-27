@@ -11,6 +11,7 @@ import {
   trainWaveNetCpu,
   type TrainProgress,
 } from './cpuTrainer'
+import { atEngineOutput } from './engineOutput'
 import {
   deserializeNamWeights,
   serializeContainerToNamJson,
@@ -133,12 +134,12 @@ function runCore(namJson: string, signal: Float32Array): Float32Array {
   return out
 }
 
-/** Our CPU forward, prewarmed with `rf` zeros the way NAM Core's Reset() is. */
+/** Our CPU forward, prewarmed with `rf` zeros the way NAM Core's Reset() is, as the engine puts it out. */
 function runCpu(config: WaveNetConfig, weights: Float32Array, signal: Float32Array): Float32Array {
   const rf = computeReceptiveField(config)
   const padded = new Float32Array(rf + signal.length)
   padded.set(signal, rf)
-  return forwardWaveNetCpu(config, weights, padded).slice(rf)
+  return atEngineOutput(forwardWaveNetCpu(config, weights, padded).slice(rf))
 }
 
 function testSignal(n: number): Float32Array {
