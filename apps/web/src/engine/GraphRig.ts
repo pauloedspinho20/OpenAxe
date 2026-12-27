@@ -1,4 +1,4 @@
-import type { Block, BlockKind, EffectParams } from './blocks/Block'
+import type { BlockKind, EffectParams } from './blocks/Block'
 import type { Jack } from './gridConfig'
 import {
   canConnect,
@@ -23,7 +23,7 @@ import { setLooperRig } from '../midi/looperPedal'
 import { StagedRig } from './StagedRig'
 import { openWorkletScenes, SceneWriter, WorkletScenes } from './SceneWriter'
 import { NativeAnalyser, peakSineSource } from '../native/NativeAnalyser'
-import type { PresetRig, StageCapableRig, StagedPresetRig } from '../presets/types'
+import type { PresetBlock, PresetRig, StageCapableRig, StagedPresetRig } from '../presets/types'
 import type { RelayPingStatus } from './relayPing'
 import { LOOP_TRANSFER, WebLoopFiles, type LoopFiles } from '../looper/loopFiles'
 
@@ -33,7 +33,7 @@ const METER_IDLE_MS = 1000
 export { GRID_ROWS, GRID_COLS, IN_RAIL, OUT_RAIL, jack, type Jack } from './gridConfig'
 
 export interface BlockEntry {
-  readonly block: Block
+  readonly block: PresetBlock
   row: number
   col: number
 }
@@ -244,10 +244,8 @@ export class GraphRig implements GraphRigControls, PresetRig, StageCapableRig, L
     return { ok: true }
   }
 
-  getBlock(id: string): Block | null {
-    // Consumers duck-type the PresetBlock/BlockLoadTarget surface RigBlock
-    // actually implements; the AudioNode members of `Block` are never touched.
-    return (this.blocks.get(id)?.block ?? null) as unknown as Block | null
+  getBlock(id: string): PresetBlock | null {
+    return this.blocks.get(id)?.block ?? null
   }
 
   /** Drive a block's meter facade to a peak level (0..1). Safe to call often. */
@@ -529,8 +527,14 @@ export class GraphRig implements GraphRigControls, PresetRig, StageCapableRig, L
     this.worklet.setRailInputConfig(port, hwCode, trim, muted)
   }
 
-  setRailOutputConfig(port: number, hwCode: number, level: number, muted: boolean): void {
-    this.worklet.setRailOutputConfig(port, hwCode, level, muted)
+  setRailOutputConfig(
+    port: number,
+    hwCode: number,
+    level: number,
+    muted: boolean,
+    lowLatency: boolean,
+  ): void {
+    this.worklet.setRailOutputConfig(port, hwCode, level, muted, lowLatency)
   }
 
   setRailLiveState(auditionPort: number, liveMuted: boolean): void {
@@ -579,6 +583,10 @@ export class GraphRig implements GraphRigControls, PresetRig, StageCapableRig, L
 
   setGlobalMixerMasterMute(muted: boolean): void {
     this.worklet.globalMixerSend('setMasterMute', { muted })
+  }
+
+  setGlobalMixerLimiter(enabled: boolean): void {
+    this.worklet.globalMixerSend('setLimiter', { enabled })
   }
 
   resetGlobalMixer(): void {

@@ -76,6 +76,8 @@ export const PARAM_RANGES = Object.freeze({
     depth: { min: 0.1, max: 5 },
     feedback: { min: 0, max: 0.9 },
     delay: { min: 0.1, max: 3 },
+    mix: { min: 0, max: 1 },
+    polarity: { min: 0, max: 1 },
   }),
   phaser: Object.freeze({ rate: { min: 0.1, max: 8 }, script: { min: 0, max: 1 } }),
   tremolo: Object.freeze({

@@ -69,7 +69,8 @@ audition mute to IN 2-4.
 **Global Mixer (issue #700).** `OpenAxeMetronome` (sample-accurate click) and
 `OpenAxeGlobalMixer` are separate handles that outlive rig switches. The mixer
 takes the four OUT buses plus metronome, player and tabs, applies level, pan,
-mute, solo and a per-source OUT port, then the master, and returns four stereo
+mute, solo and a per-source OUT port, then the master and an optional true-peak
+limiter (off by default, issue #723), and returns four stereo
 buses that the shell maps to hardware channels. The player and the tab synth
 share a transport, so the shell routes a loaded track to the `player` or `tabs`
 channel by the `bus` it was loaded with. YouTube and Spotify embeds never reach
@@ -190,22 +191,28 @@ Each step is useful on its own and unblocks the plugin target.
 
 ## Latency
 
-The engine's own contribution is zero: `latency_test` pushes an impulse through
-a rig and confirms the DSP path adds no delay — no lookahead, no latency
-compensation to report to a host. Everything a user feels comes from the I/O
-layer.
+For most rigs the engine's own contribution is zero: `latency_test` pushes an
+impulse through a rig and confirms the DSP path adds no delay. Everything a user
+feels then comes from the I/O layer.
 
-One block is the exception: the Pitch block's phase vocoder (Signalsmith
-Stretch) delays its wet output by about 40 ms (50 ms in the WASM build). The
-engine reports that through `BlockLatencySamples`, delays the block's own dry
+The main exception is the Pitch block: its phase vocoder (Signalsmith Stretch)
+delays its wet output by about 40 ms (50 ms in the WASM build). The engine
+reports that through `BlockLatencySamples`, delays the block's own dry
 side to match so the mix does not comb-filter, and compensates parallel paths
-the same way it does for the synth's oversampler.
+the same way it does for the synth's oversampler. `openaxe_get_rig_latency` is
+what that adds up to at OUT 1, and the plugin tells its host. There a bypassed
+block keeps its delay (`openaxe_set_bypass_keeps_time`), or the figure would be
+wrong; the apps play it at once.
+
+An amp adds under 1 ms when the session is not at 48 kHz, for the resampler
+around its model. Everywhere, that delay is the same with no model loaded and
+while the amp is bypassed, so neither moves it against a parallel path.
 
 | Target  | What sets latency                                                                           | Lowest available                                                                                                                                                                                                                              |
 | ------- | ------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Desktop | miniaudio block size + the device's own buffering                                           | `bufferFrames: 0` asks the device for its smallest block; default is 128 frames ≈ 2.7ms one-way at 48kHz. `getConfig()` reports the backend's measured round-trip.                                                                            |
 | Web     | The 128-frame AudioWorklet render quantum, plus the context's `baseLatency`/`outputLatency` | Fixed by the platform. `latencyHint: 'interactive'` is what the app requests; chaining worklet nodes adds **no** extra latency (they all run inside one quantum), so the win from step 2 above is CPU and behaviour parity, not milliseconds. |
-| VST3    | The host's block size                                                                       | Nothing to add: report zero latency and process in place.                                                                                                                                                                                     |
+| VST3    | The host's block size                                                                       | Nothing to add for most rigs. The plugin reports the rig's own latency, so the host can line the track up.                                                                                                                                    |
 
 Rules that keep it that way:
 

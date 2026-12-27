@@ -1744,6 +1744,7 @@ std::string StudioBridge::HandleSetRailOutputConfig(const std::string& req) {
     const float level = o.value("level", 1.0f);
     const bool muted = o.value("muted", false);
     openaxe_set_rail_output_config(graph_, port, hw_code, level, muted ? 1 : 0);
+    openaxe_set_rail_output_low_latency(graph_, port, o.value("lowLatency", false) ? 1 : 0);
     return (json{{"ok", true}}).dump();
   } catch (const std::exception& e) {
     return JsonError(std::string("setRailOutputConfig: ") + e.what());
@@ -1835,6 +1836,10 @@ std::string StudioBridge::HandleGlobalMixer(const std::string& req) {
     }
     if (op == "setMasterMute") {
       openaxe_global_mixer_set_master_mute(mix, o.value("muted", false) ? 1 : 0);
+      return (json{{"ok", true}}).dump();
+    }
+    if (op == "setLimiter") {
+      openaxe_global_mixer_set_limiter(mix, o.value("enabled", false) ? 1 : 0);
       return (json{{"ok", true}}).dump();
     }
     if (op == "reset") {

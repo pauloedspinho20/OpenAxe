@@ -19,6 +19,7 @@
 #include <nlohmann/json.hpp>
 
 #include "openaxe/app_storage.h"
+#include "openaxe/engine.h"
 
 namespace fs = std::filesystem;
 using nlohmann::json;
@@ -126,6 +127,7 @@ static std::string Asset(const std::string& key) {
 }
 
 int main() {
+  openaxe::engine::AudioEngine::blocks_dc = false;  // the loops here are constants
   const fs::path root = fs::temp_directory_path() / "openaxe_loop_files_test";
   std::error_code ec;
   fs::remove_all(root, ec);

@@ -3,6 +3,7 @@
 #include <array>
 #include <atomic>
 #include <cstdint>
+#include <memory>
 
 #include "openaxe/grid_config.h"
 
@@ -25,6 +26,7 @@ class GlobalMixer {
   static constexpr int kChannelCount = 4;
 
   GlobalMixer();
+  ~GlobalMixer();
 
   void Reset(double sample_rate);
   void ResetParams();
@@ -37,6 +39,7 @@ class GlobalMixer {
 
   void SetMasterLevel(float level);
   void SetMasterMute(bool muted);
+  void SetLimiter(bool enabled) { limiter_on_.store(enabled, std::memory_order_relaxed); }
 
   // Post-fader peak of one side: 0 = left, 1 = right.
   float GetChannelMeter(int channel, int side) const;
@@ -53,6 +56,7 @@ class GlobalMixer {
   // Full 4-port mixdown (OUT 1..4) with cue routing for Metronome, Player,
   // and Tabs. Master level scales OUT 1; Master mute panics all 4 outputs.
   // Any entry in rig_*_ports / out_*_ports may be null. Real-time safe.
+  // The limiter works on every output that has both sides.
   void ProcessMulti(const float* const rig_l_ports[graph::kMaxRailOutputs],
                     const float* const rig_r_ports[graph::kMaxRailOutputs],
                     const float* met_l, const float* met_r,
@@ -94,7 +98,11 @@ class GlobalMixer {
 
   std::atomic<float> master_level_{1.0f};
   std::atomic<bool> master_mute_{false};
+  std::atomic<bool> limiter_on_{false};
   std::array<PeakHold, 2> master_meter_;
+
+  struct Limiter;
+  std::unique_ptr<Limiter> limiter_;
 
   float smooth_master_ = 1.0f;
   float smooth_master_unmuted_ = 1.0f;

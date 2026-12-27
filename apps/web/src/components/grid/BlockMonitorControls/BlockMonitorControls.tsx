@@ -1,6 +1,6 @@
 import { HardwareButton, PowerIcon } from '@openaxe/ui'
 import type { GraphRig } from '../../../engine/GraphRig'
-import type { Block } from '../../../engine/blocks/Block'
+import type { PresetBlock } from '../../../presets/types'
 import { useGraphStore } from '../../../state/graphStore'
 import { DynamicsMeter } from '../../global/DynamicsMeter/DynamicsMeter'
 import { LiveMeter } from '../../global/LiveMeter/LiveMeter'
@@ -13,7 +13,7 @@ interface MaybeBypassable {
 export interface BlockMonitorControlsProps {
   active: boolean
   blockId: string | null | undefined
-  block: Block | null | undefined
+  block: PresetBlock | null | undefined
   rig: GraphRig | null | undefined
   label: string
 }

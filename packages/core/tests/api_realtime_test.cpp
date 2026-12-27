@@ -9,6 +9,7 @@
 // initializers with no other symbol referenced, so a plain static-archive
 // link silently drops those object files otherwise).
 #include "openaxe/api.h"
+#include "openaxe/engine.h"
 
 #include <algorithm>
 #include <cmath>
@@ -356,6 +357,7 @@ void TestUnknownBlockCallsAreSafeNoOps() {
 }  // namespace
 
 int main() {
+  openaxe::engine::AudioEngine::blocks_dc = false;
   TestEndToEndAmpAndReverbRig();
   TestUnwrappedKindPassesAudioThrough();
   TestReverbAlgorithmSwitchOnlyAffectsThatBlock();

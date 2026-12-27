@@ -6,16 +6,16 @@ import { useGraphStore, type BlockInstance } from '../../../state/graphStore'
 import { useSelection } from '../../../state/selection'
 import { useTone3000Library, type Tone3000LibraryEntry } from '../../../tone3000/library'
 import type { GraphRig } from '../../../engine/GraphRig'
-import type { Block, EffectParams } from '../../../engine/blocks/Block'
+import { RigBlock } from '../../../engine/RigBlock'
+import type { RigBlockPort } from '../../../engine/RigWorkletNode'
+import type { EffectParams } from '../../../engine/blocks/Block'
+import type { PresetBlock } from '../../../presets/types'
 
-function fakeEffectBlock(kind: BlockInstance['kind'], params: EffectParams): Block {
+function fakeEffectBlock(kind: BlockInstance['kind'], params: EffectParams): PresetBlock {
   return {
     kind,
-    inputNode: {} as AudioNode,
-    outputNode: {} as AudioNode,
     getParams: () => params,
     setParams: () => {},
-    dispose: () => {},
   }
 }
 
@@ -58,7 +58,7 @@ describe('BlockInspector', () => {
     }
     useGraphStore.getState().loadGraph([delayBlock, reverbBlock], [], 1, false)
 
-    const blocksById: Record<string, Block> = {
+    const blocksById: Record<string, PresetBlock> = {
       'delay-1': fakeEffectBlock('delay', {
         time: 0.35,
         feedback: 0.35,
@@ -144,7 +144,7 @@ describe('BlockInspector', () => {
     const sheet = screen.getByRole('dialog', { name: 'Delay inspector' })
     expect(sheet).toBeInTheDocument()
     const sheetTitle = screen.getByText('Delay')
-    const sheetIconSvg = sheetTitle.parentElement?.querySelector('svg')
+    const sheetIconSvg = sheetTitle.parentElement?.parentElement?.querySelector('svg')
     expect(sheetIconSvg).toBeInTheDocument()
     expect(
       sheetIconSvg!.compareDocumentPosition(sheetTitle) & Node.DOCUMENT_POSITION_FOLLOWING,
@@ -169,7 +169,7 @@ describe('BlockInspector', () => {
         output_gain: 0,
       }),
       getLoadedModel: () => ({ id: 'm1', name: 'MRSH SL68' }),
-    } as unknown as Block
+    } as unknown as PresetBlock
 
     const rig = {
       getBlock: (id: string) => (id === 'amp-1' ? block : null),
@@ -231,7 +231,7 @@ describe('BlockInspector', () => {
     const block = {
       ...fakeEffectBlock('amp', { bass: 0 }),
       getLoadedModel: () => ({ id: 'm1', name: 'MRSH SL68' }),
-    } as unknown as Block
+    } as unknown as PresetBlock
     const rig = {
       getBlock: (id: string) => (id === 'amp-1' ? block : null),
       getBlockAnalyser: () => null,
@@ -282,7 +282,7 @@ describe('BlockInspector', () => {
       }),
       getLoadedModel: () => null,
       loadModel,
-    } as unknown as Block
+    } as unknown as PresetBlock
     const rig = {
       getBlock: (id: string) => (id === 'amp-1' ? block : null),
       getBlockAnalyser: () => null,
@@ -306,5 +306,50 @@ describe('BlockInspector', () => {
     expect(info.name).toBe('my-amp.nam')
     // Persisted under the same id the block carries, so presets can restore it.
     await waitFor(async () => expect(await hasCachedAsset(info.id)).toBe(true))
+  })
+
+  // The real RigBlock, not a stand-in: the upload once called a method only
+  // the retired CabBlock had, and a cast hid it.
+  const renderCab = (loadIr: () => Promise<unknown>) => {
+    const cab: BlockInstance = { id: 'cab-1', kind: 'cab', row: 0, col: 0, params: {} }
+    useGraphStore.getState().loadGraph([cab], [], 1, false)
+    const setParam = vi.fn()
+    const port = { loadIr, setParam } as unknown as RigBlockPort
+    const block = new RigBlock(port, 'cab-1', 'cab')
+    const rig = {
+      getBlock: (id: string) => (id === 'cab-1' ? block : null),
+      getBlockAnalyser: () => null,
+    } as unknown as GraphRig
+    const context = {
+      decodeAudioData: async () => ({
+        length: 2,
+        numberOfChannels: 1,
+        getChannelData: () => new Float32Array([1, 0]),
+      }),
+    } as unknown as AudioContext
+    useSelection.getState().select('cab-1')
+    render(<BlockInspector rig={rig} context={context} />)
+    const wav = new TextEncoder().encode('RIFF----WAVEfmt ')
+    const file = new File([wav], 'my-cab.wav', { type: 'audio/wav' })
+    fireEvent.change(screen.getByTestId('asset-file-input'), { target: { files: [file] } })
+    return { block, setParam }
+  }
+
+  it('loads an uploaded IR into the cab, leaves its mix alone and saves the file', async () => {
+    const loadIr = vi.fn().mockResolvedValue(2)
+    const { block, setParam } = renderCab(loadIr)
+
+    await waitFor(() => expect(loadIr).toHaveBeenCalledTimes(1))
+    const loaded = block.getLoadedIr()
+    expect(loaded?.name).toBe('my-cab.wav')
+    expect(setParam).not.toHaveBeenCalled()
+    await waitFor(async () => expect(await hasCachedAsset(loaded!.id)).toBe(true))
+  })
+
+  it('says so when the engine refuses an uploaded IR', async () => {
+    const { block } = renderCab(vi.fn().mockRejectedValue(new Error('refused')))
+
+    expect(await screen.findByText('This IR could not be loaded.')).toBeTruthy()
+    expect(block.getLoadedIr()).toBeNull()
   })
 })

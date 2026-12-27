@@ -139,6 +139,15 @@ a band boost measurably louder than a cut, silence measurably crushed), and
 run all four kinds in a chain through the engine and the full `extern "C"`
 surface.
 
+## The outputs
+
+Each OUT port has a DC blocker (issue #573), a 5 Hz high-pass without delay before the
+scene, port and master levels. Amp models put out an offset even at rest. Without the
+filter that costs headroom, and mutes and rig switches thump. A bass low B (31 Hz) loses
+0.1 dB. It is always on; tests that send a constant through a rig, or compare it bit by
+bit, turn it off with `AudioEngine::blocks_dc`. A Send that drives the interface goes
+out before it.
+
 ## Channels (issues #727, #728)
 
 After `openaxe_enable_channels`, every amp, amp+cab, pedal, outboard, space and
@@ -153,7 +162,8 @@ fades in over 10 ms. Only then do two models run at once. If that would take
 more than 80% of the time available, as measured, the block fades out and back
 in over the same 50 ms instead. Channels that share a model only move their
 knobs. All channels of a block come out equally late, bypass included, however
-many of them run behind a resampler, and that delay counts in the routing.
+many of them run behind a resampler, and that delay counts in the routing. An amp
+in a rig without channels is just as late.
 
 A cab starts a switch with its tails cleared. An IR longer than the 40 ms is
 therefore still filling up after the fade, as if the notes before the switch had
@@ -410,7 +420,6 @@ All added as git submodules under `third_party/`:
 | ---------- | --------------------------------------------------------------------------------------- | ------- | ------------------------------------------------------------------ |
 | `nam-core` | [`sdatkinson/NeuralAmpModelerCore`](https://github.com/sdatkinson/NeuralAmpModelerCore) | MIT     | **Yes** — see `nam_amp.cpp` above                                  |
 | `dspark`   | [`CristianMoresi/DSPark`](https://github.com/CristianMoresi/DSPark)                     | MIT     | **Yes** — Compressor/Equalizer/NoiseGate/Tremolo/Phaser, see above |
-| `daisysp`  | [`electro-smith/DaisySP`](https://github.com/electro-smith/DaisySP)                     | MIT     | **No** — unused since the native Chorus (issue #622)               |
 
 The reverb algorithms (hall/room/plate/early-reflections/spring) are
 hand-written and vendor nothing, so the Pro link set contains no GPL/LGPL
@@ -483,6 +492,13 @@ because a change big enough to hear moves the loud bands and the level metrics
 too. Both figures are re-checked against deliberately injected regressions.
 
 Re-blessing is documented in [`CONTRIBUTING.md`](/docs/dev/contributing#changing-how-an-effect-sounds).
+
+`tests/dsp_quality_test.cpp` (helpers in `tests/dsp_quality.h`) covers what the
+fingerprint cannot: noise on quiet signals, a Mix below 100%, a block that has run
+and then settled, a param crossing the value that switches a stage in, DC, and
+aliasing. Add a row when you change an effect. A row that names an issue is a known
+fault: it has to keep failing until the fix lands, and then the test asks for the
+marker to be removed.
 
 ## Non-goals (not yet — tracked for follow-up work)
 

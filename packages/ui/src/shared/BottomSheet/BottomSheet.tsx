@@ -200,18 +200,20 @@ export function BottomSheet({
         onPointerCancel={finishDrag}
       >
         {titleIcon || subtitle ? (
-          <div className={styles.titleStack}>
+          <div className={styles.titleRow}>
             {titleIcon && (
               <span className={styles.titleIcon} aria-hidden="true">
                 {titleIcon}
               </span>
             )}
-            <span className={`label ${styles.title}`}>{title}</span>
-            {subtitle && (
-              <span className={styles.subtitle} title={subtitle}>
-                {subtitle}
-              </span>
-            )}
+            <div className={styles.titleStack}>
+              <span className={`label ${styles.title}`}>{title}</span>
+              {subtitle && (
+                <span className={styles.subtitle} title={subtitle}>
+                  {subtitle}
+                </span>
+              )}
+            </div>
           </div>
         ) : (
           <span className={`label ${styles.title}`}>{title}</span>

@@ -14,6 +14,7 @@
 #include <vector>
 
 #include "openaxe/api.h"
+#include "openaxe/engine.h"
 #include "openaxe/generated/enabled_blocks.h"
 #include "test_harness.h"
 
@@ -167,6 +168,7 @@ void ExpectParamMatches(OpenAxeGraph* a, OpenAxeGraph* b, int32_t block,
 }  // namespace
 
 int main() {
+  openaxe::engine::AudioEngine::blocks_dc = false;
   OpenAxeGraph* source = openaxe_graph_create();
   openaxe_enable_channels(source);  // as every loaded rig has them (#732)
   BuildRig(source);
@@ -417,7 +419,11 @@ int main() {
               "params": { "model": "tape", "time": 380, "feedback": 0.45 } },
             { "id": "eq1", "kind": "eq", "row": 2, "col": 3,
               "params": { "mode": "graphic", "graphic5_gain": 6, "low_slope": "24",
-                          "band1_type": "notch", "band2_type": "high-shelf", "out_level": -3 } }
+                          "band1_type": "notch", "band2_type": "high-shelf", "out_level": -3 } },
+            { "id": "fl1", "kind": "flanger", "row": 3, "col": 3,
+              "params": { "feedback": 0.7, "mix": 0.3, "polarity": "negative" } },
+            { "id": "fl2", "kind": "flanger", "row": 3, "col": 5,
+              "params": { "feedback": 0.7, "mix": 0.3 } }
           ],
           "edges": [
             { "from": { "blockId": "IN", "port": 0 }, "to": { "blockId": "amp1", "port": 0 } },
@@ -472,6 +478,13 @@ int main() {
     OPENAXE_EXPECT(GetParamBySymbol(legacy, 3, "band1_type") == 3.0f);
     OPENAXE_EXPECT(GetParamBySymbol(legacy, 3, "band2_type") == 2.0f);
     OPENAXE_EXPECT(GetParamBySymbol(legacy, 3, "out_level") == -3.0f);
+
+    // flangers = blocks 4 and 5: polarity is stored by name, and a preset from
+    // before it existed plays with positive feedback (#624).
+    OPENAXE_EXPECT(GetParamBySymbol(legacy, 4, "polarity") == 1.0f);
+    OPENAXE_EXPECT(GetParamBySymbol(legacy, 5, "polarity") == 0.0f);
+    OPENAXE_EXPECT(GetParamBySymbol(legacy, 5, "feedback") == 0.7f);
+    OPENAXE_EXPECT(GetParamBySymbol(legacy, 5, "mix") == 0.3f);
 
     // Rails wired through their grid names.
     OPENAXE_EXPECT(openaxe_is_master_muted(legacy) == 0);

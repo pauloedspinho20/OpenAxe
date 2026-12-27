@@ -325,33 +325,6 @@
   }
 }
 
-.field {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-}
-
-.fieldLabel {
-  font-size: 11px;
-  font-weight: 600;
-  color: var(--ink-2);
-}
-
-.textInput {
-  height: 32px;
-  padding: 0 10px;
-  border-radius: 6px;
-  border: 1px solid var(--seam-strong);
-  background: var(--panel-recessed);
-  color: var(--ink-1);
-  font-size: 12px;
-}
-
-.textInput:focus {
-  outline: 1px solid var(--accent);
-  border-color: var(--accent);
-}
-
 .errorBox {
   padding: 10px 12px;
   border-radius: 8px;

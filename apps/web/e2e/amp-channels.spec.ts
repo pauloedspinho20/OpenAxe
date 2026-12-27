@@ -52,6 +52,12 @@ const PRESET = {
   ],
 }
 
+/** SAVE is off, or on a phone, hidden. */
+async function expectNothingToSave(page: Page) {
+  const save = page.getByRole('button', { name: 'SAVE', exact: true, disabled: false })
+  await expect(save).toHaveCount(0)
+}
+
 async function powerOn(page: Page) {
   await page
     .getByRole('dialog', { name: 'Power on' })
@@ -130,7 +136,7 @@ async function openPreset(page: Page): Promise<string[]> {
   await expect(scenes(page).getByRole('button', { name: '1 Clean' })).toBeVisible()
   await expect.poll(() => assets(page)).toEqual(LOADED)
   expect(await shown(page)).toEqual([0, 0.5])
-  await expect(page.getByRole('button', { name: 'SAVE', exact: true })).toBeDisabled()
+  await expectNothingToSave(page)
   return problems
 }
 
@@ -139,7 +145,7 @@ test('opens, switches and saves a preset with four channels', async ({ page }) =
   const bar = scenes(page)
   await bar.getByRole('button', { name: '2 Lead' }).click()
   await expect.poll(() => shown(page)).toEqual([1, 0.75])
-  await expect(page.getByRole('button', { name: 'SAVE', exact: true })).toBeDisabled()
+  await expectNothingToSave(page)
   await page.evaluate(() => {
     const { selectChannel, setBlockParams } = (window as any).store.getState()
     selectChannel('a', 2)
@@ -157,7 +163,7 @@ test('opens, switches and saves a preset with four channels', async ({ page }) =
   await expect.poll(() => assets(page)).toEqual(LOADED)
   await bar.getByRole('button', { name: '1 Clean' }).click()
   await expect.poll(() => shown(page)).toEqual([0, 0.5])
-  await expect(page.getByRole('button', { name: 'SAVE', exact: true })).toBeDisabled()
+  await expectNothingToSave(page)
   expect(problems).toEqual([])
 })
 
@@ -283,7 +289,8 @@ test.describe('on a phone', () => {
   test.use({ viewport: { width: 390, height: 844 }, hasTouch: true })
   test('fits, and picks a channel by touch', async ({ page }) => {
     const problems = await openPreset(page)
-    await page.getByRole('button', { name: /channel A - / }).tap()
+    // By its name: the card's right half is its on/off button.
+    await page.getByRole('button', { name: /channel A - / }).tap({ position: { x: 20, y: 20 } })
     const quick = page.getByRole('group', { name: 'Channels' })
     const third = quick.getByRole('button', { name: /^Channel C,/ })
     await third.scrollIntoViewIfNeeded()

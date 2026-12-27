@@ -5,7 +5,7 @@ description: The inspector, the full Details console, per-block presets, the EQ 
 
 ![The block inspector with knobs, input/output meters, bypass and preset menu](../../../assets/screenshots/rig-inspector.webp)
 
-Select a block on the grid to edit it in the **inspector**: its knobs, its **IN** and **OUT** meters, a bypass button, and a preset menu. Compressor and Gate also show how much they're turning down.
+Select a block on the grid to edit it in the **inspector**: its knobs, its **IN** and **OUT** meters, a bypass button, and a preset menu. Compressor and Gate also show how much they're turning down. On a phone, tap the block: the inspector opens from the bottom, with the meters after the last control.
 
 Right-click any knob for [MIDI Learn](/docs/control/midi#map-a-knob-or-pedal-to-a-parameter) or [camera control](/docs/control/camera#map-a-movement-to-a-knob).
 

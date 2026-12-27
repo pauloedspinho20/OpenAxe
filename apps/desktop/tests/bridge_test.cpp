@@ -14,6 +14,7 @@
 #include "audio.h"
 #include "bridge.h"
 #include "openaxe/api.h"
+#include "openaxe/engine.h"
 
 // Tests the window.openAxe bridge through its public Handle* interface -
 // the exact entry points webview::bind calls - so the whole round-trip (JSON
@@ -87,6 +88,13 @@ void TestPlayerOps() {
   r = Parse(bridge.HandlePlayer(Arr(R"([{"op":"unload"}])")));
   CHECK(r["ok"] == true);
   CHECK(r["length"] == 0);
+}
+
+// The limiter of the Global Mixer (issue #723), switched the way the app does it.
+void TestGlobalMixerLimiter() {
+  openaxe_desktop::StudioBridge bridge;
+  CHECK(Parse(bridge.HandleGlobalMixer(Arr(R"([{"op":"setLimiter","enabled":true}])")))["ok"] == true);
+  CHECK(Parse(bridge.HandleGlobalMixer(Arr(R"([{"op":"bogus"}])")))["ok"] == false);
 }
 
 void TestAddBlockAndInfo() {
@@ -1138,9 +1146,11 @@ void TestLooperFile() {
 }  // namespace
 
 int main() {
+  openaxe::engine::AudioEngine::blocks_dc = false;  // it sends constants, and compares bit by bit
   TestLooperFile();
   TestVersion();
   TestPlayerOps();
+  TestGlobalMixerLimiter();
   TestAddBlockAndInfo();
   TestParamsByIndexAndSymbol();
   TestSymbolMappedParamRoundTripAllEffectKinds();

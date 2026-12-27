@@ -45,3 +45,19 @@
     margin: 0 var(--sp-2);
   }
 }
+
+/*
+ * Small phones: the preset and scene names, one above the other, between the preset's
+ * buttons. Each has its own row, so the bar grows for them where buttons are lower.
+ */
+@media (max-width: 640px) {
+  .bar {
+    grid-template-columns: max-content minmax(0, 1fr) max-content;
+    grid-template-areas:
+      'browse preset preset-buttons'
+      'browse scene preset-buttons'
+      'scene-buttons scene-buttons scene-buttons';
+    gap: 0 var(--sp-2);
+    padding: 6px;
+  }
+}

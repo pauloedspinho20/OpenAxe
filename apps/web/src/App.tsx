@@ -59,7 +59,7 @@ import { useTempoSync } from './hooks/useTempoSync'
 import { useMetronome } from './hooks/useMetronome'
 import { useGlobalMixerSync } from './hooks/useGlobalMixerSync'
 import { hasGlobalMixerAlert, useGlobalMixerStore } from './state/globalMixerStore'
-import { useIsMobile } from './hooks/useViewport'
+import { useIsMobile, useIsPhone } from './hooks/useViewport'
 import { ViewActiveContext } from './hooks/viewActive'
 import { isEditableTarget } from './hooks/useSceneHotkeys'
 import { useUpdateCheck } from './hooks/useUpdateCheck'
@@ -168,6 +168,7 @@ function App() {
   const closeGlobalMixer = useGlobalMixerStore((s) => s.close)
   const globalMixerAlert = useGlobalMixerStore(hasGlobalMixerAlert)
   const isMobile = useIsMobile()
+  const isPhone = useIsPhone()
   const [mobileToolsOpen, setMobileToolsOpen] = useState(false)
   const [mobileHelpOpen, setMobileHelpOpen] = useState(false)
   const [desktopHelpOpen, setDesktopHelpOpen] = useState(false)
@@ -406,6 +407,7 @@ function App() {
   const chassisClassName = [
     styles.chassis,
     isFullWidthView ? styles.chassisFull : '',
+    isPhone && activeView === 'rig' ? styles.chassisPhoneRig : '',
     hasMobileTabBar ? styles.chassisWithTabBar : '',
   ]
     .filter(Boolean)

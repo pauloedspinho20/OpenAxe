@@ -42,13 +42,6 @@
   min-inline-size: 148px;
 }
 
-.compactLabel {
-  font-size: 11px;
-  color: var(--ink-2);
-  text-align: center;
-  line-height: 1.2;
-}
-
 .dirtyDot {
   display: inline-block;
   inline-size: 7px;

@@ -59,6 +59,9 @@ independently verifiable.
 
 ## Layout (`src/App.tsx`, `src/components/`)
 
+> From here on this file describes the first version, two fixed chains. The grid (`grid/`) replaced that
+> layout, and `ChannelStrip`, `AmpCabChain` and `DualChainRig` are gone.
+
 ```
 Header (wordmark, power status, power button)
 SignalFlow (schematic IN -> [Chain A / Chain B] -> MASTER -> OUT diagram)
@@ -83,15 +86,6 @@ and "Cab IR" screens are buttons that open a native file picker (`.nam` / audio 
 via a hidden `<input type="file">`; on selection, `AmpCabChain.loadModel`/`loadIR` runs and the
 screen updates to show the loaded filename, or a red error line below if it fails (e.g. a malformed
 `.nam` file). Both are disabled (and say why, via `title`) until the engine is powered on.
-
-**FX slots are functional**: each of the 3 slots per row is either an empty `+` button, a
-`<select>` of all 10 built effect kinds (appears in place of the slot when you click `+`), or a
-filled slot with a small ● bypass toggle (dim when bypassed), a `×` to remove it, and the effect's
-name - clicking the name expands/collapses that effect's parameter panel below the slot row.
-Backed directly by `rig.preFx(chain)`/`postFx(chain)` (`EffectsChain.insert`/`remove`,
-`effectRegistry.createEffect`) - `ChannelStrip` mirrors the chain's effect list in local state
-purely to trigger re-renders, since `EffectsChain` itself has no change-notification mechanism and
-`ChannelStrip` is presently the only thing that mutates it during a session.
 
 **Effect parameters are editable**: expanding a slot renders `EffectParamsPanel`
 (`src/components/EffectParamsPanel.tsx`), which is generic - it doesn't know anything about any
@@ -155,7 +149,7 @@ real IR file (simulated file-picker selection via `DataTransfer` + a dispatched 
 since headless browser automation can't drive a native OS file dialog) and confirmed each chain's
 screen updates independently and the audio graph actually receives them (`AmpCabChain` logs
 confirmed IR decode). Added a Drive effect to a Pre FX slot, toggled its bypass (label struck
-through, title updated), and removed it (`EffectsChain.remove` + `effect.dispose()` both fired).
+through, title updated), and removed it.
 Toggled the "Aluminum" switch and confirmed `data-theme` and computed background color both flipped
 correctly, in both directions.
 
@@ -181,8 +175,6 @@ across 4 groups rather than a flat list.
 
 - **Tone3000-backed model/IR browsing** — loading is local-file-only for now (see above). Browsing
   and importing from Tone3000's catalog is the Tone3000 Integration epic's job.
-- **Effect reordering** — `EffectsChain.move()` exists and is tested, but there's no drag-and-drop
-  (or any UI) wired to it yet.
 - **First-run onboarding** — the power-on button _is_ the audio-permission moment, but there's no
   explanatory first-run walkthrough yet.
 - **Per-chain live meters** — only the master output has a `LiveMeter`; tapping each chain's own

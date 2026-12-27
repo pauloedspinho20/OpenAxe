@@ -3,7 +3,7 @@ title: Grid & cabling
 description: Place, move, wire and remove blocks, build parallel paths, and send to outboard gear and back.
 ---
 
-The grid is four rows by ten columns, between the **IN** and **OUT** rails. Signal always flows left to right.
+The grid is four rows by ten columns, between the **IN** and **OUT** rails. Signal always flows left to right. On phones and tablets it is turned on its side, so signal flows from top to bottom.
 
 <video src="/media/workflow-grid.webm" autoplay muted loop controls playsinline style="width: 100%; border-radius: 8px;"></video>
 
@@ -13,7 +13,7 @@ The grid is four rows by ten columns, between the **IN** and **OUT** rails. Sign
 
 - Drag a block from the shelf onto an empty cell.
 - Or click an empty **+** cell and pick one from **Add a block**.
-- On a phone, press **+ Add**.
+- On a phone, tap an empty **+** cell. To put a block between two others, hold the first, let go, and choose **Add after**: the rest move along.
 
 OpenAxe wires new blocks for you:
 
@@ -25,7 +25,8 @@ After you add an amp, pedal, outboard or cab block, the [TONE3000 catalog](/docs
 
 ## Connect and disconnect
 
-- **Connect**: drag from an output jack (right side of a block) to an input jack (left side). On a touch screen, tap an output, tap an input, then press **Connect**; or turn on **Wire** to cable by tapping.
+- **Connect**: drag from an output jack (right side of a block) to an input jack (left side). On a tablet, tap an output, tap an input, then press **Connect**; or turn on **Wire** to cable by tapping.
+- **On a phone**: hold a block, let go, and choose **Edit cables**. Tap a block or an output to connect or disconnect it, then press **Done**. To cable from the input, press **In** first.
 - **Rewire**: drag from a connected input to lift its cable.
 - **Disconnect**: click a cable, or the small badge on a connected jack.
 
@@ -47,15 +48,16 @@ For bass, split the signal after **IN** into a clean compressed path and a drive
 
 ## Move and remove
 
-- **Move**: drag a block to an empty cell. Its cables must still run left to right. With the keyboard, the arrow keys move the focused block. On a phone, select it and tap an empty cell.
-- **Remove**: right-click the block (or long-press, or press its **⋯** button) and choose **Remove block**. The blocks around it are joined back together.
+- **Move**: drag a block to an empty cell. Its cables must still run left to right. With the keyboard, the arrow keys move the focused block.
+- **On a touch screen**: hold a block until it lifts, then drag it. Drop it on a free cell, or on another block to swap the two. If its cables are in the way, it leaves its place in the chain and joins at the new one. On a phone, drop it on **Drop here to remove** at the bottom to remove it.
+- **Remove**: right-click the block (or press its **⋯** button; on a phone, hold it and let go) and choose **Remove block**. The blocks around it are joined back together.
 - **Change block type** in the same menu swaps a block for another kind and keeps its cables where it can.
 
 The right-click menu also has **Bypass block** and **Disconnect all cables**.
 
 ## Bypass
 
-Click the dot on a block, or its power button in the inspector, to bypass it. Delay and reverb tails keep ringing after you bypass them; other blocks fade out quickly.
+Click the light on a block, or its power button in the inspector, to bypass it. Delay and reverb tails keep ringing after you bypass them; other blocks fade out quickly.
 
 ## Send and Return
 

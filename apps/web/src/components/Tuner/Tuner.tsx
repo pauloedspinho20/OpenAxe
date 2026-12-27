@@ -21,9 +21,7 @@ const IN_TUNE_CENTS = 5
  * so it reads whatever's plugged in regardless of what the grid does to it
  * downstream. Autocorrelation-based (see pitchDetect.ts) rather than the
  * issue's suggested Pitchfinder.js-in-an-AudioWorklet - covers note name,
- * cents offset, a needle meter, and A4 reference-pitch calibration; a
- * per-string/alternate-tuning highlight is a reasonable follow-up (see
- * REFERENCE_TUNINGS in noteUtils.ts).
+ * cents offset, a needle meter, and A4 reference-pitch calibration.
  */
 export function Tuner({ analyser, size = 'compact' }: TunerProps) {
   const [reading, setReading] = useState<{ frequency: number; note: DetectedNote } | null>(null)

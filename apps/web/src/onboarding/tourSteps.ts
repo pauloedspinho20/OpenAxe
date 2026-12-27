@@ -192,7 +192,7 @@ function buildRigSteps(ctx: TourRuntimeContext): TourStepSpec[] {
       fallbackElement: T('signal-grid'),
       title: 'Tap Blocks & Cables',
       description:
-        'Tap + Add or an empty cell to place a block, tap any block to inspect its knobs, or toggle Wire mode to connect jacks.',
+        'Tap an empty cell to add a block, and a block to edit it. Its light switches it on and off. Hold a block, then drag to move or remove it, or let go for more, such as Edit cables.',
       side: 'bottom',
       beforeEnter: (h) => h.ensureView('rig'),
     })
@@ -312,6 +312,8 @@ function buildScenesPresetsSteps(): TourStepSpec[] {
     },
     {
       element: T('scene-save'),
+      // Phones show SAVE only when there is something to save.
+      fallbackElement: T('scene-bar'),
       title: 'Save & Browse Presets',
       description:
         'SAVE turns active whenever something differs from the saved preset, and stores all 8 scenes. REVERT goes back to the last save. Click PRESETS for the full list.',
@@ -394,7 +396,7 @@ function buildTone3000Steps(): TourStepSpec[] {
       fallbackElement: T('t3k-filters'),
       title: 'Inspect & Load Captures',
       description:
-        'Open any capture to view its Tone Fingerprint and files, download it to your local cache, or load it into an Amp/Cab block.',
+        'Open any capture to view its details and files, download it to your local cache, or load it into an Amp/Cab block.',
       side: 'top',
       waitForSelector: T('t3k-filters'),
       beforeEnter: (h) => h.ensureDialog('tone3000'),
@@ -883,9 +885,9 @@ function buildGlobalMixerSteps(): TourStepSpec[] {
     {
       element: T('mixer-master'),
       fallbackElement: T('global-mixer-dialog'),
-      title: 'Master Level & Mute',
+      title: 'Master Level, Mute & Limiter',
       description:
-        'Sets the level of everything on every output. MUTE silences it all at once, while MUTE on the output rail only silences the rig.',
+        'Sets the level of everything on every output. MUTE silences it all at once, while MUTE on the output rail only silences the rig. LIMITER keeps loud peaks from clipping.',
       side: 'left',
       ...inMixer,
     },

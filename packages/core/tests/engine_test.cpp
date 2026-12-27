@@ -1013,6 +1013,12 @@ void TestAmpHearsBothSidesOfAStereoSource() {
   }
 }
 
+// One buffer, once the 10 ms glide of a level or mute is over (#723).
+std::vector<float> RunSettled(AudioEngine& engine, float input_value) {
+  for (int frames = 0; frames < 480; frames += kFrames) RunMono(engine, input_value);
+  return RunMono(engine, input_value);
+}
+
 void TestMasterLevelScalesOutput() {
   AudioEngine engine;
   const BlockId cab = engine.AddBlock(BlockKind::kCab, 0, 0);  // pure passthrough
@@ -1026,7 +1032,7 @@ void TestMasterLevelScalesOutput() {
 
   engine.SetMasterLevel(0.5f);
   OPENAXE_EXPECT(engine.GetMasterLevel() == 0.5f);
-  for (float sample : RunMono(engine, 0.4f)) OPENAXE_EXPECT(std::fabs(sample - 0.2f) < 1e-6f);
+  for (float sample : RunSettled(engine, 0.4f)) OPENAXE_EXPECT(std::fabs(sample - 0.2f) < 1e-6f);
 
   engine.SetMasterLevel(1.0f);
 }
@@ -1043,24 +1049,24 @@ void TestMasterAndTunerMuteAreIndependentAndBothSilence() {
 
   engine.SetMasterMuted(true);
   OPENAXE_EXPECT(engine.IsMasterMuted());
-  for (float sample : RunMono(engine, 0.7f)) OPENAXE_EXPECT(sample == 0.0f);
+  for (float sample : RunSettled(engine, 0.7f)) OPENAXE_EXPECT(sample == 0.0f);
 
   engine.SetMasterMuted(false);
-  for (float sample : RunMono(engine, 0.7f)) OPENAXE_EXPECT(std::fabs(sample - 0.7f) < 1e-6f);
+  for (float sample : RunSettled(engine, 0.7f)) OPENAXE_EXPECT(std::fabs(sample - 0.7f) < 1e-6f);
 
   // Tuner mute silences independently of master mute.
   engine.SetTunerMuted(true);
   OPENAXE_EXPECT(engine.IsTunerMuted());
-  for (float sample : RunMono(engine, 0.7f)) OPENAXE_EXPECT(sample == 0.0f);
+  for (float sample : RunSettled(engine, 0.7f)) OPENAXE_EXPECT(sample == 0.0f);
 
   // Toggling master mute while tuner-muted must not clear the tuner's mute.
   engine.SetMasterMuted(true);
   engine.SetMasterMuted(false);
   OPENAXE_EXPECT(engine.IsTunerMuted());
-  for (float sample : RunMono(engine, 0.7f)) OPENAXE_EXPECT(sample == 0.0f);
+  for (float sample : RunSettled(engine, 0.7f)) OPENAXE_EXPECT(sample == 0.0f);
 
   engine.SetTunerMuted(false);
-  for (float sample : RunMono(engine, 0.7f)) OPENAXE_EXPECT(std::fabs(sample - 0.7f) < 1e-6f);
+  for (float sample : RunSettled(engine, 0.7f)) OPENAXE_EXPECT(std::fabs(sample - 0.7f) < 1e-6f);
 }
 
 void TestModulationEffects() {
@@ -2020,6 +2026,7 @@ static void TestSessionStateKeepsHasRelease() {
 }
 
 int main() {
+  openaxe::engine::AudioEngine::blocks_dc = false;
   TestSessionStateKeepsHasRelease();
 #if OPENAXE_BLOCK_FILTER_COMPILED
   TestFilterReportsAndAlignsLatency();

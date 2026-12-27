@@ -85,6 +85,24 @@ describe('metronome level and cue buses', () => {
     expect(useGlobalMixerStore.getState().channels.metronome.outputPort).toBe(0)
   })
 
+  it('keeps the limiter across a reload, and off for a mixer saved before it', async () => {
+    const load = async (master: object) => {
+      localStorage.setItem(
+        'openaxe:global-mixer',
+        JSON.stringify({ state: { master }, version: 0 }),
+      )
+      vi.resetModules()
+      return (await import('./globalMixerStore')).useGlobalMixerStore.getState().master
+    }
+    expect(await load({ level: 0.5, mute: false, limiter: true })).toEqual({
+      level: 0.5,
+      mute: false,
+      limiter: true,
+    })
+    expect((await load({ level: 0.5, mute: false })).limiter).toBe(false)
+    localStorage.clear()
+  })
+
   it('uses the saved tempo volume on first load', async () => {
     localStorage.clear()
     localStorage.setItem(
@@ -105,7 +123,9 @@ describe('multi-I/O rail ports & validation (#697, 4x10)', () => {
       outputChannel: 'stereo',
       inputGain: 1,
       railInputs: [{ port: 0, channel: 'l', label: '', trim: 1, muted: false }],
-      railOutputs: [{ port: 0, channel: 'stereo', label: '', level: 1, muted: false }],
+      railOutputs: [
+        { port: 0, channel: 'stereo', label: '', level: 1, muted: false, lowLatency: false },
+      ],
       tunerInputPort: 0,
       maxInputChannels: 4,
       maxOutputChannels: 4,

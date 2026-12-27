@@ -705,7 +705,7 @@ export const EFFECT_PARAM_SCHEMAS: Record<EffectKind, ParamFieldSchema[]> = {
       step: 0.05,
       defaultValue: 0.3,
       formatValue: msRaw,
-      description: 'Base delay time. Sets centre of the sweep.',
+      description: 'Base delay time. Sets the bottom of the sweep.',
     },
     {
       key: 'feedback',
@@ -716,6 +716,18 @@ export const EFFECT_PARAM_SCHEMAS: Record<EffectKind, ParamFieldSchema[]> = {
       defaultValue: 0.25,
       formatValue: percent,
       description: 'Regeneration around the effect. Adds thickness or resonance.',
+    },
+    {
+      key: 'polarity',
+      label: 'Polarity',
+      control: 'select',
+      options: [
+        { value: 'positive', label: 'Positive' },
+        { value: 'negative', label: 'Negative' },
+      ],
+      defaultValue: 'positive',
+      description:
+        'Direction of the feedback. Positive is the bright, metallic jet. Negative is hollower.',
     },
     {
       key: 'mix',
@@ -1584,7 +1596,7 @@ export const EFFECT_PARAM_SCHEMAS: Record<EffectKind, ParamFieldSchema[]> = {
   ],
 }
 
-/** Bass/Mid/Treble/Presence tone stack, ±12dB - shared by every NAM model block kind (see AmpBlock). */
+/** Bass/Mid/Treble/Presence tone stack, ±12dB - shared by every NAM model block kind. */
 const AMP_TONE_STACK: KnobField[] = [
   {
     key: 'bass',
@@ -1633,8 +1645,8 @@ const AMP_TONE_STACK: KnobField[] = [
 ]
 
 /**
- * Pre/post trims - shared by every NAM model block kind and Cab (see
- * AmpBlock/CabBlock's own input/output gain stages). NOT sourced from
+ * Pre/post trims - shared by every NAM model block kind and Cab (the
+ * core's block input/output trims). NOT sourced from
  * generatedParamRanges.ts: the core's amp.input_level/output_level symbols
  * exist, but mean the loaded capture's dBu calibration (-100..100), a
  * completely different scale/meaning from these UI I/O trim knobs (0..1.5) -

@@ -2,7 +2,8 @@ import type { MouseEvent } from 'react'
 import { HardwareSwitch, Select, type ContextMenuAnchor } from '@openaxe/ui'
 import type { ParamFieldSchema } from '../../../effects/paramSchema'
 import type { GraphRig } from '../../../engine/GraphRig'
-import type { Block, EffectParams } from '../../../engine/blocks/Block'
+import type { EffectParams } from '../../../engine/blocks/Block'
+import type { PresetBlock } from '../../../presets/types'
 import { actionKey } from '../../../midi/actions'
 import { ParamKnobField } from '../../global/ParamKnobField/ParamKnobField'
 import { BlockMonitorControls } from '../BlockMonitorControls/BlockMonitorControls'
@@ -15,7 +16,7 @@ type SelectField = Extract<ParamFieldSchema, { control: 'select' }>
 export interface SynthDetailsPanelProps {
   open: boolean
   blockId: string | null
-  block: Block | null
+  block: PresetBlock | null
   rig: GraphRig | null
   label: string
   schema: readonly ParamFieldSchema[]

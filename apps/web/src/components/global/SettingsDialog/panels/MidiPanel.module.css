@@ -93,14 +93,6 @@
   outline-offset: 1px;
 }
 
-.fieldLabel {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  font-size: 11px;
-  color: var(--ink-2);
-}
-
 .actionsRow {
   display: flex;
   flex-wrap: wrap;

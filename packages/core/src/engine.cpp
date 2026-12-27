@@ -7,6 +7,7 @@
 #include <cstring>
 #include <filesystem>
 #include <mutex>
+#include <numbers>
 #include <span>
 #include <system_error>
 #include <thread>
@@ -242,6 +243,9 @@ inline int EngineMixIndexFor(graph::BlockKind kind) {
 #if OPENAXE_BLOCK_EQ_COMPILED
   // The EQ's table reserves Mix a slot, so params can follow it without moving it.
   if (kind == graph::BlockKind::kEq) return dsp::Equalizer::kMixParam;
+#endif
+#if OPENAXE_BLOCK_FLANGER_COMPILED
+  if (kind == graph::BlockKind::kFlanger) return dsp::Flanger::kMixParam;  // likewise
 #endif
   return DspParamCountFor(kind);  // mix is appended after the DSP's table
 }
@@ -547,6 +551,7 @@ constexpr dsp::ParamSmoothing kLooperSmoothing[] = {
 // Bypassing a block with a tail: how fast the input is moved off the DSP, and
 // how quiet (-100 dBFS) the DSP must stay before it stops running.
 constexpr double kBypassFadeSeconds = 0.010;
+constexpr double kDcCornerHz = 5.0;  // of the high-pass on each output
 constexpr float kTailSilencePeak = 1e-5f;
 
 // How long that quiet must last, i.e. longer than any gap inside the block's
@@ -968,7 +973,7 @@ struct AudioEngine::BlockState {
   std::unique_ptr<std::array<ChannelSettings, kChannelCount>> channels;
   std::unique_ptr<ChannelSettings> block_model = std::make_unique<ChannelSettings>();
   const ChannelEdit* channel_edit = nullptr;  // the engine's channel_edit_
-  int channel_latency = 0;  // samples, the same for every channel
+  int channel_latency = 0;  // samples: an amp's, the same for every channel
   // Lanes a CommitAsset replaced. Out of their slot once the audio thread is done with
   // them, and emptied; the shells stay until a Tier-2 call, as other threads may be
   // looking up a param.
@@ -1234,6 +1239,25 @@ void AudioEngine::ConfigureDryDelay(BlockState& state) {
   state.dry_delay_pos = 0;
   state.dry_delay_l.assign(static_cast<size_t>(latency), 0.0f);
   state.dry_delay_r.assign(static_cast<size_t>(latency), 0.0f);
+  if (state.channels) return;  // PrepareChannelLanes sizes the one around those
+  if (IsAmpFamily(state.kind)) {
+    AlignModels(state);
+    return;
+  }
+#if OPENAXE_BLOCK_SYNTH_COMPILED
+  if (const auto* synth = std::get_if<dsp::SynthBlock>(&state.Edit().lane.dsp)) latency = synth->LatencySamples();
+#endif
+  if (!bypass_keeps_time_) latency = 0;
+  state.channel_dry_pos = 0;
+  state.channel_dry_l.assign(static_cast<size_t>(latency), 0.0f);
+  state.channel_dry_r.assign(static_cast<size_t>(latency), 0.0f);
+}
+
+void AudioEngine::SetBypassKeepsTime(bool keeps_time) {
+  if (bypass_keeps_time_ == keeps_time) return;
+  bypass_keeps_time_ = keeps_time;
+  if (max_block_size_ <= 0) return;  // Reset() will
+  for (auto& [id, state] : block_states_) ConfigureDryDelay(*state);
 }
 
 void AudioEngine::DelayDry(BlockState& state, int start, int len) {
@@ -1548,8 +1572,142 @@ void AudioEngine::ComputeLatencyCompensation() {
       own += filter->LatencySamples();
     }
 #endif
-    own += state.channel_latency;  // an amp's resampler, once it has channels (#727)
+    own += state.channel_latency;  // an amp's resampler (#727)
     state.latency.store(slowest + own, std::memory_order_relaxed);
+  }
+
+  // Which port waits for which is up to Process(), since that follows settings that
+  // change while it runs. Here each only gets room for the longest wait there could be.
+  int slowest_port = 0;
+  std::array<int, graph::kMaxRailOutputs> latency;
+  latency.fill(-1);  // no cable
+  for (const RoutingEdge& edge : routing_) {
+    if (edge.to != kOutRailId) continue;
+    int& port = latency[static_cast<size_t>(std::clamp(edge.to_port, 0, graph::kMaxRailOutputs - 1))];
+    port = latency_of(edge.from);
+    slowest_port = std::max(slowest_port, port);
+  }
+  for (size_t p = 0; p < port_delays_.size(); ++p) {
+    PortDelay& port = port_delays_[p];
+    const bool wired = latency[p] >= 0;
+    port.wired.store(wired, std::memory_order_relaxed);
+    port.latency.store(std::max(latency[p], 0), std::memory_order_relaxed);
+    if (wired && slowest_port > latency[p]) port.Grow(static_cast<size_t>(slowest_port - latency[p]) + 1);
+  }
+}
+
+// Each output waits for the slowest of those that are heard and have not asked for the
+// lowest latency (#723).
+std::array<int, graph::kMaxRailOutputs> AudioEngine::PortWaits() const {
+  const int interface_outputs = interface_outputs_.load(std::memory_order_relaxed);
+  std::array<int, graph::kMaxRailOutputs> waits{};
+  std::array<bool, graph::kMaxRailOutputs> lined_up{};
+  int slowest = 0;
+  for (size_t p = 0; p < port_delays_.size(); ++p) {
+    const auto& cfg = rail_out_cfg_[p];
+    int left = 0;
+    int right = 0;
+    const bool heard = p == 0 || (DecodeRelayHardware(cfg.hw_code.load(std::memory_order_relaxed), left, right) &&
+                                  left < interface_outputs && right < interface_outputs);
+    lined_up[p] = heard && port_delays_[p].wired.load(std::memory_order_relaxed) &&
+                  !cfg.low_latency.load(std::memory_order_relaxed);
+    if (lined_up[p]) slowest = std::max(slowest, port_delays_[p].latency.load(std::memory_order_relaxed));
+  }
+  for (size_t p = 0; p < port_delays_.size(); ++p) {
+    if (lined_up[p]) waits[p] = slowest - port_delays_[p].latency.load(std::memory_order_relaxed);
+  }
+  return waits;
+}
+
+void AudioEngine::PortDelay::Grow(size_t room) {
+  const size_t old_room = l.size();
+  if (room <= old_room) return;
+  for (auto* side : {&l, &r}) {
+    std::rotate(side->begin(), side->begin() + static_cast<std::ptrdiff_t>(pos), side->end());
+    side->resize(room, 0.0f);
+  }
+  pos = old_room;
+}
+
+// Take out what amp models and drives leave of an offset: it costs headroom, and mutes and
+// switches would thump. A 5 Hz high-pass, the input less its slow average; a bass low B
+// loses 0.1 dB. RT-safe.
+void AudioEngine::BlockDc(int port, const float*& left, const float*& right, int num_frames) {
+  DcOffset& dc = dc_offsets_[static_cast<size_t>(port)];
+  if (!left || !right) {
+    dc = {};
+    return;
+  }
+  float* const out_l = rail_out_l_[static_cast<size_t>(port)].data();
+  float* const out_r = rail_out_r_[static_cast<size_t>(port)].data();
+  const double pull = 1.0 - std::exp(-2.0 * std::numbers::pi * kDcCornerHz / sample_rate_);
+  for (int i = 0; i < num_frames; ++i) {
+    const double l = left[i] - dc.l;
+    const double r = right[i] - dc.r;
+    dc.l += pull * l;
+    dc.r += pull * r;
+    out_l[i] = static_cast<float>(l);
+    out_r[i] = static_cast<float>(r);
+  }
+  // After silence, end at 0 and not in denormals.
+  if (std::fabs(dc.l) < 1e-12) dc.l = 0.0;
+  if (std::fabs(dc.r) < 1e-12) dc.r = 0.0;
+  left = out_l;
+  right = out_r;
+}
+
+void AudioEngine::DelayPort(int port, int target, const float*& left, const float*& right, int num_frames,
+                            int fade_frames) {
+  PortDelay& line = port_delays_[static_cast<size_t>(port)];
+  const int room = static_cast<int>(line.l.size());
+  if (!left || !right || room == 0) {
+    line.Restart();
+    return;
+  }
+  target = std::min(target, room - 1);
+  fade_frames = std::max(fade_frames, 1);
+  if (line.tap.delay < 0) line.tap.delay = target;
+  const bool direct = line.tap.delay == 0 && target == 0 && line.fade == 0;
+  float* const out_l = rail_out_l_[static_cast<size_t>(port)].data();
+  float* const out_r = rail_out_r_[static_cast<size_t>(port)].data();
+  for (int i = 0; i < num_frames; ++i) {
+    line.l[line.pos] = left[i];
+    line.r[line.pos] = right[i];
+    line.filled = std::min(line.filled + 1, room);
+    if (!direct) {
+      if (line.fade == 0 && line.tap.delay != target) {
+        line.old = line.tap;
+        line.tap = {target, target < line.filled ? fade_frames : 0};
+        line.fade = fade_frames;
+      }
+      float l = 0.0f, r = 0.0f;
+      const auto add = [&](PortDelay::Tap& tap, float gain) {
+        // The first sound to get this far fades in, or it would start with a click.
+        if (tap.delay >= line.filled) return;
+        if (tap.delay > 0) {
+          tap.ready = std::min(tap.ready + 1, fade_frames);
+          gain *= static_cast<float>(tap.ready) / static_cast<float>(fade_frames);
+        }
+        const size_t back = static_cast<size_t>(tap.delay);
+        const size_t at = line.pos >= back ? line.pos - back : line.pos + line.l.size() - back;
+        l += gain * line.l[at];
+        r += gain * line.r[at];
+      };
+      if (line.fade > 0) {
+        const float old = static_cast<float>(--line.fade) / static_cast<float>(fade_frames);
+        add(line.old, old);
+        add(line.tap, 1.0f - old);
+      } else {
+        add(line.tap, 1.0f);
+      }
+      out_l[i] = l;
+      out_r[i] = r;
+    }
+    line.pos = line.pos + 1 == line.l.size() ? 0 : line.pos + 1;
+  }
+  if (!direct) {
+    left = out_l;
+    right = out_r;
   }
 }
 
@@ -2185,6 +2343,7 @@ void AudioEngine::ClearTopology() {
     block_states_.clear();
   }
   has_looper_.store(false, std::memory_order_relaxed);
+  RestartPorts();  // the next rig opens at its own level
   RecomputeRouting();
 }
 
@@ -2235,14 +2394,14 @@ void AudioEngine::Reset(double sample_rate, int max_block_size) {
   for (int p = 0; p < graph::kMaxRailInputs; ++p) {
     rail_in_l_[static_cast<size_t>(p)].assign(static_cast<size_t>(max_block_size), 0.0f);
     rail_in_r_[static_cast<size_t>(p)].assign(static_cast<size_t>(max_block_size), 0.0f);
-    rail_in_cfg_[static_cast<size_t>(p)].meter_hold = 0;
   }
   for (int p = 0; p < graph::kMaxRailOutputs; ++p) {
     rail_out_l_[static_cast<size_t>(p)].assign(static_cast<size_t>(max_block_size), 0.0f);
     rail_out_r_[static_cast<size_t>(p)].assign(static_cast<size_t>(max_block_size), 0.0f);
-    rail_out_cfg_[static_cast<size_t>(p)].meter_hold = 0;
   }
   scene_gain_.assign(static_cast<size_t>(max_block_size), 1.0f);
+  port_gain_.assign(static_cast<size_t>(max_block_size), 1.0f);
+  RestartPorts();
   RecomputeRouting();
 }
 
@@ -2912,6 +3071,7 @@ void AudioEngine::Process(const float* const* input, int input_channels, float* 
     const int hw_code = cfg.hw_code.load(std::memory_order_relaxed);
     const bool muted = cfg.muted.load(std::memory_order_relaxed);
     const float trim = muted ? 0.0f : cfg.trim.load(std::memory_order_relaxed);
+    const float* gliding = GlidePort(cfg.glide, trim, num_frames, glide_frames);
 
     int left = 0;
     int right = 0;
@@ -2920,34 +3080,24 @@ void AudioEngine::Process(const float* const* input, int input_channels, float* 
                         right < rail_hw_channels && hardware.in[left] && hardware.in[right];
     const bool use_primary = audition_port < 0 ? p == 0 : p == audition_port;
 
-    float peak = 0.0f;
     for (int i = 0; i < num_frames; ++i) {
       float l = 0.0f;
       float r = 0.0f;
+      const float gain = gliding ? gliding[i] : trim;
       if (use_hw) {
-        const float g = rail_gain ? trim * rail_gain[i] : trim;
+        const float g = rail_gain ? gain * rail_gain[i] : gain;
         l = hardware.in[left][i] * g;
         r = hardware.in[right][i] * g;
       } else if (use_primary) {
         if (input_channels == 1 && input && input[0]) {
-          l = r = input[0][i] * trim;
+          l = r = input[0][i] * gain;
         } else if (input_channels >= 2 && input && input[0] && input[1]) {
-          l = input[0][i] * trim;
-          r = input[1][i] * trim;
+          l = input[0][i] * gain;
+          r = input[1][i] * gain;
         }
       }
       dst_l[static_cast<size_t>(i)] = l;
       dst_r[static_cast<size_t>(i)] = r;
-      const float m = std::max(std::abs(l), std::abs(r));
-      if (m > peak) peak = m;
-    }
-
-    const float held = cfg.meter.load(std::memory_order_relaxed);
-    if (peak >= held || cfg.meter_hold >= meter_window) {
-      cfg.meter.store(peak, std::memory_order_relaxed);
-      cfg.meter_hold = 0;
-    } else {
-      cfg.meter_hold += num_frames;
     }
   }
   switch_load_ = 0.0f;
@@ -3360,6 +3510,14 @@ void AudioEngine::Process(const float* const* input, int input_channels, float* 
     }
   }
 
+  // Line the outputs up (#723).
+  if (hw_out_channels > 0) interface_outputs_.store(hw_out_channels, std::memory_order_relaxed);
+  const auto waits = PortWaits();
+  for (size_t p = 0; p < waits.size(); ++p) {
+    DelayPort(static_cast<int>(p), waits[p], final_l[p], final_r[p], num_frames, glide_frames);
+    if (blocks_dc) BlockDc(static_cast<int>(p), final_l[p], final_r[p], num_frames);
+  }
+
   // The scene's own output level (#711), the same on every output port.
   scene_glide_.Aim(scene_levels_[static_cast<size_t>(scene)].load(std::memory_order_relaxed), true,
                    glide_frames);
@@ -3394,29 +3552,21 @@ void AudioEngine::Process(const float* const* input, int input_channels, float* 
     auto& dst_r = rail_out_r_[static_cast<size_t>(p)];
     const bool port_muted = cfg.muted.load(std::memory_order_relaxed);
     const float port_level = cfg.level.load(std::memory_order_relaxed);
-    // A latency ping owns the interface outputs, so OUT 2..4 stay off them.
-    const bool port_silent = silent || port_muted || (pinging && p > 0);
-    const float gain = port_silent ? 0.0f : (master_gain * port_level);
+    const float level = port_muted ? 0.0f : master_gain * port_level;
+    const float* gliding = GlidePort(cfg.glide, level, num_frames, glide_frames);
+    // A latency ping owns the interface outputs, so OUT 2..4 are off them at once.
+    if (pinging && p > 0) gliding = nullptr;
+    const float gain = pinging && p > 0 ? 0.0f : level;
     const float* src_l = final_l[static_cast<size_t>(p)];
     const float* src_r = final_r[static_cast<size_t>(p)];
 
-    float peak = 0.0f;
     for (int i = 0; i < num_frames; ++i) {
-      const float g = scene_gain ? gain * scene_gain[i] : gain;
+      const float port_gain = gliding ? gliding[i] : gain;
+      const float g = scene_gain ? port_gain * scene_gain[i] : port_gain;
       const float l = (src_l ? src_l[i] : 0.0f) * g;
       const float r = (src_r ? src_r[i] : 0.0f) * g;
       dst_l[static_cast<size_t>(i)] = l;
       dst_r[static_cast<size_t>(i)] = r;
-      const float m = std::max(std::abs(l), std::abs(r));
-      if (m > peak) peak = m;
-    }
-
-    const float held = cfg.meter.load(std::memory_order_relaxed);
-    if (peak >= held || cfg.meter_hold >= meter_window) {
-      cfg.meter.store(peak, std::memory_order_relaxed);
-      cfg.meter_hold = 0;
-    } else {
-      cfg.meter_hold += num_frames;
     }
 
     if (p == 0) {
@@ -3699,8 +3849,10 @@ void AudioEngine::AdoptLoadedModel(BlockState& state, dsp::NamAmp& amp) {
     state.Edit().lane.cost = -1.0f;
     ShareVoice(state);
     PrepareChannelLanes(state);
-    RecomputeRouting();  // its latency may have changed
+  } else if (max_block_size_ > 0) {
+    AlignModels(state);
   }
+  RecomputeRouting();  // its latency may have changed
 }
 
 // The params that describe the model, from its own metadata. Without a model, unset.
@@ -3741,8 +3893,10 @@ void AudioEngine::UnloadNamModel(BlockId id) {
   model.asset_path.clear();
   if (state->channels) {
     PrepareChannelLanes(*state);
-    RecomputeRouting();
+  } else if (max_block_size_ > 0) {
+    AlignModels(*state);
   }
+  RecomputeRouting();
 }
 
 // Whether an amp-family block currently has a capture loaded. False for every
@@ -4173,10 +4327,12 @@ std::vector<AudioEngine::AutomationSlotSnapshot> AudioEngine::ListBoundAutomatio
 // ── Session-state carryover for gapless switching (issue #367) ──────────
 
 void AudioEngine::ImportSessionStateFrom(const AudioEngine& other) {
+  RestartPorts();
   master_level_.store(other.master_level_.load(std::memory_order_relaxed), std::memory_order_relaxed);
   master_muted_.store(other.master_muted_.load(std::memory_order_relaxed), std::memory_order_relaxed);
   tuner_muted_.store(other.tuner_muted_.load(std::memory_order_relaxed), std::memory_order_relaxed);
   bar_clock_.store(other.bar_clock_.load(std::memory_order_relaxed), std::memory_order_relaxed);
+  SetBypassKeepsTime(other.bypass_keeps_time_);
   rail_aux_hw_bypass_.store(other.rail_aux_hw_bypass_.load(std::memory_order_relaxed),
                             std::memory_order_relaxed);
   rail_audition_port_.store(other.rail_audition_port_.load(std::memory_order_relaxed),
@@ -4195,6 +4351,7 @@ void AudioEngine::ImportSessionStateFrom(const AudioEngine& other) {
     const auto& src = other.rail_out_cfg_[static_cast<size_t>(p)];
     dst.hw_code.store(src.hw_code.load(std::memory_order_relaxed), std::memory_order_relaxed);
     dst.level.store(src.level.load(std::memory_order_relaxed), std::memory_order_relaxed);
+    dst.low_latency.store(src.low_latency.load(std::memory_order_relaxed), std::memory_order_relaxed);
     dst.muted.store(src.muted.load(std::memory_order_relaxed), std::memory_order_relaxed);
   }
 
@@ -4261,13 +4418,6 @@ bool AudioEngine::AddMidiMapping(const midi::MidiMatch& match, const midi::MidiA
                      }),
       midi_mappings_.end());
   midi_mappings_.push_back(midi::MidiMapping{match, action, has_release});
-  return true;
-}
-
-bool AudioEngine::RemoveMidiMapping(size_t index) {
-  std::unique_lock lock(midi_mutex_);
-  if (index >= midi_mappings_.size()) return false;
-  midi_mappings_.erase(midi_mappings_.begin() + static_cast<std::ptrdiff_t>(index));
   return true;
 }
 
@@ -4971,18 +5121,9 @@ void AudioEngine::DropUnusedVoices(BlockState& state) {
   }
 }
 
-// After any change of models: free the unused ones, make all equally late, and
-// time the new ones. Tier 2; the next buffer starts on its channel without a fade.
-void AudioEngine::PrepareChannelLanes(BlockState& state) {
-  state.retired.clear();
-  state.shells.clear();
-  DropUnusedVoices(state);
-  if (state.lane) state.tails->resume = state.lane;
-  state.lane = nullptr;
-  state.tails->from_lane = nullptr;
-  state.tails->phase = TailMix::Switch::kNone;
-  if (max_block_size_ <= 0) return;
-
+// Make every model of a block as late as the latest of them, or as one at the usual rate,
+// and its bypass too. The block then has one latency, whatever plays in it. Tier 2.
+void AudioEngine::AlignModels(BlockState& state) {
   const auto latency_of = [](const Lane& lane) {
     return lane.cab ? 0 : std::get<dsp::NamAmp>(lane.dsp).ResamplingLatency();
   };
@@ -4998,10 +5139,27 @@ void AudioEngine::PrepareChannelLanes(BlockState& state) {
   };
   size(state.channel_dry_l, latest, state.channel_dry_pos);
   size(state.channel_dry_r, latest, state.channel_dry_pos);
+  for (auto& lane : state.lane_owners) {
+    if (lane) size(lane->pad, latest - latency_of(*lane), lane->pad_pos);
+  }
+}
+
+// After any change of models: free the unused ones, make all equally late, and
+// time the new ones. Tier 2; the next buffer starts on its channel without a fade.
+void AudioEngine::PrepareChannelLanes(BlockState& state) {
+  state.retired.clear();
+  state.shells.clear();
+  DropUnusedVoices(state);
+  if (state.lane) state.tails->resume = state.lane;
+  state.lane = nullptr;
+  state.tails->from_lane = nullptr;
+  state.tails->phase = TailMix::Switch::kNone;
+  if (max_block_size_ <= 0) return;
+
+  AlignModels(state);
   std::vector<float> in, out;
   for (auto& lane : state.lane_owners) {
     if (!lane) continue;
-    size(lane->pad, latest - latency_of(*lane), lane->pad_pos);
     if (lane->cost >= 0.0f) continue;
     auto* const amp = std::get_if<dsp::NamAmp>(&lane->dsp);
     if (amp ? !amp->HasModel() : !lane->cab->ir[0].HasImpulseResponse()) {
@@ -5246,7 +5404,11 @@ AudioEngine::CommitResult AudioEngine::CommitAsset(BlockId id, int channel, std:
     take_table(state->Edit().lane);
     Lane& lane = state->Install(LaneIndex(slot), std::move(ready.lane));
     state->lane = nullptr;
-    if (!ready.is_ir) SeedModelParams(*state, std::get<dsp::NamAmp>(lane.dsp));
+    if (!ready.is_ir) {
+      SeedModelParams(*state, std::get<dsp::NamAmp>(lane.dsp));
+      AlignModels(*state);
+      RecomputeRouting();
+    }
     SeedSmoothing(*state);
     return finish(state->Edit().model);
   }
@@ -6286,6 +6448,20 @@ bool AudioEngine::IsTunerMuted() const { return tuner_muted_.load(std::memory_or
 
 // ── Multi-I/O rail ports (issue #697) ───────────────────────────────────
 
+const float* AudioEngine::GlidePort(GainGlide& glide, float target, int num_frames, int glide_frames) {
+  glide.Aim(target, true, glide_frames);
+  if (glide.Settled()) return nullptr;
+  for (int i = 0; i < num_frames; ++i) port_gain_[static_cast<size_t>(i)] = glide.Next();
+  return port_gain_.data();
+}
+
+void AudioEngine::RestartPorts() {
+  for (auto& line : port_delays_) line.Restart();
+  dc_offsets_ = {};
+  for (auto& cfg : rail_in_cfg_) cfg.glide = {};
+  for (auto& cfg : rail_out_cfg_) cfg.glide = {};
+}
+
 void AudioEngine::SetRailInputConfig(int port, int hw_code, float trim, bool muted) {
   if (port < 0 || port >= graph::kMaxRailInputs) return;
   int l = 0, r = 0;
@@ -6306,24 +6482,18 @@ void AudioEngine::SetRailOutputConfig(int port, int hw_code, float level, bool m
   cfg.muted.store(muted, std::memory_order_relaxed);
 }
 
-int AudioEngine::GetRailInputHwCode(int port) const {
-  if (port < 0 || port >= graph::kMaxRailInputs) return 0;
-  return rail_in_cfg_[static_cast<size_t>(port)].hw_code.load(std::memory_order_relaxed);
+int AudioEngine::LatencySamples() const {
+  return port_delays_[0].latency.load(std::memory_order_relaxed) + PortWaits()[0];
+}
+
+void AudioEngine::SetRailOutputLowLatency(int port, bool low_latency) {
+  if (port < 0 || port >= graph::kMaxRailOutputs) return;
+  rail_out_cfg_[static_cast<size_t>(port)].low_latency.store(low_latency, std::memory_order_relaxed);
 }
 
 int AudioEngine::GetRailOutputHwCode(int port) const {
   if (port < 0 || port >= graph::kMaxRailOutputs) return 0;
   return rail_out_cfg_[static_cast<size_t>(port)].hw_code.load(std::memory_order_relaxed);
-}
-
-float AudioEngine::GetRailInputMeter(int port) const {
-  if (port < 0 || port >= graph::kMaxRailInputs) return 0.0f;
-  return rail_in_cfg_[static_cast<size_t>(port)].meter.load(std::memory_order_relaxed);
-}
-
-float AudioEngine::GetRailOutputMeter(int port) const {
-  if (port < 0 || port >= graph::kMaxRailOutputs) return 0.0f;
-  return rail_out_cfg_[static_cast<size_t>(port)].meter.load(std::memory_order_relaxed);
 }
 
 void AudioEngine::SetRailAuxHwBypass(bool bypass) {

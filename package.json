@@ -42,6 +42,8 @@
     "check:grid": "node scripts/check-grid-dims.mjs",
     "check:channels": "node scripts/check-channel-modes.mjs",
     "check:accent": "node scripts/check-accent-usage.mjs",
+    "check:unused": "knip --include files,dependencies --treat-config-hints-as-errors",
+    "check:unused:exports": "knip --include files,dependencies,exports,types --no-exit-code",
     "format": "prettier --write .",
     "format:check": "turbo run format:check",
     "test": "turbo run test",
@@ -54,12 +56,11 @@
     "prepare": "husky"
   },
   "devDependencies": {
-    "@chromatic-com/storybook": "5.6.1",
     "@storybook/addon-a11y": "^10.6.2",
     "@storybook/addon-docs": "^10.6.2",
-    "@storybook/addon-mcp": "^0.7.0",
     "@storybook/react-vite": "^10.6.2",
     "husky": "^9.1.7",
+    "knip": "^6.58.0",
     "lint-staged": "^17.4.1",
     "oxlint": "^1.80.0",
     "prettier": "^3.9.6",
@@ -70,7 +71,6 @@
   },
   "pnpm": {
     "overrides": {
-      "valibot": "^1.4.0",
       "@astrojs/starlight>@astrojs/mdx": "~8.1.6"
     }
   }

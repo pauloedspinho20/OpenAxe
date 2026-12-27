@@ -82,3 +82,19 @@
     width: 52px;
   }
 }
+
+@media (max-width: 640px) {
+  .current {
+    align-self: start;
+    margin: 0;
+    font-size: 12px;
+    line-height: 18px;
+    color: var(--ink-2);
+    text-align: left;
+  }
+
+  .scenes,
+  .edit {
+    margin-top: var(--sp-2);
+  }
+}

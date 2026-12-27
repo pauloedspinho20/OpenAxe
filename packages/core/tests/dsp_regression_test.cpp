@@ -183,6 +183,8 @@ std::vector<Case> BuildCases() {
   add("reverb/room", BlockKind::kReverb, {}, ReverbAlgorithm::kRoom);
   add("reverb/plate", BlockKind::kReverb, {}, ReverbAlgorithm::kPlate);
   add("reverb/early-reflections", BlockKind::kReverb, {}, ReverbAlgorithm::kEarlyReflections);
+  add("reverb/spring", BlockKind::kReverb, {{"dry_level", 0.0f}, {"drive", 0.5f}},
+      ReverbAlgorithm::kSpring);
 
   add("ring-mod/clean", BlockKind::kRingMod, {{"frequency", 500.0f}, {"drive", 0.0f}, {"mix", 1.0f}});
   add("ring-mod/driven", BlockKind::kRingMod, {{"frequency", 1500.0f}, {"drive", 0.8f}, {"mix", 1.0f}});
@@ -378,6 +380,7 @@ int Compare(const char* case_name, const char* stimulus, const Value& golden,
 }  // namespace
 
 int main(int argc, char** argv) {
+  openaxe::engine::AudioEngine::blocks_dc = false;
   bool bless = false;
   for (int i = 1; i < argc; ++i) {
     if (std::strcmp(argv[i], "--bless") == 0) bless = true;

@@ -121,6 +121,7 @@ std::string Serialize(OpenAxeGraph* g, int embed) {
 }  // namespace
 
 int main() {
+  openaxe::engine::AudioEngine::blocks_dc = false;
   // ── Hash + base64 known-answer tests ────────────────────────────────────
   // FIPS 180-4 vectors, including the 56-byte one that forces SHA-256's
   // two-block padding path.

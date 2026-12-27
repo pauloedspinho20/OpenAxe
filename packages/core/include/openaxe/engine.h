@@ -835,8 +835,6 @@ class AudioEngine {
   // key, is removed first. Returns true on success (false for invalid match/action).
   bool AddMidiMapping(const midi::MidiMatch& match, const midi::MidiAction& action,
                       bool has_release = false);
-  // Removes the mapping at `index`; false if out-of-range.
-  bool RemoveMidiMapping(size_t index);
   // Removes every mapping and cancels any active learn.
   void ClearMidiMappings();
 
@@ -899,10 +897,15 @@ class AudioEngine {
   // interface channel (1-based), 100+N = stereo pair N,N+1 (1-based).
   void SetRailInputConfig(int port, int hw_code, float trim, bool muted);
   void SetRailOutputConfig(int port, int hw_code, float level, bool muted);
-  int GetRailInputHwCode(int port) const;
+  void SetRailOutputLowLatency(int port, bool low_latency);
+  // How late OUT 1 is, its wait for other outputs included.
+  int LatencySamples() const;
+  // Only for tests that send a constant through a rig, or compare it bit by bit: false
+  // leaves out the DC blocker on the outputs, in every engine.
+  static inline bool blocks_dc = true;
+  // Delay what goes around a bypassed block by the latency of the block. Tier 2.
+  void SetBypassKeepsTime(bool keeps_time);
   int GetRailOutputHwCode(int port) const;
-  float GetRailInputMeter(int port) const;
-  float GetRailOutputMeter(int port) const;
   // When true, Process() populates rail_out_{l,r}_[0..3] without summing
   // ports 1..3 directly into hardware.out (used when OpenAxeGlobalMixer owns
   // final multi-port mixing + hardware output summing). Default false.
@@ -959,10 +962,50 @@ class AudioEngine {
     size_t pos = 0;
   };
   // Give every incoming edge the delay that aligns it with its block's
-  // slowest input (latency = hardware Return compensation, accumulated along
+  // slowest input, and tell each OUT port how late its path is (latency = hardware Return compensation, accumulated along
   // the topological order). Part of RecomputeRouting.
   void ComputeLatencyCompensation();
   std::vector<EdgeDelayLine> edge_lines_;
+
+  // Holds one OUT port back so that it leaves with the slowest one (#723).
+  struct PortDelay {
+    // One place the line is read from.
+    struct Tap {
+      int delay = -1;  // negative: not processed yet, start at the target
+      int ready = 0;   // frames since there was sound that far back, up to a fade's worth
+    };
+    std::atomic<int> latency{0};  // of the path that ends here
+    std::atomic<bool> wired{false};
+    // Only ever grows, and keeps its sound, so an edit to the rig does not cut it off.
+    std::vector<float> l;
+    std::vector<float> r;
+    size_t pos = 0;
+    int filled = 0;
+    Tap tap;
+    Tap old;       // being faded out
+    int fade = 0;  // frames of that left
+    void Grow(size_t room);
+    void Restart() {
+      filled = 0;
+      tap = {};
+      fade = 0;
+    }
+  };
+  std::array<PortDelay, graph::kMaxRailOutputs> port_delays_;
+  // The offset that BlockDc takes out of each OUT port (#573). Audio thread only.
+  struct DcOffset {
+    double l = 0.0;
+    double r = 0.0;
+  };
+  std::array<DcOffset, graph::kMaxRailOutputs> dc_offsets_;
+  void BlockDc(int port, const float*& left, const float*& right, int num_frames);
+  // Output channels of the interface, audio thread only. A rig on its way out is not
+  // given the interface any more, but still plays: it goes by the last count.
+  std::atomic<int> interface_outputs_{0};
+  // How many samples each OUT port waits for a slower one. Any thread.
+  std::array<int, graph::kMaxRailOutputs> PortWaits() const;
+  // Passes a port's sound through its delay, into the port's own buffers.
+  void DelayPort(int port, int target, const float*& left, const float*& right, int num_frames, int fade_frames);
 
   // A gain on its way to a new value, audio thread only.
   struct GainGlide {
@@ -979,6 +1022,7 @@ class AudioEngine {
       }
     }
     bool Unity() const { return now == 1.0f && target == 1.0f; }
+    bool Settled() const { return now == target; }
     float Next() {
       if (now < target) now = now + step < target ? now + step : target;
       else if (now > target) now = now - step > target ? now - step : target;
@@ -1021,8 +1065,8 @@ class AudioEngine {
   std::atomic<bool> channels_enabled_{false};
   // Odd while Process() runs; tells the control thread when a lane is out of use.
   std::atomic<uint64_t> process_count_{0};
-  // What a capture at the usual rate is late by here. Every block with channels is at
-  // least this late, so that its first model can arrive without shifting the timing.
+  // What a capture at the usual rate is late by here. Every amp is at least this late,
+  // so that its first model can arrive without shifting the timing.
   int usual_model_latency_ = 0;
   std::atomic<float> channel_load_limit_{0.8f};
   // Audio thread only, as shares of real time: the rig without any second model
@@ -1099,6 +1143,7 @@ class AudioEngine {
   void SetSlimSize(BlockState& state, float value);
   static void DropUnusedVoices(BlockState& state);
   void PrepareChannelLanes(BlockState& state);
+  void AlignModels(BlockState& state);
   void TakeChannel(BlockState& state, int scene, int num_frames);
   void SwitchChannels(BlockState& state, int num_frames);
   static void DelayBypassed(BlockState& state, float gain, int num_frames);
@@ -1221,23 +1266,27 @@ class AudioEngine {
   std::array<std::vector<float>, graph::kMaxRailOutputs> rail_out_l_;
   std::array<std::vector<float>, graph::kMaxRailOutputs> rail_out_r_;
   std::vector<float> scene_gain_;  // the scene's output level, per sample
+  std::vector<float> port_gain_;   // one port's gain on its way to a new one, per sample
 
   struct RailInputConfig {
     std::atomic<int> hw_code{0};
     std::atomic<float> trim{1.0f};
     std::atomic<bool> muted{false};
-    std::atomic<float> meter{0.0f};
-    int meter_hold = 0;
+    GainGlide glide;  // trim and mute
   };
   struct RailOutputConfig {
     std::atomic<int> hw_code{0};
     std::atomic<float> level{1.0f};
     std::atomic<bool> muted{false};
-    std::atomic<float> meter{0.0f};
-    int meter_hold = 0;
+    std::atomic<bool> low_latency{false};
+    GainGlide glide;  // master level, this port's level, and every mute
   };
   std::array<RailInputConfig, graph::kMaxRailInputs> rail_in_cfg_;
   std::array<RailOutputConfig, graph::kMaxRailOutputs> rail_out_cfg_;
+  // Fills port_gain_ while `glide` is on its way to `target`; null once it is there.
+  const float* GlidePort(GainGlide& glide, float target, int num_frames, int glide_frames);
+  // The next buffer starts at its levels and delays instead of moving to them. Tier 2.
+  void RestartPorts();
   std::atomic<bool> rail_aux_hw_bypass_{false};
   std::atomic<int> rail_audition_port_{-1};
   std::atomic<bool> rail_live_muted_{false};
@@ -1264,6 +1313,7 @@ class AudioEngine {
   std::atomic<uint32_t> looper_read_{0};
   std::atomic<bool> has_looper_{false};
   std::atomic<core::BarClock*> bar_clock_{nullptr};
+  bool bypass_keeps_time_ = false;
   std::array<std::atomic<int32_t>, kLooperStatusFieldCount> looper_status_{};
   void DrainLooperCommands(dsp::Looper* looper);
   void PublishLooper(const dsp::Looper& looper);

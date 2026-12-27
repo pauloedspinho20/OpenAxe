@@ -4,27 +4,21 @@ import { act, fireEvent, render, screen, within } from '@testing-library/react'
 import { EffectParamsPanel } from './EffectParamsPanel'
 import { useGraphStore } from '@/state/graphStore'
 import { useMidiStore } from '@/state/midiStore'
-import type { Block } from '@/engine/blocks/Block'
+import type { PresetBlock } from '@/presets/types'
 
-function fakeBlock(): Block {
+function fakeBlock(): PresetBlock {
   return {
     kind: 'chorus',
-    inputNode: {} as AudioNode,
-    outputNode: {} as AudioNode,
     getParams: () => ({}),
     setParams: () => {},
-    dispose: () => {},
   }
 }
 
-function fakeMixerBlock(): Block {
+function fakeMixerBlock(): PresetBlock {
   return {
     kind: 'mixer',
-    inputNode: {} as AudioNode,
-    outputNode: {} as AudioNode,
     getParams: () => ({}),
     setParams: () => {},
-    dispose: () => {},
   }
 }
 

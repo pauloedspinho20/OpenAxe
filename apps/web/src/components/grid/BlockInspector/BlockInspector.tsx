@@ -4,6 +4,7 @@ import { useShallow } from 'zustand/react/shallow'
 import {
   BlockIcon,
   BottomSheet,
+  DotsHorizontalIcon,
   HardwareButton,
   MixerIcon,
   Panel,
@@ -25,8 +26,6 @@ import {
 } from '../../../engine/assetLimits'
 import type { GraphRig } from '../../../engine/GraphRig'
 import { NAM_MODEL_KINDS } from '../../../engine/blocks/blockRegistry'
-import type { AmpBlock } from '../../../engine/blocks/AmpBlock'
-import type { CabBlock } from '../../../engine/blocks/CabBlock'
 import { EffectParamsPanel } from '@/components/global/EffectParamsPanel/EffectParamsPanel'
 import { LiveMeter } from '@/components/global/LiveMeter/LiveMeter'
 import { onDemand } from '../../global/OnDemand/onDemand'
@@ -63,6 +62,10 @@ export interface BlockInspectorProps {
   context: AudioContext | null
   mobileOpen?: boolean
   onMobileClose?: () => void
+  /** How much of the screen the sheet takes, so that the grid can stay in view above it. */
+  onMobileDetentChange?: (detent: BottomSheetDetent) => void
+  /** On phones, where cards have no ⋯ button of their own, the header has it. */
+  onOpenMenu?: ((blockId: string) => void) | undefined
 }
 
 /** Anything with an optional bypass toggle - the 11 effect kinds and the 5 NAM model kinds have one. */
@@ -82,6 +85,8 @@ export function BlockInspector({
   context,
   mobileOpen = false,
   onMobileClose,
+  onMobileDetentChange,
+  onOpenMenu,
 }: BlockInspectorProps) {
   // Re-render once async block creation finishes - see BlockCard for why.
   useEngineVersion((s) => s.version)
@@ -113,6 +118,11 @@ export function BlockInspector({
   const openBrowser = useTone3000Browser((s) => s.openBrowser)
   const isMobile = useIsMobile()
   const [detent, setDetent] = useState<BottomSheetDetent>('half')
+
+  const changeDetent = (next: BottomSheetDetent) => {
+    setDetent(next)
+    onMobileDetentChange?.(next)
+  }
 
   const fileInputRef = useRef<HTMLInputElement>(null)
   const [loadError, setLoadError] = useState<string | null>(null)
@@ -207,9 +217,9 @@ export function BlockInspector({
       ? 'Looper Details'
       : 'Effect Details'
   const loaded = isNamCore
-    ? ((block as AmpBlock | null)?.getLoadedModel?.() ?? null)
+    ? (block?.getLoadedModel?.() ?? null)
     : isIr
-      ? ((block as CabBlock | null)?.getLoadedIr?.() ?? null)
+      ? (block?.getLoadedIr?.() ?? null)
       : null
   const libraryEntry = loaded ? (libraryEntries.find((e) => e.id === loaded.id) ?? null) : null
   const emptyText = isIr ? 'NO IR LOADED' : 'NO MODEL LOADED'
@@ -232,19 +242,18 @@ export function BlockInspector({
         const buf = await file.arrayBuffer()
         assertIrBytes(buf)
         const audioBuffer = await context.decodeAudioData(buf)
-        const cab = block as CabBlock | null
-        if (!cab) throw new Error('Power on to load an IR.')
+        if (!block?.loadIR) throw new Error('Power on to load an IR.')
         const id = newLocalAssetId('ir')
-        cab.loadIR(audioBuffer, cab.getIrMix(), { id, name: file.name })
+        const loaded = await block.loadIR(audioBuffer, undefined, { id, name: file.name })
+        if (loaded === false) throw new Error('This IR could not be loaded.')
         await saveLocalAsset({ id, kind: 'ir', name: file.name, blob: file })
       } else {
         assertModelFile(file)
         const json = await file.text()
         assertModelText(json)
-        const amp = block as AmpBlock | null
-        if (!amp) throw new Error('Power on to load a model.')
+        if (!block?.loadModel) throw new Error('Power on to load a model.')
         const id = newLocalAssetId('model')
-        await amp.loadModel(json, useSettingsStore.getState().namQuality, { id, name: file.name })
+        await block.loadModel(json, useSettingsStore.getState().namQuality, { id, name: file.name })
         await saveLocalAsset({
           id,
           kind: 'model',
@@ -303,26 +312,14 @@ export function BlockInspector({
       loadTarget={
         block
           ? {
-              loadModel: (json: string, info: { id: string; name: string }) =>
-                bumpAfterLoad(
-                  (
-                    block as unknown as {
-                      loadModel: (
-                        j: string,
-                        s: unknown,
-                        i: { id: string; name: string },
-                      ) => Promise<unknown>
-                    }
-                  ).loadModel(json, 1, info),
-                ),
-              loadIR: (buffer: AudioBuffer, info: { id: string; name: string }) =>
-                bumpAfterLoad(
-                  (
-                    block as unknown as {
-                      loadIR: (b: AudioBuffer, m: number, i: { id: string; name: string }) => void
-                    }
-                  ).loadIR(buffer, 1, info),
-                ),
+              loadModel: (json: string, info: { id: string; name: string }) => {
+                if (!block.loadModel) throw new Error('This block is not an Amp block')
+                return bumpAfterLoad(block.loadModel(json, 1, info))
+              },
+              loadIR: (buffer: AudioBuffer, info: { id: string; name: string }) => {
+                if (!block.loadIR) throw new Error('This block is not a Cab block')
+                return bumpAfterLoad(block.loadIR(buffer, 1, info))
+              },
             }
           : null
       }
@@ -379,6 +376,25 @@ export function BlockInspector({
             ariaLabel={bypassed ? `Enable ${label}` : `Bypass ${label}`}
           />
         )}
+        {onOpenMenu && (
+          <HardwareButton
+            size="small"
+            iconOnly
+            icon={<DotsHorizontalIcon size={15} />}
+            label={`Actions for ${label}`}
+            onClick={() => onOpenMenu(blockId)}
+          />
+        )}
+      </div>
+    )
+
+    const mobileMeters = block && (analyser || inputAnalyser) && (
+      <div className={styles.mobileMeters} role="group" aria-label="Levels">
+        <LiveMeter variant="horizontal" showText label="IN" analyser={inputAnalyser} />
+        {showDynamicsMeter && (
+          <DynamicsMeter rig={rig} blockId={blockId} kind={block.kind} horizontal />
+        )}
+        <LiveMeter variant="horizontal" showText label="OUT" analyser={analyser} />
       </div>
     )
 
@@ -386,10 +402,11 @@ export function BlockInspector({
       <>
         <BottomSheet
           open={mobileOpen}
+          className={onOpenMenu && detent === 'half' ? styles.phoneSheet : undefined}
           modal={false}
           detent={detent}
           detents={['peek', 'half', 'full']}
-          onDetentChange={setDetent}
+          onDetentChange={changeDetent}
           onClose={() => onMobileClose?.()}
           title={label}
           {...(assetSublabel !== undefined && { subtitle: assetSublabel })}
@@ -428,14 +445,6 @@ export function BlockInspector({
             <LooperControls rig={rig} muted={bypassed} />
           )}
 
-          {block && (analyser || inputAnalyser) && (
-            <div className={styles.mobileMeters}>
-              {showDynamicsMeter && <DynamicsMeter rig={rig} blockId={blockId} kind={block.kind} />}
-              <LiveMeter variant="medium" label="IN" analyser={inputAnalyser} />
-              <LiveMeter variant="medium" label="OUT" analyser={analyser} />
-            </div>
-          )}
-
           {block && isRelay && (
             <div className={`${styles.mobileParams} ${styles.relayControlsStacked}`}>
               <RelayLinkSelect blockId={instance.id} />
@@ -444,16 +453,24 @@ export function BlockInspector({
           )}
 
           {block && schema.length > 0 && (
-            <div className={styles.mobileParams}>
-              <LiveBlockPresetBar
-                kind={instance.kind}
+            <LiveBlockPresetBar
+              kind={instance.kind}
+              blockId={instance.id}
+              block={block}
+              variant="compact"
+            />
+          )}
+          {block &&
+            (schema.length > 0 ? (
+              <EffectParamsPanel
+                key={instance.id}
                 blockId={instance.id}
                 block={block}
-                variant="compact"
+                trailing={mobileMeters}
               />
-              <EffectParamsPanel key={instance.id} blockId={instance.id} block={block} />
-            </div>
-          )}
+            ) : (
+              mobileMeters
+            ))}
 
           {block && schema.length === 0 && !isAssetKind && !isRelay && (
             <p className={styles.empty}>This block has no editable parameters.</p>

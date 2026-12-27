@@ -1,5 +1,12 @@
 import type { Meta, StoryObj } from '@storybook/react'
-import { MediumMeter, Meter, MiniMeter, StereoMeter, UltraLargeMeter } from './Meter'
+import {
+  HorizontalMeter,
+  MediumMeter,
+  Meter,
+  MiniMeter,
+  StereoMeter,
+  UltraLargeMeter,
+} from './Meter'
 
 const meta = {
   title: 'Primitives/Meter',
@@ -122,4 +129,15 @@ export const UltraLarge: StoryObj<typeof UltraLargeMeter> = {
       },
     },
   },
+}
+
+export const Horizontal: StoryObj<typeof HorizontalMeter> = {
+  render: () => (
+    <div style={{ display: 'flex', flexDirection: 'column', gap: 12, width: 260 }}>
+      <HorizontalMeter level={0.6} />
+      <HorizontalMeter level={0.95} levelR={0.4} />
+      <HorizontalMeter level={0.5} label="IN" valueLabel="−6.0" />
+      <HorizontalMeter level={0.3} label="GR" valueLabel="−4.2" variant="gainReduction" />
+    </div>
+  ),
 }

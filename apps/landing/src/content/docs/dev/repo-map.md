@@ -140,6 +140,11 @@ will catch it:
 - `node scripts/check-accent-usage.mjs` — prevents `--accent` inside pressed/selected CSS selectors and `--led-hot`/`--state-danger` on non-danger `:hover` rules in `packages/ui` (issue #520)
 - `node scripts/sync-licenses.mjs --check` — `licenses/` matches the dependencies' own license files. That directory is redistributed inside every binary (GPLv3 §4 plus the permissive deps' own notice requirements), so a dependency bump must not change a license silently. See `THIRD_PARTY_NOTICES.md`.
 
+- `pnpm check:unused` — files and dependencies nothing uses, found by
+  [knip](https://knip.dev). It has no fix mode: delete the leftover, or if it is reached some
+  way knip can't see, add it to `knip.jsonc` with the reason. `pnpm check:unused:exports` also
+  lists unused exports; that is a report to read, and never fails
+
 Each has a `--fix`/write mode (`sync-version.mjs`'s is the no-flag default,
 not `--fix`); a fix still requires re-running the relevant build (wasm
 rebuild, CMake reconfigure, etc.) to take effect.
@@ -227,7 +232,7 @@ Landing and docs screenshots are tracked in `apps/landing/src/data/mediaManifest
   pre-existing unmet peer elsewhere in the tree that a fresh resolution just
   surfaced, not something wrong with your change — check `pnpm-lock.yaml`'s
   current pin for the named peer before assuming your change broke it, and
-  consider a `pnpm.overrides` pin (see the current `valibot` override in root
+  consider a `pnpm.overrides` pin (see the current `@astrojs/mdx` override in root
   `package.json` for precedent) rather than loosening the strict setting.
 - **Root `VERSION` file is the one version source of truth** — every
   `package.json` and both `apps/desktop`'s and `packages/core`'s CMake

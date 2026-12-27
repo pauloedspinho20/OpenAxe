@@ -25,14 +25,16 @@ export interface CableLayerProps {
   pendingConnection?: { fromJackId: string; toJackId: string } | null
   /** When true cables curve vertically (mobile top→bottom), otherwise horizontally (desktop). */
   vertical?: boolean
+  /** The phone grid: rows are close together, and cables are changed in cable mode, not by a tap. */
+  compact?: boolean
   /** Called when the user clicks one of the drawn cables to unhook it. */
   onDisconnect: (edgeId: string) => void
 }
 
-function cablePath(from: Point, to: Point, vertical = false): string {
+function cablePath(from: Point, to: Point, vertical = false, compact = false): string {
   if (vertical) {
     const dy = Math.abs(to.y - from.y)
-    const d = Math.max(24, dy / 2)
+    const d = compact ? dy / 2 : Math.max(24, dy / 2)
     return `M ${from.x} ${from.y} C ${from.x} ${from.y + d}, ${to.x} ${to.y - d}, ${to.x} ${to.y}`
   }
   const dx = Math.abs(to.x - from.x)
@@ -54,6 +56,7 @@ export function CableLayer({
   dragPreview,
   pendingConnection,
   vertical = false,
+  compact = false,
   onDisconnect,
 }: CableLayerProps) {
   const svgRef = useRef<SVGSVGElement>(null)
@@ -78,7 +81,7 @@ export function CableLayer({
     for (const edge of edges) {
       const from = pointFor(jackElementId(edge.from.blockId, 'out', edge.from.port))
       const to = pointFor(jackElementId(edge.to.blockId, 'in', edge.to.port))
-      if (from && to) next.push({ id: edge.id, d: cablePath(from, to, vertical) })
+      if (from && to) next.push({ id: edge.id, d: cablePath(from, to, vertical, compact) })
     }
     setPaths((prev) => {
       if (
@@ -89,7 +92,7 @@ export function CableLayer({
       }
       return next
     })
-  }, [edges, pointFor, vertical])
+  }, [edges, pointFor, vertical, compact])
 
   useLayoutEffect(() => {
     recompute()
@@ -99,16 +102,23 @@ export function CableLayer({
     const svg = svgRef.current
     if (!svg?.parentElement) return
     window.addEventListener('resize', recompute)
+    // The phone's rails stay put while the grid scrolls between them.
+    const scroller = compact ? svg.closest('[data-grid-scroller]') : null
+    scroller?.addEventListener('scroll', recompute, { passive: true })
     if (typeof ResizeObserver === 'undefined') {
-      return () => window.removeEventListener('resize', recompute)
+      return () => {
+        window.removeEventListener('resize', recompute)
+        scroller?.removeEventListener('scroll', recompute)
+      }
     }
     const ro = new ResizeObserver(recompute)
     ro.observe(svg.parentElement)
     return () => {
       ro.disconnect()
+      scroller?.removeEventListener('scroll', recompute)
       window.removeEventListener('resize', recompute)
     }
-  }, [recompute])
+  }, [recompute, compact])
 
   useLayoutEffect(() => {
     if (!dragPreview) {
@@ -139,11 +149,15 @@ export function CableLayer({
       setPendingD(null)
       return
     }
-    setPendingD(cablePath(from, to, vertical))
-  }, [pendingConnection, pointFor, recomputeKey, vertical])
+    setPendingD(cablePath(from, to, vertical, compact))
+  }, [pendingConnection, pointFor, recomputeKey, vertical, compact])
 
   return (
-    <svg ref={svgRef} className={styles.svg} aria-hidden="true">
+    <svg
+      ref={svgRef}
+      className={`${styles.svg} ${compact ? styles.compact : ''}`}
+      aria-hidden="true"
+    >
       {paths.map((p) => (
         <g key={p.id}>
           <path

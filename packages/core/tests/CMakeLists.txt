@@ -62,6 +62,12 @@ if(OPENAXE_BLOCK_RING_MOD)
   add_test(NAME ring_mod_test COMMAND ring_mod_test)
 endif()
 
+if(OPENAXE_BLOCK_FLANGER)
+  add_executable(flanger_test flanger_test.cpp)
+  target_link_libraries(flanger_test PRIVATE openaxe_core)
+  add_test(NAME flanger_test COMMAND flanger_test)
+endif()
+
 if(OPENAXE_BLOCK_FILTER)
   add_executable(filter_test filter_test.cpp)
   target_link_libraries(filter_test PRIVATE openaxe_core)
@@ -166,6 +172,18 @@ add_executable(multi_io_global_mixer_test multi_io_global_mixer_test.cpp)
 target_link_libraries(multi_io_global_mixer_test PRIVATE openaxe_core)
 add_test(NAME multi_io_global_mixer_test COMMAND multi_io_global_mixer_test)
 
+add_executable(output_limiter_test output_limiter_test.cpp)
+target_link_libraries(output_limiter_test PRIVATE openaxe_core)
+add_test(NAME output_limiter_test COMMAND output_limiter_test)
+
+add_executable(rail_level_test rail_level_test.cpp)
+target_link_libraries(rail_level_test PRIVATE openaxe_core)
+add_test(NAME rail_level_test COMMAND rail_level_test)
+
+add_executable(rail_align_test rail_align_test.cpp)
+target_link_libraries(rail_align_test PRIVATE openaxe_core)
+add_test(NAME rail_align_test COMMAND rail_align_test)
+
 if(OPENAXE_HAS_NAM_CORE)
   add_executable(nam_amp_test nam_amp_test.cpp)
   # WHOLE_ARCHIVE: NAMCore's architecture parsers (LSTM, WaveNet, ConvNet,
@@ -223,6 +241,11 @@ if(OPENAXE_HAS_NAM_CORE AND OPENAXE_HAS_REVERB_ALGOS AND OPENAXE_HAS_DSPARK)
   endif()
 
   # Four channels in the blocks that hold a NAM model or an IR (issue #725).
+  add_executable(dc_block_test dc_block_test.cpp)
+  target_link_libraries(dc_block_test PRIVATE "$<LINK_LIBRARY:WHOLE_ARCHIVE,openaxe_core>")
+  target_compile_definitions(dc_block_test PRIVATE NAM_CORE_EXAMPLE_MODELS_DIR="${OPENAXE_TEST_MODELS_DIR}")
+  add_test(NAME dc_block_test COMMAND dc_block_test)
+
   add_executable(channel_test channel_test.cpp)
   target_link_libraries(channel_test PRIVATE "$<LINK_LIBRARY:WHOLE_ARCHIVE,openaxe_core>")
   target_compile_definitions(channel_test PRIVATE NAM_CORE_EXAMPLE_MODELS_DIR="${OPENAXE_TEST_MODELS_DIR}")
@@ -290,6 +313,12 @@ if(OPENAXE_HAS_NAM_CORE AND OPENAXE_HAS_REVERB_ALGOS AND OPENAXE_HAS_DSPARK)
     OPENAXE_GOLDEN_DIR="${OPENAXE_TEST_GOLDEN_DIR}")
   add_test(NAME dsp_regression_test COMMAND dsp_regression_test)
 
+  # Faults the golden fingerprint can't show: quiet noise, partial Mix, a settled
+  # block, stage switches (issue #723).
+  add_executable(dsp_quality_test dsp_quality_test.cpp)
+  target_link_libraries(dsp_quality_test PRIVATE $<LINK_LIBRARY:WHOLE_ARCHIVE,openaxe_core>)
+  add_test(NAME dsp_quality_test COMMAND dsp_quality_test)
+
   add_executable(smoothing_test smoothing_test.cpp)
   target_link_libraries(smoothing_test PRIVATE openaxe_core)
   add_test(NAME smoothing_test COMMAND smoothing_test)
@@ -348,8 +377,7 @@ else()
   message(WARNING "Skipping permissive reverb tests - reverb is compiled out (effects.config.json)")
 endif()
 
-# The hand-rolled spring tank is plain C++ (no third-party machinery), so it
-# only needs the reverb kind to be compiled.
+# The hand-rolled spring tank only needs the reverb kind to be compiled.
 if(OPENAXE_BLOCK_REVERB)
   add_executable(spring_reverb_test spring_reverb_test.cpp)
   target_link_libraries(spring_reverb_test PRIVATE openaxe_core)

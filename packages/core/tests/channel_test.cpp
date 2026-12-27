@@ -67,6 +67,7 @@ std::string Json(const std::string& name) {
 struct Rig {
   AudioEngine engine;
   BlockId amp;
+  openaxe::engine::EdgeId out_cable;
   size_t n = 0;
   std::vector<float> in, out;
   float level = 0.2f;
@@ -74,7 +75,9 @@ struct Rig {
   explicit Rig(BlockKind kind = BlockKind::kAmp, double rate = kRate) {
     amp = engine.AddBlock(kind, 0, 0);
     OPENAXE_EXPECT(engine.Connect(kInRailId, 0, amp, 0).ok);
-    OPENAXE_EXPECT(engine.Connect(amp, 0, kOutRailId, 0).ok);
+    const auto cable = engine.Connect(amp, 0, kOutRailId, 0);
+    OPENAXE_EXPECT(cable.ok);
+    out_cable = cable.id;
     engine.Reset(rate, kFrames);
   }
   void Load(int channel, const std::string& json) {
@@ -673,7 +676,7 @@ void TestEditsWhileSwitching() {
 
 // ── Timing ──────────────────────────────────────────────────────────────
 
-// Where a model puts the peak of an impulse, with no channels and no resampler.
+// Where a model puts the peak of an impulse by itself, for one that needs no resampler.
 int OwnDelay(const std::string& json) {
   Rig rig(BlockKind::kAmp, 44100.0);
   OPENAXE_EXPECT(!rig.engine.LoadNamModelJson(rig.amp, json));
@@ -687,19 +690,23 @@ int OwnDelay(const std::string& json) {
   for (int b = 0; b < 6; ++b) rig.Buffer(buf);
   const auto louder = [&](float a, float b) { return std::fabs(a - rest) < std::fabs(b - rest); };
   const auto first = rig.out.begin() + static_cast<std::ptrdiff_t>(from);
-  return static_cast<int>(std::max_element(first, rig.out.end(), louder) - first);
+  return static_cast<int>(std::max_element(first, rig.out.end(), louder) - first) - rig.engine.LatencySamples();
+}
+
+// The same model, said to be captured at 44.1 kHz.
+std::string At44(std::string json) {
+  const size_t key = json.find("\"sample_rate\"");
+  OPENAXE_EXPECT(key != std::string::npos);
+  const size_t digits = json.find("48000", key);
+  OPENAXE_EXPECT(digits != std::string::npos && digits < key + 20);
+  return json.replace(digits, 5, "44100");
 }
 
 // In a 44.1 kHz session a 48 kHz model runs behind a resampler and a 44.1 kHz one
 // does not. An impulse must come out at the same time on either, and bypassed.
 void TestResampledChannelsAreInTime() {
   const std::string at_48 = Json("wavenet.nam");
-  std::string at_44 = at_48;
-  const size_t key = at_44.find("\"sample_rate\"");
-  OPENAXE_EXPECT(key != std::string::npos);
-  const size_t digits = at_44.find("48000", key);
-  OPENAXE_EXPECT(digits != std::string::npos && digits < key + 20);
-  at_44.replace(digits, 5, "44100");
+  const std::string at_44 = At44(at_48);
 
   Rig rig(BlockKind::kAmp, 44100.0);
   AudioEngine& e = rig.engine;
@@ -737,9 +744,106 @@ void TestResampledChannelsAreInTime() {
   OPENAXE_EXPECT(std::abs(at[2] + OwnDelay(at_44) - at[0]) <= 1);
 }
 
+// Mix the input into what the amp plays.
+void AddDryPath(Rig& rig) {
+  AudioEngine& e = rig.engine;
+  const BlockId mixer = e.AddBlock(BlockKind::kMixer, 0, 1);
+  e.Disconnect(rig.out_cable);
+  OPENAXE_EXPECT(e.Connect(rig.amp, 0, mixer, 0).ok);
+  OPENAXE_EXPECT(e.Connect(kInRailId, 0, mixer, 1).ok);
+  OPENAXE_EXPECT(e.Connect(mixer, 0, kOutRailId, 0).ok);
+}
+
+// With and without channels, a rig tells the same latency and plays the same (#723).
+void TestLatencyIsTheSameWithoutChannels() {
+  enum class How { kNoModel, kJson, kLoadedFirst, kAsset, kUnloaded };
+  const std::string at_48 = Json("wavenet.nam");
+  const std::string at_44 = At44(at_48);
+  for (const double rate : {44100.0, 48000.0, 96000.0}) {
+    for (const std::string& json : {at_48, at_44}) {
+      for (const How how : {How::kNoModel, How::kJson, How::kLoadedFirst, How::kAsset, How::kUnloaded}) {
+        for (const bool dry : {false, true}) {
+          std::array<std::vector<float>, 2> out;
+          std::array<int, 2> latency{};
+          for (const bool channels : {false, true}) {
+            Rig rig(BlockKind::kAmp, rate);
+            AudioEngine& e = rig.engine;
+            if (channels) OPENAXE_EXPECT(e.EnableChannels());
+            if (dry) AddDryPath(rig);
+            if (how == How::kAsset) {
+              auto asset = AudioEngine::PreparedAsset::Model(json, rate, kFrames);
+              OPENAXE_EXPECT(asset->Finish() == AudioEngine::PreparedAsset::Status::kReady);
+              OPENAXE_EXPECT(e.CommitAsset(rig.amp, -1, asset, true) == AudioEngine::CommitResult::kDone);
+            } else if (how != How::kNoModel) {
+              OPENAXE_EXPECT(!e.LoadNamModelJson(rig.amp, json));
+            }
+            if (how == How::kUnloaded) e.UnloadNamModel(rig.amp);
+            if (how == How::kLoadedFirst) e.Reset(rate, kFrames);
+            rig.Run(40);
+            // Bypass, and back.
+            e.SetBypass(rig.amp, true);
+            rig.Run(40);
+            e.SetBypass(rig.amp, false);
+            rig.Run(40);
+            latency[channels] = e.LatencySamples();
+            out[channels] = rig.out;
+          }
+          OPENAXE_EXPECT(latency[0] == latency[1]);
+          // Where a 48 kHz model plays as it is, only another one makes the amp late.
+          const bool late = rate != 48000.0 || (json == at_44 && how != How::kNoModel && how != How::kUnloaded);
+          OPENAXE_EXPECT((latency[0] > 0) == late);
+          float off = 0.0f;
+          for (size_t i = 0; i < out[0].size(); ++i) off = std::max(off, std::fabs(out[0][i] - out[1][i]));
+          if (off > 0.0f || latency[0] != latency[1]) {
+            std::printf("  %.0f Hz, %s model, how %d, dry %d: latency %d, with channels %d; audio differs by %g\n", rate,
+                        json == at_48 ? "48 kHz" : "44.1 kHz", static_cast<int>(how), dry, latency[0], latency[1], off);
+          }
+          OPENAXE_EXPECT(off == 0.0f);
+        }
+      }
+    }
+  }
+}
+
+// In a 44.1 kHz session, dry in parallel with the amp waits for its resampler. That the
+// amp is late by just this much is what TestResampledChannelsAreInTime measures.
+void TestAmpIsInTimeWithDry() {
+  const std::string json = Json("wavenet.nam");
+  for (const bool channels : {false, true}) {
+    std::array<std::vector<float>, 3> out;  // the amp, dry, both
+    int latency = 0;
+    std::vector<float> in;
+    for (int path = 0; path < 3; ++path) {
+      Rig rig(BlockKind::kAmp, 44100.0);
+      AudioEngine& e = rig.engine;
+      if (channels) OPENAXE_EXPECT(e.EnableChannels());
+      OPENAXE_EXPECT(!e.LoadNamModelJson(rig.amp, json));
+      if (path > 0) AddDryPath(rig);
+      if (path == 1) e.SetOutputTrim(rig.amp, 0.0f);
+      rig.Run(100);
+      out[static_cast<size_t>(path)] = rig.out;
+      latency = e.LatencySamples();
+      in = rig.in;
+    }
+    OPENAXE_EXPECT(latency > 5);
+    float dry_off = 0.0f;
+    float sum_off = 0.0f;
+    for (size_t i = 3200; i < in.size(); ++i) {
+      dry_off = std::max(dry_off, std::fabs(out[1][i] - in[i - static_cast<size_t>(latency)]));
+      sum_off = std::max(sum_off, std::fabs(out[2][i] - out[0][i] - out[1][i]));
+    }
+    if (dry_off > 1e-5f || sum_off > 1e-5f) {
+      std::printf("  channels %d, latency %d: dry off by %g, sum by %g\n", channels, latency, dry_off, sum_off);
+    }
+    OPENAXE_EXPECT(dry_off < 1e-5f);
+    OPENAXE_EXPECT(sum_off < 1e-5f);
+  }
+}
+
 }  // namespace
 
 int main(int argc, char** argv) {
+  openaxe::engine::AudioEngine::blocks_dc = false;
   const std::string what = argc > 1 ? argv[1] : "";
   // `channel_test switch 10000` is the full run of #727; it takes a minute.
   const int switches = argc > 2 ? std::atoi(argv[2]) : 1000;
@@ -766,6 +870,8 @@ int main(int argc, char** argv) {
     TestRandomSwitching(-1.0f, switches, true);
   } else if (what == "timing") {
     TestResampledChannelsAreInTime();
+    TestLatencyIsTheSameWithoutChannels();
+    TestAmpIsInTimeWithDry();
   } else {
     OPENAXE_EXPECT(!"usage: channel_test rules|switch|cab|dip|timing [switches]");
   }

@@ -7,7 +7,7 @@
  * each, and a scene picks the channel (issue #732). A bypassed block passes its input
  * through, so what a scene does not use is simply off.
  */
-import type { NamModelBlockKind } from '../engine/blocks/AmpBlock'
+import type { NamModelBlockKind } from '../engine/blocks/blockRegistry'
 import type { EffectParams } from '../engine/blocks/Block'
 import { IN_RAIL, OUT_RAIL } from '../engine/gridConfig'
 import type { EffectKind } from '../effects/Effect'

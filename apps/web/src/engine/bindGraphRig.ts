@@ -1,7 +1,7 @@
 import type { StoreApi, UseBoundStore } from 'zustand'
 import type { BlockInstance, GraphState } from '../state/graphStore'
 import { useEngineVersion } from '../state/engineVersion'
-import type { Block, BlockKind, EffectParams } from './blocks/Block'
+import type { BlockKind, EffectParams } from './blocks/Block'
 import type { Jack } from './gridConfig'
 import type { ConnectResult } from './GraphRig'
 import type { PresetBlock } from '../presets/types'
@@ -13,15 +13,14 @@ import type { ConnectResult as ValidatableConnectResult } from './graphValidatio
 /**
  * The subset of GraphRig's imperative API bindGraphRig needs, kept narrow
  * (rather than importing GraphRig itself) so tests can pass a plain mock
- * instead of standing up a real AudioContext - same reasoning as
- * bindDualChainRig's GraphRigControls-equivalent.
+ * instead of standing up a real AudioContext.
  */
 export interface GraphRigControls {
   addBlock(kind: BlockKind, row: number, col: number, id?: string): Promise<string>
   removeBlock(id: string): Promise<void>
   moveBlock(id: string, row: number, col: number): ValidatableConnectResult
   setBlockParams(id: string, params: EffectParams): void
-  getBlock(id: string): Block | null
+  getBlock(id: string): PresetBlock | null
   connect(from: Jack, to: Jack, id?: string): ConnectResult
   disconnect(edgeId: string): void
   setMasterLevel(level: number): void
@@ -31,11 +30,6 @@ export interface GraphRigControls {
   listEdgeIds(): string[]
   /** The engine's own scenes (issue #712); without them a scene is sent as ordinary edits. */
   readonly scenes?: SceneWriter | null
-}
-
-/** Anything with an optional `setBypass` - the 11 effect kinds and the 5 NAM model kinds have one; Tone Stack/Mixer don't. */
-interface MaybeBypassable {
-  setBypass?(bypassed: boolean): void
 }
 
 /**
@@ -48,7 +42,7 @@ interface AppliedBlockState {
   col: number
   params?: EffectParams
   bypass?: boolean | undefined
-  instance?: Block | null
+  instance?: PresetBlock | null
 }
 
 /**
@@ -64,7 +58,7 @@ function syncChannels(
   const now = engine.channelOf(block.id)
   const next = block.channel ?? 0
   const stays = !leaving && now === next
-  const live = rig.getBlock(block.id) as unknown as PresetBlock | null
+  const live = rig.getBlock(block.id)
   currentChannels(block).forEach((content, i) => {
     // The one that plays gets its knob moves as ordinary block writes.
     if (!content || (stays && i === now)) return
@@ -96,7 +90,7 @@ function syncScenes(
     if (byChannel && syncChannels(rig, engine, block, leaving)) {
       moved.add(block.id)
       if (block.bypass !== undefined) {
-        ;(rig.getBlock(block.id) as MaybeBypassable | null)?.setBypass?.(block.bypass)
+        rig.getBlock(block.id)?.setBypass?.(block.bypass)
       }
     }
     for (let i = 0; i < scenes.length; i++) {
@@ -116,7 +110,7 @@ function syncScenes(
           rig.setBlockParams(block.id, settings.params)
         }
         if (settings.bypass !== undefined && (fresh || applied?.bypass !== settings.bypass)) {
-          ;(instance as MaybeBypassable | null)?.setBypass?.(settings.bypass)
+          instance?.setBypass?.(settings.bypass)
         }
         engine.note(i, block.id, settings)
       }
@@ -127,7 +121,7 @@ function syncScenes(
     if (!engine.channels || !block.channels) continue
     currentChannels(block).forEach((content, i) => {
       if (content || !engine.clearChannel(block.id, i)) return
-      ;(rig.getBlock(block.id) as unknown as PresetBlock | null)?.assets?.forget(i)
+      rig.getBlock(block.id)?.assets?.forget(i)
     })
   }
   scenes.forEach((scene, i) => {
@@ -141,11 +135,10 @@ function syncScenes(
   for (const block of blocks) {
     if (!leaving && !moved.has(block.id)) continue
     const instance = rig.getBlock(block.id)
-    const live = instance as unknown as PresetBlock | null
-    if (live?.assets) live.assets.channel = block.channel ?? 0
-    const snapshot = live?.snapshotBlockState?.()
+    if (instance?.assets) instance.assets.channel = block.channel ?? 0
+    const snapshot = instance?.snapshotBlockState?.()
     if (snapshot) {
-      live?.restoreBlockState?.({
+      instance?.restoreBlockState?.({
         ...snapshot,
         params: block.params,
         bypassed: block.bypass ?? false,
@@ -192,14 +185,38 @@ async function reconcile(
 
   const sceneChanged = rig.scenes ? syncScenes(rig, rig.scenes, state, positions) : false
 
+  // Cables that go first: one that is gone from the store must not stop a block from
+  // moving past what it was wired to (a swap, or a drag to another place in the chain).
+  const storeEdgeIds = new Set(state.edges.map((e) => e.id))
+  for (const id of rig.listEdgeIds()) {
+    if (!storeEdgeIds.has(id)) {
+      rig.disconnect(id)
+      structural = true
+    }
+  }
+
+  // The rig refuses a move that turns a cable round, even when the next move would put
+  // it right (blocks that all shift one column), so those wait for the others.
+  let waiting = state.blocks.filter((block) => {
+    const prev = positions.get(block.id)
+    return !prev || prev.row !== block.row || prev.col !== block.col
+  })
+  while (waiting.length > 0) {
+    const refused = waiting.filter((block) => {
+      const moved = rig.moveBlock(block.id, block.row, block.col)
+      return !moved.ok
+    })
+    if (refused.length === waiting.length) break
+    waiting = refused
+  }
+
   for (const block of state.blocks) {
     const prev = positions.get(block.id)
-    // Only move when the grid cell actually changed. The web path tolerates
+    // Blocks move only when the grid cell actually changed. The web path tolerates
     // unconditional moves, but on the native path each moveBlock suspends and
     // resets the whole audio engine (issue #62) - so a single param change
     // that reconciles every block must not move blocks that never moved.
     if (!prev || prev.row !== block.row || prev.col !== block.col) {
-      rig.moveBlock(block.id, block.row, block.col)
       structural = true
       // Keep what was applied (params/bypass/instance): a move changes only
       // the cell, and dropping it would re-apply and spuriously bump below.
@@ -218,7 +235,7 @@ async function reconcile(
       applied.params = block.params
     }
     if (block.bypass !== undefined && (!sameInstance || applied.bypass !== block.bypass)) {
-      ;(instance as MaybeBypassable | null)?.setBypass?.(block.bypass)
+      instance?.setBypass?.(block.bypass)
     }
     // A block seen for the first time has no earlier bypass anyone observed.
     if ('instance' in applied && applied.bypass !== block.bypass) bypassChanged = true
@@ -227,14 +244,6 @@ async function reconcile(
   }
 
   const liveEdgeIds = new Set(rig.listEdgeIds())
-  const storeEdgeIds = new Set(state.edges.map((e) => e.id))
-
-  for (const id of liveEdgeIds) {
-    if (!storeEdgeIds.has(id)) {
-      rig.disconnect(id)
-      structural = true
-    }
-  }
   for (const edge of state.edges) {
     if (!liveEdgeIds.has(edge.id)) {
       rig.connect(edge.from, edge.to, edge.id)
@@ -261,11 +270,9 @@ export async function editsSent(rig: object): Promise<void> {
 }
 
 /**
- * Keep a live GraphRig in sync with the reactive graphStore. Unlike
- * bindDualChainRig (which only ever pushes scalar values onto a fixed
- * topology), reconciliation here can create/destroy blocks and
- * connections, which is inherently async (block creation may need to spin
- * up a NamNode). Store updates are chained onto one promise so overlapping
+ * Keep a live GraphRig in sync with the reactive graphStore.
+ * Reconciliation can create/destroy blocks and connections, which is
+ * inherently async. Store updates are chained onto one promise so overlapping
  * reconciles from rapid edits (e.g. fast dragging) never interleave.
  */
 export function bindGraphRig(

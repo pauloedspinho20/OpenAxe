@@ -1750,6 +1750,7 @@ static void TestStoppedHostLeavesTheMetronome() {
 }
 
 int main() {
+  openaxe::engine::AudioEngine::blocks_dc = false;
   TestStoppedHostLeavesTheMetronome();
   TestStateTable();
   TestRecordTiming();

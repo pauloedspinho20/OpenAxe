@@ -63,6 +63,8 @@ In the browser and the desktop app, one rig can use up to four inputs and four o
 
 Each input has its own **Trim** and mute, and each output its own level (**Lvl**) and mute. The trim for **IN 1** is the knob on the input rail.
 
+Some effects add a delay, such as the 40 ms of a pitch shifter. The outputs that have a cable and a channel on your interface wait for the slowest one, so a wet and a dry output play in time. If you play along to an output that has to wait, such as a dry monitor, turn on its **Lowest latency**: it plays as early as it can, and no other output waits for it.
+
 - **Tuner / DI Target** chooses which input the [tuner](/docs/control/tuner) listens to and which one the DI samples play into. It appears once you have two inputs.
 - **Unavailable on current device** means your interface, or your browser, doesn't offer that channel.
 - **Shared physical channel (summed)** means two outputs play through the same channel, mixed together.
@@ -85,7 +87,7 @@ Latency is the delay between hitting a string and hearing it. Lower feels tighte
 
 Then press **Restart Audio Engine**: the change takes effect after a restart.
 
-**Plugin.** Set the buffer size in your DAW's audio settings.
+**Plugin.** Set the buffer size in your DAW's audio settings. If a rig adds a delay of its own, such as a pitch shifter's 40 ms, the plugin tells your DAW, which lines the track up with the others when it plays back or exports. In the plugin the delay stays while the block is switched off, so nothing moves in the mix; remove the block to play without it.
 
 ### See your latency
 

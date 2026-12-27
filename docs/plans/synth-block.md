@@ -50,7 +50,6 @@ replica. The panel is built from `@openaxe/ui` controls like every other block.
     semitone-domain glide. Audio-thread `pushSamples`, lock-free getters.
   - `dspark::OnsetDetector` (SuperFlux): accurate but frame-based (tens of ms);
     too slow to fire note-on for guitar by itself (see D5).
-  - DaisySP (`third_party/daisysp`, MIT part only): noise sources, `Adsr`.
 - **Pitch detection today** is `dsp::DetectPitch` (`dsp/pitch_detect.h`), a
   UI-thread autocorrelation used by the tuner, a few updates per second. It is
   not suitable for audio-rate tracking and must not be reused for it.

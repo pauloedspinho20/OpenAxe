@@ -51,23 +51,3 @@ export function frequencyToNote(frequency: number, referenceA4 = 440): DetectedN
   }
   return frequencyToNoteFallback(frequency, referenceA4)
 }
-
-export interface StringTuning {
-  label: string
-  /** Note names low to high, as shown to the user (e.g. ['E','A','D','G','B','E'] for standard guitar). */
-  notes: string[]
-}
-
-/**
- * Common reference tunings (issue #7's "alternate tunings" task) - purely
- * informational labels shown in the tuner UI; detection itself is
- * tuning-agnostic (it just reports the nearest chromatic note year-round).
- */
-export const REFERENCE_TUNINGS: readonly StringTuning[] = [
-  { label: 'Guitar - Standard', notes: ['E', 'A', 'D', 'G', 'B', 'E'] },
-  { label: 'Guitar - Drop D', notes: ['D', 'A', 'D', 'G', 'B', 'E'] },
-  { label: 'Guitar - DADGAD', notes: ['D', 'A', 'D', 'G', 'A', 'D'] },
-  { label: 'Bass - 4-string', notes: ['E', 'A', 'D', 'G'] },
-  { label: 'Bass - 5-string', notes: ['B', 'E', 'A', 'D', 'G'] },
-  { label: 'Bass - 6-string', notes: ['B', 'E', 'A', 'D', 'G', 'C'] },
-]
