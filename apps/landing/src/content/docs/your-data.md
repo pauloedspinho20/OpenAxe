@@ -5,7 +5,7 @@ description: Everything you make in OpenAxe stays on your computer. Here's where
 
 ![Settings → Storage panel for model/IR cache management and full backup export/import](../../assets/screenshots/doc-settings-storage.webp)
 
-OpenAxe has no accounts and no server. Your presets, scenes, MIDI mappings, models and impulse responses are stored on your own computer, and the app sends nothing about you anywhere. The only online service it talks to is [TONE3000](https://www.tone3000.com), and only if you connect it, to browse and download captures.
+OpenAxe has no accounts and no server. Your presets, scenes, MIDI mappings, models and impulse responses are stored on your own computer, and the app sends nothing about you anywhere. The only online service it talks to is [TONE3000](https://www.tone3000.com), and only if you connect it, to browse and download captures — or, when you explicitly click **Find matching tones** in **Search by Audio**, to upload the selected audio clip so Tone2Vec can find similar NAM A2 models.
 
 ## Where it's stored
 
@@ -72,6 +72,7 @@ Version 0.24 changed what a preset is and starts fresh. Presets, backups and pre
 In **Settings → Storage**:
 
 - **Model/IR Cache → Clear Cache** deletes the downloaded model and IR files. Your library list and presets stay; files download again when you load them.
+- **Local AI Model Cache → Clear AI Cache** deletes any quantized WebGPU AI model weights downloaded for the AI Rig Builder. AI prompts always run locally on your GPU and never leave your computer unless you click **Search T3K** to look up missing captures on TONE3000.
 - **User Data → Delete** permanently deletes every preset, scene, MIDI mapping, library entry and cached file in this browser or app. Turn on **Also sign out of Tone3000** to remove the sign-in too. This can't be undone: export a backup first.
 
 ## Coming from NAM Web Studio

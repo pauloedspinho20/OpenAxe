@@ -93,6 +93,8 @@ typedef enum OpenAxeBlockKind {
   OPENAXE_BLOCK_SYNTH,
   // Looper (epic #710). A rig holds one at most: adding a second returns -1.
   OPENAXE_BLOCK_LOOPER,
+  // Three-band compressor (issue #796).
+  OPENAXE_BLOCK_MULTIBAND_COMPRESSOR,
 } OpenAxeBlockKind;
 
 // Only meaningful for OPENAXE_BLOCK_REVERB blocks - selects which of the
@@ -708,6 +710,9 @@ int32_t openaxe_get_block_samples(OpenAxeGraph* graph, int32_t block_id, int32_t
 float openaxe_get_cpu_load(OpenAxeGraph* graph);
 // Compressor (and gate) gain reduction in dB (≤0, 0 = no reduction), 0 for unknown/non-dynamics blocks. Tier 1.
 float openaxe_get_gain_reduction(OpenAxeGraph* graph, int32_t block_id);
+// One band's gain reduction in dB (≤0), for a multiband compressor. A positive
+// value means "no such band": past the last one, or any other block. Tier 1.
+float openaxe_get_band_gain_reduction(OpenAxeGraph* graph, int32_t block_id, int32_t band);
 // Noise-gate openness 0..1 (1 = fully open), 0 for unknown/non-gate blocks. Tier 1.
 float openaxe_get_gate_gain(OpenAxeGraph* graph, int32_t block_id);
 

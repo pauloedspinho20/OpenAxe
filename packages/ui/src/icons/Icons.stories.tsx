@@ -78,6 +78,7 @@ const blockKinds: BlockKind[] = [
   'return',
   'noise-gate',
   'compressor',
+  'multiband-compressor',
   'eq',
   'chorus',
   'flanger',

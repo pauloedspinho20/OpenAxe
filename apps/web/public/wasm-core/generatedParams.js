@@ -17,6 +17,32 @@ export const COMPRESSOR_PARAMS = Object.freeze({
   sidechain_hpf: 8,
 })
 
+export const MULTIBANDCOMPRESSOR_PARAMS = Object.freeze({
+  low_split: 0,
+  high_split: 1,
+  low_threshold: 2,
+  low_ratio: 3,
+  low_attack: 4,
+  low_release: 5,
+  low_gain: 6,
+  low_on: 7,
+  mid_threshold: 8,
+  mid_ratio: 9,
+  mid_attack: 10,
+  mid_release: 11,
+  mid_gain: 12,
+  mid_on: 13,
+  high_threshold: 14,
+  high_ratio: 15,
+  high_attack: 16,
+  high_release: 17,
+  high_gain: 18,
+  high_on: 19,
+  knee: 20,
+  character: 21,
+  mix: 22,
+})
+
 export const NOISEGATE_PARAMS = Object.freeze({
   threshold: 0,
   hysteresis: 1,

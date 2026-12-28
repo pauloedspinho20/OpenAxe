@@ -130,20 +130,20 @@ linux_run() {
     -v openaxe-ci-nm-ui:/work/packages/ui/node_modules \
     -e CCACHE_DIR=/root/.cache/ccache \
     -e OPENAXE_CI_SKIP_MONITOR_TAP="$skip_tap" \
-    "$image" bash -lc "$*"
+    "$image" "$@"
 }
 
 linux_release_leg() {
   local t="$1"
   step "Linux leg 1/3 — setup (Docker)"
-  linux_run "node scripts/ci-local.mjs --stage=setup"
+  linux_run node scripts/ci-local.mjs --stage=setup
   step "Linux leg 2/3 — web build + desktop package (deb)"
-  linux_run "pnpm build"
-  linux_run "pnpm --filter @openaxe/desktop package"
+  linux_run pnpm build
+  linux_run pnpm --filter @openaxe/desktop package
   cp "$ROOT"/apps/desktop/build/openaxe-desktop-*.deb "$STAGE"/ 2>/dev/null || true
   step "Linux leg 3/3 — plugin build + bundles"
-  linux_run "node scripts/ci-local.mjs --stage=plugin --skip-setup"
-  linux_run "node scripts/collect-plugin-bundles.mjs --platform=linux --tag=$t --allow-empty"
+  linux_run node scripts/ci-local.mjs --stage=plugin --skip-setup
+  linux_run node scripts/collect-plugin-bundles.mjs --platform=linux "--tag=$t" --allow-empty
   echo "  note: Linux plugin bundles are headless — none are produced (see r2-publish.mjs); the .deb is the Linux release artifact."
 }
 
@@ -152,6 +152,10 @@ run_release() {
   load_env
   local t
   t="$(tag)"
+  if ! [[ "$t" =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-[A-Za-z0-9.-]+)?$ ]]; then
+    echo "Invalid release tag: $t" >&2
+    exit 1
+  fi
   step "Guard: releasing $t (VERSION=$(cat "$ROOT"/VERSION))"
   rm -rf "$STAGE"
   mkdir -p "$STAGE"
@@ -189,7 +193,7 @@ landing_build_deploy() {
   # branch or a detached tag checkout (issue #441).
   (cd "$ROOT" && CLOUDFLARE_API_TOKEN="$CLOUDFLARE_API_TOKEN" \
     CLOUDFLARE_ACCOUNT_ID="${CLOUDFLARE_ACCOUNT_ID:-${R2_ACCOUNT_ID:-}}" \
-    npx --yes wrangler pages deploy apps/landing/dist --project-name=openaxe-site --branch=main --commit-dirty=true)
+    pnpm exec wrangler pages deploy apps/landing/dist --project-name=openaxe-site --branch=main --commit-dirty=true)
 }
 
 usage() { sed -n '3,20p' "$0"; }

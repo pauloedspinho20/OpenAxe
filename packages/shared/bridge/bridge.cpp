@@ -2252,6 +2252,12 @@ std::string StudioBridge::HandleMeters(const std::string&) {
         if (peak < 0.0f) break;
         meter["inputs"].push_back(peak);
       }
+      // A multiband compressor's reduction per band; positive for anything else.
+      for (int32_t band = 0;; ++band) {
+        const float db = openaxe_get_band_gain_reduction(graph_, rec.core_id, band);
+        if (db > 0.0f) break;
+        meter["bands"].push_back(db);
+      }
       out.push_back(std::move(meter));
     }
   });
@@ -2477,13 +2483,22 @@ int RunLoggedProcess(const std::vector<std::string>& argv, const std::vector<std
 #endif
 
 std::string FindFirstNamFile(const std::filesystem::path& dir) {
+  constexpr uintmax_t kMaxNamBytes = 32u * 1024u * 1024u;
   std::error_code ec;
   for (const auto& entry : std::filesystem::recursive_directory_iterator(dir, ec)) {
-    if (entry.is_regular_file(ec) && entry.path().extension() == ".nam") {
+    if (entry.is_symlink(ec) || ec) continue;
+    if (entry.is_regular_file(ec) && !ec && entry.path().extension() == ".nam") {
+      const auto fsize = entry.file_size(ec);
+      if (ec || fsize == 0 || fsize > kMaxNamBytes) continue;
       std::ifstream ifs(entry.path(), std::ios::binary);
       if (ifs.good()) {
-        return std::string((std::istreambuf_iterator<char>(ifs)),
-                           std::istreambuf_iterator<char>());
+        std::string buf(static_cast<size_t>(fsize), '\0');
+        ifs.read(buf.data(), static_cast<std::streamsize>(fsize));
+        const auto got = ifs.gcount();
+        if (got > 0) {
+          buf.resize(static_cast<size_t>(got));
+          return buf;
+        }
       }
     }
   }
@@ -2658,13 +2673,29 @@ std::string StudioBridge::HandleCapture(const std::string& req) {
 
       if (cli_thread_.joinable()) cli_thread_.join();
 
-      const auto ms = std::chrono::duration_cast<std::chrono::milliseconds>(
-                          std::chrono::system_clock::now().time_since_epoch())
-                          .count();
-      const auto session_dir =
-          std::filesystem::temp_directory_path() / ("openaxe-nam-cli-" + std::to_string(ms));
-      const auto out_dir = session_dir / "out";
+      std::filesystem::path session_dir;
       std::error_code ec;
+#ifndef _WIN32
+      {
+        std::string tmpl =
+            (std::filesystem::temp_directory_path(ec) / "openaxe-nam-cli-XXXXXX").string();
+        if (ec) return JsonError("cliTrain: failed to resolve temp directory: " + ec.message());
+        std::vector<char> buf(tmpl.begin(), tmpl.end());
+        buf.push_back('\0');
+        char* created = ::mkdtemp(buf.data());
+        if (!created) return JsonError("cliTrain: failed to create private temp directory");
+        session_dir = created;
+      }
+#else
+      {
+        const auto ms = std::chrono::duration_cast<std::chrono::milliseconds>(
+                            std::chrono::system_clock::now().time_since_epoch())
+                            .count();
+        session_dir =
+            std::filesystem::temp_directory_path() / ("openaxe-nam-cli-" + std::to_string(ms));
+      }
+#endif
+      const auto out_dir = session_dir / "out";
       std::filesystem::create_directories(out_dir, ec);
       if (ec) return JsonError("cliTrain: failed to create temp directory: " + ec.message());
 

@@ -113,6 +113,12 @@ const ALL_BLOCK_OPTIONS: BlockOption[] = [
     vendor: 'DSPark',
   },
   {
+    kind: 'multiband-compressor',
+    label: 'Multi Comp',
+    group: 'Effects',
+    vendor: 'DSPark',
+  },
+  {
     kind: 'eq',
     label: 'EQ',
     group: 'Core',

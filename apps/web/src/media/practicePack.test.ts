@@ -71,5 +71,20 @@ describe('practice packs', () => {
       { key: 'main', item: packItem(item({})), blob: new Blob([new Uint8Array(100)]) },
     ])
     await expect(parsePack(good.slice(0, good.size - 10))).rejects.toThrow(/cut short/)
+
+    // Negative file.size in a crafted manifest must be rejected (#799).
+    const manifestBytes = new TextEncoder().encode(
+      JSON.stringify({
+        format: 1,
+        createdAt: 1,
+        app: 'test',
+        files: [{ key: 'main', size: -5, item: packItem(item({})) }],
+      }),
+    )
+    const header = new Uint8Array(8 + 4)
+    header.set(new TextEncoder().encode('OAPACK1\n'), 0)
+    new DataView(header.buffer).setUint32(8, manifestBytes.length, true)
+    const negativeSizePack = new Blob([header, manifestBytes])
+    await expect(parsePack(negativeSizePack)).rejects.toThrow(/cut short/)
   })
 })

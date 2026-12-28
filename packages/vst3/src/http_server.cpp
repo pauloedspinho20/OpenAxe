@@ -14,6 +14,7 @@
 #include <fstream>
 #include <functional>
 #include <string>
+#include <string_view>
 #include <utility>
 
 #ifdef _WIN32
@@ -54,10 +55,16 @@ std::string InjectHeadScript(const std::string& html, const std::string& script)
 }
 
 bool IsAllowedHost(const std::string& request_head, unsigned short port) {
+  size_t head_end = request_head.find("\r\n\r\n");
+  if (head_end == std::string::npos) head_end = request_head.find("\n\n");
+  const std::string_view head_view =
+      head_end == std::string::npos ? std::string_view(request_head)
+                                    : std::string_view(request_head).substr(0, head_end);
+
   // Case-insensitive scan of the header block for "Host:".
   std::string lower;
-  lower.reserve(request_head.size());
-  for (char c : request_head) lower.push_back(static_cast<char>(std::tolower(static_cast<unsigned char>(c))));
+  lower.reserve(head_view.size());
+  for (char c : head_view) lower.push_back(static_cast<char>(std::tolower(static_cast<unsigned char>(c))));
   size_t pos = lower.find("\r\nhost:");
   size_t skip = 7;  // strlen("\r\nhost:")
   if (pos == std::string::npos) {
@@ -69,6 +76,7 @@ bool IsAllowedHost(const std::string& request_head, unsigned short port) {
   while (start < lower.size() && (lower[start] == ' ' || lower[start] == '\t')) ++start;
   size_t end = lower.find_first_of("\r\n", start);
   if (end == std::string::npos) end = lower.size();
+  while (end > start && (lower[end - 1] == ' ' || lower[end - 1] == '\t')) --end;
   const std::string host = lower.substr(start, end - start);
 
   const std::string p = ":" + std::to_string(port);
@@ -76,6 +84,31 @@ bool IsAllowedHost(const std::string& request_head, unsigned short port) {
     if (host == std::string(h) + p) return true;
   }
   return false;
+}
+
+bool IsCrossSiteFetch(const std::string& request_head) {
+  size_t head_end = request_head.find("\r\n\r\n");
+  if (head_end == std::string::npos) head_end = request_head.find("\n\n");
+  const std::string_view head_view =
+      head_end == std::string::npos ? std::string_view(request_head)
+                                    : std::string_view(request_head).substr(0, head_end);
+  std::string lower;
+  lower.reserve(head_view.size());
+  for (char c : head_view) lower.push_back(static_cast<char>(std::tolower(static_cast<unsigned char>(c))));
+  size_t pos = lower.find("\r\nsec-fetch-site:");
+  size_t skip = 17;
+  if (pos == std::string::npos) {
+    pos = lower.find("\nsec-fetch-site:");
+    skip = 16;
+    if (pos == std::string::npos) return false;
+  }
+  size_t start = pos + skip;
+  while (start < lower.size() && (lower[start] == ' ' || lower[start] == '\t')) ++start;
+  size_t end = lower.find_first_of("\r\n", start);
+  if (end == std::string::npos) end = lower.size();
+  while (end > start && (lower[end - 1] == ' ' || lower[end - 1] == '\t')) --end;
+  const std::string site = lower.substr(start, end - start);
+  return site != "same-origin" && site != "none";
 }
 
 std::string CacheControlFor(const std::string& path) {
@@ -160,14 +193,48 @@ bool SendAll(int fd, const char* data, size_t len) {
 
 bool SendHeader(int fd, int status, const char* reason, size_t content_length,
                 const std::string& content_type, const std::string& cache_control = {},
-                bool keep_alive = false) {
+                bool keep_alive = false, const std::string& extra_headers = {}) {
+  const bool bad_ct = content_type.find_first_of("\r\n") != std::string::npos;
+  const std::string& safe_ct = bad_ct ? std::string("application/octet-stream") : content_type;
   std::string head = "HTTP/1.1 " + std::to_string(status) + " " + reason +
-                     "\r\nContent-Type: " + content_type +
+                     "\r\nContent-Type: " + safe_ct +
+                     "\r\nX-Content-Type-Options: nosniff" +
                      "\r\nContent-Length: " + std::to_string(content_length);
   if (!cache_control.empty()) head += "\r\nCache-Control: " + cache_control;
+  if (!extra_headers.empty()) head += "\r\n" + extra_headers;
   head += keep_alive ? "\r\nConnection: keep-alive" : "\r\nConnection: close";
   head += "\r\n\r\n";
   return SendAll(fd, head.data(), head.size());
+}
+
+std::string SafeAssetContentType(const std::string& raw) {
+  std::string lower;
+  lower.reserve(raw.size());
+  for (char c : raw) {
+    if (c == ';' || c == '\r' || c == '\n') break;
+    lower.push_back(static_cast<char>(std::tolower(static_cast<unsigned char>(c))));
+  }
+  while (!lower.empty() && (lower.back() == ' ' || lower.back() == '\t')) lower.pop_back();
+  for (const char* allowed : {"application/octet-stream", "audio/wav", "audio/x-wav", "audio/wave",
+                              "audio/mpeg", "audio/mp3", "audio/ogg", "audio/flac", "audio/mp4",
+                              "audio/aac", "audio/webm", "application/json"}) {
+    if (lower == allowed) return lower;
+  }
+  return "application/octet-stream";
+}
+
+void SetSocketTimeouts(int fd, int timeout_ms) {
+#ifdef _WIN32
+  const DWORD tv = static_cast<DWORD>(timeout_ms);
+  setsockopt(fd, SOL_SOCKET, SO_RCVTIMEO, reinterpret_cast<const char*>(&tv), sizeof(tv));
+  setsockopt(fd, SOL_SOCKET, SO_SNDTIMEO, reinterpret_cast<const char*>(&tv), sizeof(tv));
+#else
+  timeval tv{};
+  tv.tv_sec = timeout_ms / 1000;
+  tv.tv_usec = (timeout_ms % 1000) * 1000;
+  setsockopt(fd, SOL_SOCKET, SO_RCVTIMEO, &tv, sizeof(tv));
+  setsockopt(fd, SOL_SOCKET, SO_SNDTIMEO, &tv, sizeof(tv));
+#endif
 }
 
 // Reads a full HTTP request head. A single recv() can return a partial request
@@ -233,12 +300,12 @@ bool ServeAsset(int fd, const std::string& key, bool keep_alive, bool head_only)
     SendHeader(fd, 404, "Not Found", 0, "text/plain", {}, keep_alive);
     return keep_alive;
   }
-  std::string type =
-      openaxe::app_storage::Get(openaxe::storage_bridge::kAssetTypeStore, key).value_or("");
-  if (type.empty()) type = "application/octet-stream";
+  const std::string type = SafeAssetContentType(
+      openaxe::app_storage::Get(openaxe::storage_bridge::kAssetTypeStore, key).value_or(""));
+  const std::string sandbox_hdr = "Content-Security-Policy: sandbox";
   if (head_only) {
     if (!SendHeader(fd, 200, "OK", static_cast<size_t>(file_size - *offset), type, "no-cache",
-                    keep_alive)) {
+                    keep_alive, sandbox_hdr)) {
       return false;
     }
     return keep_alive;
@@ -252,7 +319,7 @@ bool ServeAsset(int fd, const std::string& key, bool keep_alive, bool head_only)
   std::string body((std::istreambuf_iterator<char>(ifs)), std::istreambuf_iterator<char>());
   // Not immutable: an asset id can be re-downloaded and overwritten, and the
   // fetch is loopback anyway, so revalidation costs nothing worth saving.
-  if (!SendHeader(fd, 200, "OK", body.size(), type, "no-cache", keep_alive)) return false;
+  if (!SendHeader(fd, 200, "OK", body.size(), type, "no-cache", keep_alive, sandbox_hdr)) return false;
   if (!SendAll(fd, body.data(), body.size())) return false;
   return keep_alive;
 }
@@ -289,23 +356,33 @@ bool HandleOneRequest(int fd, const std::string& root, const std::string& inject
   // hands the webview one giant string; a plain GET streams and lets the
   // webview turn the response straight into a Blob.
   if (path.rfind("/__asset/", 0) == 0) {
+    if (IsCrossSiteFetch(req)) {
+      SendHeader(fd, 403, "Forbidden", 0, "text/plain");
+      return false;
+    }
     return ServeAsset(fd, path.substr(9), keep_alive, is_head);
   }
   std::error_code ec;
-  const std::filesystem::path root_norm = std::filesystem::path(root).lexically_normal();
-  std::filesystem::path full = (root_norm / path.substr(1)).lexically_normal();
-  const bool inside = IsPathUnderRoot(full.string(), root_norm.string());
-  if (!inside) {
+  const std::filesystem::path root_canon = std::filesystem::canonical(root, ec);
+  if (ec) {
     SendHeader(fd, 404, "Not Found", 0, "text/plain", {}, keep_alive);
     return keep_alive;
   }
-  if (!std::filesystem::is_regular_file(full, ec)) {
+  std::filesystem::path full_lex = (root_canon / path.substr(1)).lexically_normal();
+  if (!IsPathUnderRoot(full_lex.string(), root_canon.string())) {
+    SendHeader(fd, 404, "Not Found", 0, "text/plain", {}, keep_alive);
+    return keep_alive;
+  }
+  std::filesystem::path full = std::filesystem::canonical(full_lex, ec);
+  if (ec || !IsPathUnderRoot(full.string(), root_canon.string()) ||
+      !std::filesystem::is_regular_file(full, ec)) {
     // SPA fallback: a client-side route ("/presets", "/tuner") is not a file on
     // disk, and 404ing it meant a deep link or a reload on any route but "/"
     // showed nothing (issue #300 G6). Only for extensionless paths, so a
     // genuinely missing asset still 404s instead of being served HTML.
-    if (full.extension().empty() && std::filesystem::is_regular_file(root_norm / "index.html", ec)) {
-      full = root_norm / "index.html";
+    if (full_lex.extension().empty() &&
+        std::filesystem::is_regular_file(root_canon / "index.html", ec)) {
+      full = root_canon / "index.html";
     } else {
       SendHeader(fd, 404, "Not Found", 0, "text/plain", {}, keep_alive);
       return keep_alive;
@@ -332,6 +409,7 @@ bool HandleOneRequest(int fd, const std::string& root, const std::string& inject
 // forever, and by a request cap so one connection cannot monopolise one.
 void HandleConnection(int fd, const std::string& root, const std::string& inject_head_script,
                       unsigned short port, const std::function<bool()>& others_waiting) {
+  SetSocketTimeouts(fd, 5000);
   constexpr int kMaxRequestsPerConnection = 100;
   constexpr int kIdleTimeoutMs = 2000;
   for (int i = 0; i < kMaxRequestsPerConnection; ++i) {

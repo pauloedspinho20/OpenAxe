@@ -160,6 +160,29 @@ Body.
   })
 })
 
+describe('videoUrl validation (#799)', () => {
+  const heroPath = path.join(REPO_ROOT, 'apps/landing/src/components/home/HeroSection.astro')
+  const roomsPath = path.join(REPO_ROOT, 'apps/landing/src/data/rooms.ts')
+  const sampleHero = `---\nconst SECTION_VIDEO: string | undefined = undefined\n---\n`
+  const sampleRooms = `export const ROOMS = [\n  {\n    id: 'rig',\n    image: rig,\n  },\n]\n`
+
+  it('rejects video URLs with quote/code injection or non-media paths', () => {
+    for (const bad of [
+      "'; process.exit(1); //",
+      '/media/../evil.webm',
+      '/media/clip.js',
+      'https://evil.example/a.webm',
+    ]) {
+      expect(() =>
+        applyMediaToHomeAstro(sampleHero, heroPath, { mediaType: 'video', videoUrl: bad }),
+      ).toThrow(/Invalid video URL/)
+      expect(() =>
+        applyMediaToRoomsTs(sampleRooms, roomsPath, 'rig', { mediaType: 'video', videoUrl: bad }),
+      ).toThrow(/Invalid video URL/)
+    }
+  })
+})
+
 describe('loadSharp', () => {
   it('resolves sharp from apps/landing regardless of internal entrypoint layout', async () => {
     const actualRepoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../../..')

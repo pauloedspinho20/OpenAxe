@@ -29,6 +29,9 @@
 #if OPENAXE_BLOCK_COMPRESSOR_COMPILED
 #include "openaxe/dsp/compressor.h"
 #endif
+#if OPENAXE_BLOCK_MULTIBAND_COMPRESSOR_COMPILED
+#include "openaxe/dsp/multiband_compressor.h"
+#endif
 #if OPENAXE_BLOCK_DELAY_COMPILED
 #include "openaxe/dsp/delay.h"
 #endif
@@ -153,7 +156,7 @@ constexpr int kMixerParamCount = kMixerOutLevelParam + 1;
 
 // ── Engine-level wet/dry mix (hybrid dry/wet, issue #263) ─────────────────
 // The effects below are 100% wet out of their DSP; the engine owns a single
-// 0..1 mix that blends dry input with wet output post-DSP. Compressor,
+// 0..1 mix that blends dry input with wet output post-DSP. Both compressors,
 // reverb and cab keep their native mix params and are excluded. Stored as the
 // last param index for the kind, so ParamInfo/GetParam/SetParam see it as a
 // regular param and automation/presets persist it without engine-specific API.
@@ -397,6 +400,9 @@ using DspVariant = std::variant<std::monostate, dsp::NamAmp
 #if OPENAXE_BLOCK_COMPRESSOR_COMPILED
                                 , dsp::Compressor
 #endif
+#if OPENAXE_BLOCK_MULTIBAND_COMPRESSOR_COMPILED
+                                , dsp::MultibandCompressor
+#endif
 #if OPENAXE_BLOCK_EQ_COMPILED
                                 , dsp::Equalizer
 #endif
@@ -460,6 +466,11 @@ constexpr dsp::ParamSmoothing kMixerSmoothing[] = {
 #if OPENAXE_BLOCK_COMPRESSOR_COMPILED
 constexpr dsp::ParamSmoothing kCompressorSmoothing[] = {
 #include "dsp/generated/compressor_smoothing.inc"
+};
+#endif
+#if OPENAXE_BLOCK_MULTIBAND_COMPRESSOR_COMPILED
+constexpr dsp::ParamSmoothing kMultibandCompressorSmoothing[] = {
+#include "dsp/generated/multiband_compressor_smoothing.inc"
 };
 #endif
 #if OPENAXE_BLOCK_EQ_COMPILED
@@ -1420,6 +1431,12 @@ void AudioEngine::SeedSmoothing(BlockState& state) {
       count = dsp::Compressor::ParamCount();
       break;
 #endif
+#if OPENAXE_BLOCK_MULTIBAND_COMPRESSOR_COMPILED
+    case graph::BlockKind::kMultibandCompressor:
+      table = kMultibandCompressorSmoothing;
+      count = dsp::MultibandCompressor::ParamCount();
+      break;
+#endif
 #if OPENAXE_BLOCK_EQ_COMPILED
     case graph::BlockKind::kEq:
       table = kEqualizerSmoothing;
@@ -1957,6 +1974,13 @@ BlockId AudioEngine::AddBlock(graph::BlockKind kind, int row, int col) {
     SeedParamsFromDsp(*state);
   }
 #endif
+#if OPENAXE_BLOCK_MULTIBAND_COMPRESSOR_COMPILED
+  else if (kind == graph::BlockKind::kMultibandCompressor) {
+    state->Edit().lane.dsp.emplace<dsp::MultibandCompressor>();
+    state->Edit().lane.param_count.store(dsp::MultibandCompressor::ParamCount(), std::memory_order_relaxed);
+    SeedParamsFromDsp(*state);
+  }
+#endif
 #if OPENAXE_BLOCK_EQ_COMPILED
   else if (kind == graph::BlockKind::kEq) {
     state->Edit().lane.dsp.emplace<dsp::Equalizer>();
@@ -2426,6 +2450,7 @@ void AudioEngine::ClearTopology() {
 // Must be called at least once before Process(), and again whenever either
 // value changes. Allocates - not real-time safe.
 void AudioEngine::Reset(double sample_rate, int max_block_size) {
+  if (!std::isfinite(sample_rate) || sample_rate <= 0.0 || max_block_size <= 0) return;
   if (sample_rate != sample_rate_ || max_block_size != max_block_size_) {
     usual_model_latency_ = dsp::NamAmp::UsualLatency(sample_rate, max_block_size, model_oversampling_);
   }
@@ -3880,11 +3905,16 @@ std::optional<dsp::NamLoadError> AudioEngine::LoadNamModel(BlockId id, const std
   auto* amp = std::get_if<dsp::NamAmp>(&state->Edit().lane.dsp);
   if (!amp) return dsp::NamLoadError::kFileNotFound;
 
-  // Issue #69's ceiling, enforced in-core: an oversized user file is rejected
-  // before NamAmp reads it, whatever front end let it through.
+  // Issue #69's ceiling, enforced in-core: an oversized user file or non-regular
+  // file (e.g. /dev/zero, FIFO) is rejected before NamAmp reads it, whatever
+  // front end let it through.
   std::error_code size_error;
+  if (!std::filesystem::is_regular_file(file_path, size_error) || size_error) {
+    return dsp::NamLoadError::kFileNotFound;
+  }
   const auto file_size = std::filesystem::file_size(file_path, size_error);
-  if (!size_error && file_size > kMaxModelBytes) return dsp::NamLoadError::kInvalidFormat;
+  if (size_error) return dsp::NamLoadError::kFileNotFound;
+  if (file_size > kMaxModelBytes) return dsp::NamLoadError::kInvalidFormat;
 
   // Record where this capture came from (serialization's relink field).
   return LoadModelInto(*state, file_path, [&](dsp::NamAmp& into) { return into.LoadModel(file_path); });
@@ -6492,7 +6522,7 @@ bool AudioEngine::IsAmpOutputLevelActive(BlockId id) const {
 // crossfades the switch (BeginFadeBypass / SplitTailBypass).
 // Real-time safe, callable from any thread.
 void AudioEngine::SetBypass(BlockId id, bool bypassed) {
-  BlockState* state = FindBlock(id);
+  BlockState* state = FindBlockThreadSafe(id);
   if (state) state->Edit().scene.bypassed.store(bypassed, std::memory_order_relaxed);
 }
 
@@ -6525,7 +6555,7 @@ float AudioEngine::GetOutputTrim(BlockId id) const {
 
 // Whether a block is bypassed; false for unknown ids.
 bool AudioEngine::IsBypassed(BlockId id) const {
-  const BlockState* state = FindBlock(id);
+  const BlockState* state = FindBlockThreadSafe(id);
   return state && state->Edit().scene.bypassed.load(std::memory_order_relaxed);
 }
 
@@ -6734,12 +6764,29 @@ float AudioEngine::GetGainReduction(BlockId id) const {
 #if OPENAXE_BLOCK_COMPRESSOR_COMPILED
         if constexpr (std::is_same_v<T, dsp::Compressor>) return dsp.GetGainReductionDb();
 #endif
+#if OPENAXE_BLOCK_MULTIBAND_COMPRESSOR_COMPILED
+        if constexpr (std::is_same_v<T, dsp::MultibandCompressor>) return dsp.GetGainReductionDb();
+#endif
 #if OPENAXE_BLOCK_NOISE_GATE_COMPILED
         if constexpr (std::is_same_v<T, dsp::NoiseGate>) return dsp.GetGainReductionDb();
 #endif
         return 0.0f;
       },
       state->Edit().lane.dsp);
+}
+
+// One band's gain reduction in dB (≤0). Positive when there is no such band. Tier 1.
+float AudioEngine::GetBandGainReduction(BlockId id, int band) const {
+  constexpr float kNoSuchBand = 1.0f;
+  const BlockState* state = FindBlockThreadSafe(id);
+  if (!state) return kNoSuchBand;
+#if OPENAXE_BLOCK_MULTIBAND_COMPRESSOR_COMPILED
+  if (const auto* dsp = std::get_if<dsp::MultibandCompressor>(&state->Edit().lane.dsp)) {
+    if (band >= 0 && band < dsp::MultibandCompressor::kBandCount) return dsp->GetBandGainReductionDb(band);
+  }
+#endif
+  (void)band;
+  return kNoSuchBand;
 }
 
 // Gate openness 0..1 (1 = open), 0 if unknown or not a gate. Tier 1.

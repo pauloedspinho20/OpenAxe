@@ -1,0 +1,192 @@
+.panel {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-3);
+  padding: var(--sp-3) var(--sp-4);
+  background: var(--panel-recessed);
+  border: 1px solid var(--seam-strong);
+  border-radius: var(--r-md);
+  box-shadow: var(--shadow-recessed);
+}
+
+.header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sp-2);
+}
+
+.titleGroup {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.title {
+  font-family: var(--font-display);
+  font-size: 11px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--ink-1);
+}
+
+.subtitle {
+  font-size: 11px;
+  color: var(--ink-2);
+  margin: 0;
+}
+
+.dropzone {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: var(--sp-2);
+  padding: var(--sp-5) var(--sp-4);
+  border: 1px dashed var(--seam-strong);
+  border-radius: var(--r-md);
+  background: var(--panel-base);
+  text-align: center;
+  cursor: pointer;
+  transition:
+    border-color 0.15s ease,
+    background-color 0.15s ease;
+}
+
+.dropzone:hover,
+.dropzoneDragging {
+  border-color: var(--ink-1);
+  background: var(--panel-raised);
+}
+
+.dropzoneText {
+  font-family: var(--font-display);
+  font-size: 11px;
+  color: var(--ink-1);
+  margin: 0;
+}
+
+.dropzoneHint {
+  font-size: 11px;
+  color: var(--ink-2);
+  margin: 0;
+}
+
+.fileInput {
+  display: none;
+}
+
+.clipHeader {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sp-2);
+  flex-wrap: wrap;
+}
+
+.clipName {
+  font-family: var(--font-display);
+  font-size: 11px;
+  color: var(--ink-1);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  max-width: 100%;
+}
+
+.clipMeta {
+  font-size: 11px;
+  color: var(--ink-2);
+}
+
+.waveformWrap {
+  position: relative;
+  width: 100%;
+  height: 64px;
+  background: var(--panel-base);
+  border: 1px solid var(--seam-strong);
+  border-radius: var(--r-sm);
+  overflow: hidden;
+}
+
+.waveformSvg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.trimControls {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: var(--sp-3);
+}
+
+.trimField {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.trimLabel {
+  display: flex;
+  justify-content: space-between;
+  font-family: var(--font-display);
+  font-size: 10px;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--ink-2);
+}
+
+.rangeInput {
+  width: 100%;
+  accent-color: var(--ink-1);
+}
+
+.actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sp-2);
+  flex-wrap: wrap;
+}
+
+.actionGroup {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  flex-wrap: wrap;
+}
+
+.privacyNote {
+  font-size: 10px;
+  color: var(--ink-2);
+  margin: 0;
+}
+
+.statusRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sp-2);
+  padding: var(--sp-2) var(--sp-3);
+  background: var(--panel-base);
+  border-radius: var(--r-sm);
+  font-family: var(--font-display);
+  font-size: 11px;
+  color: var(--ink-1);
+}
+
+.error {
+  font-family: var(--font-display);
+  font-size: 11px;
+  color: var(--led-hot);
+  padding: var(--sp-2) var(--sp-3);
+  border-left: 2px solid var(--led-hot);
+  margin: 0;
+}
+
+@media (max-width: 600px) {
+  .trimControls {
+    grid-template-columns: 1fr;
+  }
+}

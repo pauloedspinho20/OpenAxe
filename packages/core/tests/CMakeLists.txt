@@ -416,6 +416,12 @@ if(OPENAXE_HAS_DSPARK)
     add_test(NAME compressor_test COMMAND compressor_test)
   endif()
 
+  if(OPENAXE_BLOCK_MULTIBAND_COMPRESSOR)
+    add_executable(multiband_compressor_test multiband_compressor_test.cpp)
+    target_link_libraries(multiband_compressor_test PRIVATE openaxe_core)
+    add_test(NAME multiband_compressor_test COMMAND multiband_compressor_test)
+  endif()
+
   if(OPENAXE_BLOCK_EQ)
     add_executable(equalizer_test equalizer_test.cpp)
     target_link_libraries(equalizer_test PRIVATE openaxe_core)

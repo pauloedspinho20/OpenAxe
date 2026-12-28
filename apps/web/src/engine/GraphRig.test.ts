@@ -36,6 +36,7 @@ function makeWorklet() {
       inputPeaks: {},
       mixerInputPeaks: {},
       gainReductions: {},
+      bandReductions: {},
       gateGains: {},
     })),
     enableScenes: vi.fn(async () => false),
@@ -293,6 +294,7 @@ describe('GraphRig meters (issue #767)', () => {
       inputPeaks: { a: 0.25 },
       mixerInputPeaks: {},
       gainReductions: { a: -6 },
+      bandReductions: { a: [-6, -1, 0] },
       gateGains: { a: 0.75 },
     })
     await vi.advanceTimersByTimeAsync(500)
@@ -302,6 +304,7 @@ describe('GraphRig meters (issue #767)', () => {
     await vi.advanceTimersByTimeAsync(50)
     expect(calls.meters).toHaveBeenCalledOnce()
     expect(rig.getGainReduction('a')).toBe(-6)
+    expect(rig.getBandGainReductions('a')).toEqual([-6, -1, 0])
     expect(rig.getGateGain('a')).toBe(0.75)
 
     await vi.advanceTimersByTimeAsync(2000)

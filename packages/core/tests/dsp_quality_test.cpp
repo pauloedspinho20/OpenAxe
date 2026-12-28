@@ -158,6 +158,7 @@ int main() {
   const Subject harmonic_100{"tremolo/harmonic-100", BlockKind::kTremolo, {{"depth", 1.0f}, {"mode", 1.0f}}};
   const Subject eq{"eq/flat", BlockKind::kEq, {{"mix", 1.0f}}};
   const Subject compressor{"compressor/default", BlockKind::kCompressor, {{"mix", 1.0f}}};
+  const Subject multiband{"multiband/default", BlockKind::kMultibandCompressor, {{"mix", 1.0f}}};
   const Subject delay{"delay/digital", BlockKind::kDelay, {{"model", 0.0f}, {"time", 60.0f}, {"mix", 0.5f}}};
   const Subject ladder{"filter/ladder", BlockKind::kFilter,
                        {{"type", 2.0f}, {"frequency", 4000.0f}, {"drive", 1.0f}, {"mix", 1.0f}}};
@@ -167,14 +168,14 @@ int main() {
   const Subject spring_hot{"reverb/spring-hot", BlockKind::kReverb,
                            {{"dry_level", 0.0f}, {"decay", 1.0f}, {"drive", 1.0f}}, ReverbAlgorithm::kSpring};
 
-  for (const Subject* s : {&eq, &compressor, &delay, &ladder, &rotary, &spring, &harmonic_0}) QuietNoise(*s);
-  for (const Subject* s : {&tremolo, &harmonic_0, &harmonic_50, &harmonic_100, &eq, &compressor}) PartialMix(*s);
+  for (const Subject* s : {&eq, &compressor, &multiband, &delay, &ladder, &rotary, &spring, &harmonic_0}) QuietNoise(*s);
+  for (const Subject* s : {&tremolo, &harmonic_0, &harmonic_50, &harmonic_100, &eq, &compressor, &multiband}) PartialMix(*s);
 
   Aliasing(ladder);
   Aliasing(rotary);
   Aliasing(spring_hot);
 
-  for (const Subject* s : {&compressor, &delay, &ladder, &rotary, &spring_hot}) OutputDc(*s);
+  for (const Subject* s : {&compressor, &multiband, &delay, &ladder, &rotary, &spring_hot}) OutputDc(*s);
 
   StageSwitch(rotary, "drive", 0.01f);
   StageSwitch(spring, "drive", 0.01f);

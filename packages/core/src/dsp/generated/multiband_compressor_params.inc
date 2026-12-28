@@ -1,0 +1,27 @@
+// GENERATED FILE - do not edit by hand.
+// Produced by scripts/gen-param-schema.mjs from packages/core/param_schema.json.
+// Included into the enclosing kParamInfo array literal - see that file for
+// the struct type and any hand-written params this fragment doesn't cover.
+    {"Low Split", "low_split", 60.0f, 800.0f, "Hz"},
+    {"High Split", "high_split", 1000.0f, 8000.0f, "Hz"},
+    {"Low Threshold", "low_threshold", -60.0f, 0.0f, "dB"},
+    {"Low Ratio", "low_ratio", 1.0f, 20.0f, ":1"},
+    {"Low Attack", "low_attack", 0.1f, 100.0f, "ms"},
+    {"Low Release", "low_release", 1.0f, 2000.0f, "ms"},
+    {"Low Gain", "low_gain", -12.0f, 12.0f, "dB"},
+    {"Low On", "low_on", 0.0f, 1.0f, ""},
+    {"Mid Threshold", "mid_threshold", -60.0f, 0.0f, "dB"},
+    {"Mid Ratio", "mid_ratio", 1.0f, 20.0f, ":1"},
+    {"Mid Attack", "mid_attack", 0.1f, 100.0f, "ms"},
+    {"Mid Release", "mid_release", 1.0f, 2000.0f, "ms"},
+    {"Mid Gain", "mid_gain", -12.0f, 12.0f, "dB"},
+    {"Mid On", "mid_on", 0.0f, 1.0f, ""},
+    {"High Threshold", "high_threshold", -60.0f, 0.0f, "dB"},
+    {"High Ratio", "high_ratio", 1.0f, 20.0f, ":1"},
+    {"High Attack", "high_attack", 0.1f, 100.0f, "ms"},
+    {"High Release", "high_release", 1.0f, 2000.0f, "ms"},
+    {"High Gain", "high_gain", -12.0f, 12.0f, "dB"},
+    {"High On", "high_on", 0.0f, 1.0f, ""},
+    {"Knee", "knee", 0.0f, 20.0f, "dB"},
+    {"Character", "character", 0.0f, 3.0f, "x"},
+    {"Mix", "mix", 0.0f, 1.0f, "x"},

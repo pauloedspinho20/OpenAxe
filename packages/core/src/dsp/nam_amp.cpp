@@ -111,10 +111,53 @@ class LevelMeter {
   std::vector<float> in_, out_, played_;
 };
 constexpr int kLevelFramesPerStep = 128;
+constexpr size_t kMaxNamFileBytes = 32u * 1024u * 1024u;
+constexpr int kMaxNamJsonDepth = 128;
+constexpr double kMinNamSampleRate = 8000.0;
+constexpr double kMaxNamSampleRate = 768000.0;
+
+bool IsMonoModel(const nam::DSP& model) {
+  return model.NumInputChannels() == 1 && model.NumOutputChannels() == 1;
+}
+
+bool IsValidModelSampleRate(double rate) {
+  // <= 0 means "unspecified" (falls back to kNamAssumedSampleRate); any positive
+  // rate must be finite and within a sane audio range so model_max_block never
+  // overflows int.
+  if (!std::isfinite(rate)) return false;
+  if (rate <= 0.0) return true;
+  return rate >= kMinNamSampleRate && rate <= kMaxNamSampleRate;
+}
+
+bool HasValidJsonDepth(std::string_view text, int max_depth = kMaxNamJsonDepth) {
+  int depth = 0;
+  bool in_string = false;
+  for (size_t i = 0; i < text.size(); ++i) {
+    const char c = text[i];
+    if (in_string) {
+      if (c == '\\') {
+        ++i;
+      } else if (c == '"') {
+        in_string = false;
+      }
+      continue;
+    }
+    if (c == '"') {
+      in_string = true;
+    } else if (c == '{' || c == '[') {
+      if (++depth > max_depth) return false;
+    } else if (c == '}' || c == ']') {
+      if (--depth < 0) return false;
+    }
+  }
+  return true;
+}
 
 double RateOf(nam::DSP& model) {
   const double rate = model.GetExpectedSampleRate();
-  return rate > 0.0 ? rate : kNamAssumedSampleRate;
+  return (std::isfinite(rate) && rate >= kMinNamSampleRate && rate <= kMaxNamSampleRate)
+             ? rate
+             : kNamAssumedSampleRate;
 }
 
 int OversamplingLatency(double model_rate, double engine_rate) {
@@ -152,13 +195,27 @@ NamAmp::~NamAmp() = default;
 // Not real-time safe (file IO, allocation, and it replaces the live DSP object).
 // The caller suspends audio around it - see the engine's LoadNamModel.
 std::optional<NamLoadError> NamAmp::LoadModel(const std::string& nam_file_path) {
-  if (!std::filesystem::exists(nam_file_path)) return NamLoadError::kFileNotFound;
+  std::error_code ec;
+  if (!std::filesystem::is_regular_file(nam_file_path, ec) || ec) {
+    return NamLoadError::kFileNotFound;
+  }
+  const auto file_size = std::filesystem::file_size(nam_file_path, ec);
+  if (ec) return NamLoadError::kFileNotFound;
+  if (file_size == 0 || file_size > kMaxNamFileBytes) return NamLoadError::kInvalidFormat;
 
   std::ifstream ifs(nam_file_path, std::ios::binary);
   if (!ifs.good()) return NamLoadError::kFileNotFound;
-  const std::string json_text((std::istreambuf_iterator<char>(ifs)),
-                              std::istreambuf_iterator<char>());
-  if (json_text.empty()) return NamLoadError::kInvalidFormat;
+  std::string json_text;
+  json_text.resize(static_cast<size_t>(file_size));
+  ifs.read(json_text.data(), static_cast<std::streamsize>(file_size));
+  const auto bytes_read = ifs.gcount();
+  if (bytes_read <= 0) return NamLoadError::kInvalidFormat;
+  json_text.resize(static_cast<size_t>(bytes_read));
+  // Reject if more bytes remain past the cap (e.g. file grew during read).
+  char extra = 0;
+  if (json_text.size() == kMaxNamFileBytes && ifs.read(&extra, 1)) {
+    return NamLoadError::kInvalidFormat;
+  }
 
   return LoadModelFromJson(json_text);
 }
@@ -168,6 +225,9 @@ std::optional<NamLoadError> NamAmp::LoadModel(const std::string& nam_file_path) 
 // parse a nlohmann::json document directly, so nothing is staged to disk.
 // Not real-time safe (parses and allocates), same as LoadModel.
 std::optional<NamLoadError> NamAmp::LoadModelFromJson(const std::string& json_text) {
+  if (json_text.size() > kMaxNamFileBytes || !HasValidJsonDepth(json_text)) {
+    return NamLoadError::kInvalidFormat;
+  }
   nlohmann::json parsed;
   try {
     parsed = nlohmann::json::parse(json_text);
@@ -191,15 +251,20 @@ std::optional<NamLoadError> NamAmp::LoadModelFromJson(const std::string& json_te
   std::unique_ptr<nam::DSP> twin;
   try {
     loaded = nam::get_dsp(parsed, config);
-    if (loaded) {
-      if (oversampling_ && !loaded->SupportsArbitrarySampleRate()) twin = nam::get_dsp(parsed);
-      const auto copy = nam::get_dsp(parsed);
-      copy->Reset(RateOf(*copy), kLevelFramesPerStep);
-      LevelMeter meter;
-      while (!meter.Step(*copy, kLevelFramesPerStep)) {
-      }
-      level_db = meter.LevelDb();
+    if (!loaded || !IsMonoModel(*loaded) || !IsValidModelSampleRate(loaded->GetExpectedSampleRate())) {
+      return NamLoadError::kInvalidFormat;
     }
+    if (oversampling_ && !loaded->SupportsArbitrarySampleRate()) {
+      twin = nam::get_dsp(parsed);
+      if (twin && !IsMonoModel(*twin)) return NamLoadError::kInvalidFormat;
+    }
+    const auto copy = nam::get_dsp(parsed);
+    if (!copy || !IsMonoModel(*copy)) return NamLoadError::kInvalidFormat;
+    copy->Reset(RateOf(*copy), kLevelFramesPerStep);
+    LevelMeter meter;
+    while (!meter.Step(*copy, kLevelFramesPerStep)) {
+    }
+    level_db = meter.LevelDb();
   } catch (const std::exception&) {
     // Well-formed JSON that isn't a NAM model, or whose architecture has no
     // registered parser (see the whole-archive note on LoadModel).
@@ -544,11 +609,12 @@ struct NamModelLoader::State {
   }
 
   // For models inside a model's own config, which only NAMCore knows how to read.
-  void PutBack(nlohmann::json& value) {
+  void PutBack(nlohmann::json& value, int depth = 0) {
+    if (depth > kMaxNamJsonDepth) throw std::runtime_error("json nesting too deep");
     if (const auto* list = Marked(value)) {
       value = *list;
     } else if (value.is_structured()) {
-      for (auto& child : value) PutBack(child);
+      for (auto& child : value) PutBack(child, depth + 1);
     }
   }
 
@@ -605,7 +671,9 @@ struct NamModelLoader::State {
       if (parts.size() < models.size()) {
         auto& entry = models[parts.size()];
         auto part = BuildOne(entry.at("model"));
-        if (!part) throw std::runtime_error("not a model");
+        if (!part || !IsMonoModel(*part) || !IsValidModelSampleRate(part->GetExpectedSampleRate())) {
+          throw std::runtime_error("not a model");
+        }
         parts.push_back({entry.at("max_value").get<double>(), std::move(part)});
         return false;
       }
@@ -629,7 +697,9 @@ struct NamModelLoader::State {
       data.version = document.value("version", "");
       loaded = BuildOne(document);
     }
-    if (!loaded) throw std::runtime_error("not a model");
+    if (!loaded || !IsMonoModel(*loaded) || !IsValidModelSampleRate(loaded->GetExpectedSampleRate())) {
+      throw std::runtime_error("not a model");
+    }
     if (stage == Stage::kBuildTwin) {
       twin = std::move(loaded);
       return true;
@@ -704,6 +774,10 @@ NamModelLoader::Status NamModelLoader::Step() {
         }
         break;
       case Stage::kParse:
+        if (!HasValidJsonDepth(s.outline)) {
+          s.stage = Stage::kFailed;
+          break;
+        }
         s.document = nlohmann::json::parse(s.outline);
         std::string().swap(s.outline);
         s.stage = Stage::kBuildCopy;
