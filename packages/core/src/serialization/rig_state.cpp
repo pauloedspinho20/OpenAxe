@@ -961,6 +961,15 @@ void ApplySettings(AudioEngine& engine, BlockId id, graph::BlockKind kind, const
       }
       continue;
     }
+    if (kind == graph::BlockKind::kFlanger && key == "through_zero" && value.IsString()) {
+      const std::string& name = *value.AsString();
+      if (name == "off" || name == "add" || name == "cancel") {
+        SetParamBySymbol(engine, id, key, name == "off" ? 0.0f : name == "add" ? 1.0f : 2.0f);
+      } else {
+        ++outcome.stats.params_skipped;
+      }
+      continue;
+    }
     if (kind == graph::BlockKind::kDelay && key == "tape_type" && value.IsString()) {
       const std::string& name = *value.AsString();
       if (name == "classic" || name == "machine") {
