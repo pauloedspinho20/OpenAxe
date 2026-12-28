@@ -13,12 +13,18 @@
 //     subtle ~100 Hz head bump + asymmetric tape saturation (DC-blocked).
 //   - Per-sample smooth delay-time slewing (snapped on first frame after Reset
 //     for sample-exact static onset, click-free glide when turning Time).
+//   - Tape's Machine type (issue #322): dspark::TapeMachine between the read tap
+//     and the loop. The tap is read early by the machine's latency, so the
+//     repeats stay on time.
 //   - Cached filter coefficients and zero-trig quadrature LFOs.
 
 #include <algorithm>
 #include <array>
 #include <cmath>
 
+#include "Core/AudioBuffer.h"
+#include "Core/AudioSpec.h"
+#include "Effects/TapeMachine.h"
 #include "internal/biquad.h"
 #include "internal/variable_delay.h"
 
@@ -34,7 +40,11 @@ constexpr int kWowDepthParam = 4;
 constexpr int kWowRateParam = 5;
 constexpr int kStereoModeParam = 6;
 constexpr int kWidthParam = 7;
-constexpr int kParamCount = 8;
+constexpr int kMixParam = Delay::kMixParam;
+constexpr int kLevelParam = Delay::kLevelParam;
+constexpr int kTapeTypeParam = kLevelParam + 1;  // 0 = Classic, 1 = Machine
+constexpr int kParamCount = kTapeTypeParam + 1;
+static_assert(kMixParam == kWidthParam + 1 && kLevelParam == kMixParam + 1);
 
 // Generated from packages/core/param_schema.json (issue #51) - run
 // scripts/gen-param-schema.mjs after editing the schema. Clamps below read their
@@ -56,6 +66,21 @@ constexpr float kTimeSmoothTauS = 0.025f;
 constexpr float kFlutterHz = 6.3f;
 constexpr float kHeadBumpHz = 100.0f;
 constexpr float kHeadBumpGain = 0.08f;
+
+// Process() works in pieces of this many frames, because the tape machine takes
+// blocks: a piece must be shorter than the shortest tap, so that all of it is on
+// the tape already. That is 10 ms of Time less 5.7 ms of wow and flutter and the
+// machine's 2.7 ms, or 70 samples at 44.1 kHz.
+constexpr int kChunk = 32;
+// The machine's start and end are blended over this long, once it has filled.
+constexpr float kMachineFadeS = 0.02f;
+// Enough drive for a loud note to bend by a few percent. The machine then plays
+// quiet sounds 1.75 dB louder, which the trim takes back: a repeat must not come
+// out louder than Feedback says, or the loop never dies away.
+constexpr float kMachineDriveDb = 6.0f;
+constexpr float kMachineTrim = 0.8175f;
+
+using TapeMachine = dspark::TapeMachine<float>;
 
 inline float FlushDenormal(float v) { return std::fabs(v) < 1e-20f ? 0.0f : v; }
 
@@ -139,7 +164,7 @@ struct Channel {
 };
 
 inline float Regenerate(Channel& ch, float tap, Delay::Model model, float feedback,
-                        float hp_coeff, float bump_coeff, float dc_r) {
+                        float hp_coeff, float bump_coeff, float dc_r, float machine) {
   if (model == Delay::Model::kDigital) {
     return DigitalSafetyClip(tap) * feedback;
   }
@@ -156,8 +181,9 @@ inline float Regenerate(Channel& ch, float tap, Delay::Model model, float feedba
   if (model == Delay::Model::kTape) {
     // Subtle ~100 Hz tape head-bump warmth.
     ch.bump_lp = FlushDenormal(ch.bump_lp + bump_coeff * (sig - ch.bump_lp));
-    sig += kHeadBumpGain * ch.bump_lp;
-    sig = TapeSoftClip(sig);
+    const float classic = TapeSoftClip(sig + kHeadBumpGain * ch.bump_lp);
+    // The machine has already bent the signal, so there the curve steps aside.
+    sig = classic + machine * (sig - classic);
   } else {
     sig = AnalogSoftClip(sig);
   }
@@ -183,7 +209,29 @@ struct Delay::Impl {
   float wow_rate = 0.5f;
   StereoMode stereo_mode = StereoMode::kStereo;
   float width = 1.0f;
+  float mix = 0.1f;
+  float level = 1.0f;
+  bool machine_on = false;
+  TapeMachine machine;
+  bool machine_running = false;
+  float machine_blend = 0.0f;  // 0 = classic curve, 1 = machine
+  int machine_fill = 0;        // samples until its output is worth hearing
   float sample_rate = 48000.0f;
+
+  Impl() {
+    // The delay has its own Wow controls, so the machine's transport holds still.
+    // 2x with the short filters: half the CPU of 4x for the same tone (issue #322).
+    machine.setSpeed(TapeMachine::Speed::IPS_7_5);
+    machine.setWowFlutter(0.0f);
+    machine.setHeadBump(0.5f);
+    machine.setDrive(kMachineDriveDb);
+    machine.setOversamplingMode(TapeMachine::OversamplingMode::MinimumPhase);
+    machine.setOversampling(2);
+  }
+
+  // Not real-time safe, unlike ApplySampleRate. From Reset only: it calibrates the
+  // machine, which takes about a millisecond, and the engine always calls Reset.
+  void PrepareMachine() { machine.prepare(dspark::AudioSpec{sample_rate, kChunk, 2}); }
 
   float cached_tone = -1.0f;
   float cached_sr = -1.0f;
@@ -194,6 +242,9 @@ struct Delay::Impl {
     time_initialized = false;
     cached_tone = -1.0f;
     cached_sr = -1.0f;
+    machine_running = false;
+    machine_blend = 0.0f;
+    machine_fill = 0;
   }
 };
 
@@ -206,6 +257,7 @@ Delay::~Delay() = default;
 // allocated here and in the constructor, never in Process(). Not real-time safe.
 void Delay::Reset(double sample_rate) {
   impl_->sample_rate = static_cast<float>(sample_rate > 0.0 ? sample_rate : 48000.0);
+  impl_->PrepareMachine();
   impl_->ApplySampleRate();
 }
 
@@ -265,60 +317,107 @@ void Delay::Process(const float* const* input, float* const* output, int num_fra
   }
   const float flutter_depth = wow_depth * 0.14f;
 
-  for (int i = 0; i < num_frames; ++i) {
-    const float in_l = input[0][i];
-    const float in_r = input[1][i];
+  const bool want_machine = tape && st.machine_on;
+  const float fade_step = 1.0f / (kMachineFadeS * sr);
+  float& blend = st.machine_blend;
 
-    // Digital is documented as transparent: it jumps to a new time (as it did
-    // before #623); only the analog/tape models glide, like a BBD / tape head.
-    if (!st.time_initialized || model == Model::kDigital) {
-      st.smooth_time_ms = target_time;
-      st.time_initialized = true;
-    } else {
-      st.smooth_time_ms += time_alpha * (target_time - st.smooth_time_ms);
-    }
-
-    float left_ms = st.smooth_time_ms;
-    float right_ms = st.smooth_time_ms;
-    if (tape) {
-      left_ms += wow_depth * left.wow_osc.Step() + flutter_depth * left.flutter_osc.Step();
-      right_ms += wow_depth * right.wow_osc.Step() + flutter_depth * right.flutter_osc.Step();
-      left_ms = std::clamp(left_ms, 1.0f, kMaxDelayMs - 2.0f);
-      right_ms = std::clamp(right_ms, 1.0f, kMaxDelayMs - 2.0f);
-    }
-
-    float left_tap = left.line.Read(left_ms, sr);
-    float right_tap = right.line.Read(right_ms, sr);
-
-    if (ping_pong) {
-      // A true cross-feed: the input enters the left line, the left line's
-      // output feeds the right, and the right's feeds back into the left, so
-      // repeats alternate L, R, L, R. The input is summed to mono first so a
-      // stereo source doesn't lose its right channel; the engine mixes the dry
-      // signal back around this wet-only output. Width collapses the two taps
-      // toward their mean (1 = hard L/R, 0 = mono echo).
-      const float in_mono = (in_l + in_r) * 0.5f;
-      const float from_right =
-          Regenerate(right, right_tap, model, fb, hp_coeff, bump_coeff, dc_r);
-      const float from_left =
-          Regenerate(left, left_tap, model, fb, hp_coeff, bump_coeff, dc_r);
-      left.line.Write(FlushDenormal(in_mono + from_right));
-      right.line.Write(FlushDenormal(from_left));
-
-      if (model == Model::kDigital) {
-        left_tap = DigitalSafetyClip(left_tap);
-        right_tap = DigitalSafetyClip(right_tap);
+  for (int start = 0; start < num_frames; start += kChunk) {
+    const int n = std::min(num_frames - start, kChunk);
+    float left_ms[kChunk];
+    float right_ms[kChunk];
+    for (int i = 0; i < n; ++i) {
+      // Digital is documented as transparent: it jumps to a new time (as it did
+      // before #623); only the analog/tape models glide, like a BBD / tape head.
+      if (!st.time_initialized || model == Model::kDigital) {
+        st.smooth_time_ms = target_time;
+        st.time_initialized = true;
+      } else {
+        st.smooth_time_ms += time_alpha * (target_time - st.smooth_time_ms);
       }
-      const float centre = (left_tap + right_tap) * 0.5f;
-      output[0][i] = centre + (left_tap - centre) * width;
-      output[1][i] = centre + (right_tap - centre) * width;
-    } else {
-      left.line.Write(
-          FlushDenormal(in_l + Regenerate(left, left_tap, model, fb, hp_coeff, bump_coeff, dc_r)));
-      right.line.Write(FlushDenormal(
-          in_r + Regenerate(right, right_tap, model, fb, hp_coeff, bump_coeff, dc_r)));
-      output[0][i] = model == Model::kDigital ? DigitalSafetyClip(left_tap) : left_tap;
-      output[1][i] = model == Model::kDigital ? DigitalSafetyClip(right_tap) : right_tap;
+
+      left_ms[i] = st.smooth_time_ms;
+      right_ms[i] = st.smooth_time_ms;
+      if (tape) {
+        left_ms[i] += wow_depth * left.wow_osc.Step() + flutter_depth * left.flutter_osc.Step();
+        right_ms[i] += wow_depth * right.wow_osc.Step() + flutter_depth * right.flutter_osc.Step();
+        left_ms[i] = std::clamp(left_ms[i], 1.0f, kMaxDelayMs - 2.0f);
+        right_ms[i] = std::clamp(right_ms[i], 1.0f, kMaxDelayMs - 2.0f);
+      }
+    }
+
+    // The machine runs while it is heard, and while it fills before that.
+    const bool machine = want_machine || blend > 0.0f;
+    if (!machine) st.machine_running = false;
+    float head[2][kChunk];
+    if (machine) {
+      if (!st.machine_running) {
+        st.machine_running = true;
+        st.machine.reset();
+        st.machine_fill = 2 * st.machine.getLatency();
+      }
+      const float early = static_cast<float>(st.machine.getLatency());
+      for (int i = 0; i < n; ++i) {
+        // Sample i is written i frames from now, hence the shorter tap.
+        const auto tap = [&](const Channel& ch, float ms) {
+          const float samps = std::max(ms * sr / 1000.0f - early, static_cast<float>(kChunk + 2));
+          return ch.line.ReadSamples(samps - static_cast<float>(i));
+        };
+        head[0][i] = tap(left, left_ms[i]);
+        head[1][i] = tap(right, right_ms[i]);
+      }
+      float* planes[2] = {head[0], head[1]};
+      st.machine.processBlock(dspark::AudioBufferView<float>(planes, 2, n));
+    }
+
+    for (int i = 0; i < n; ++i) {
+      const float in_l = input[0][start + i];
+      const float in_r = input[1][start + i];
+      float left_tap = 0.0f;
+      float right_tap = 0.0f;
+      if (blend < 1.0f) {
+        left_tap = left.line.Read(left_ms[i], sr);
+        right_tap = right.line.Read(right_ms[i], sr);
+      }
+      if (machine) {
+        if (st.machine_fill > 0) {
+          --st.machine_fill;
+        } else {
+          blend = std::clamp(blend + (want_machine ? fade_step : -fade_step), 0.0f, 1.0f);
+        }
+        left_tap += blend * (kMachineTrim * head[0][i] - left_tap);
+        right_tap += blend * (kMachineTrim * head[1][i] - right_tap);
+      }
+
+      if (ping_pong) {
+        // A true cross-feed: the input enters the left line, the left line's
+        // output feeds the right, and the right's feeds back into the left, so
+        // repeats alternate L, R, L, R. The input is summed to mono first so a
+        // stereo source doesn't lose its right channel; the engine mixes the dry
+        // signal back around this wet-only output. Width collapses the two taps
+        // toward their mean (1 = hard L/R, 0 = mono echo).
+        const float in_mono = (in_l + in_r) * 0.5f;
+        const float from_right =
+            Regenerate(right, right_tap, model, fb, hp_coeff, bump_coeff, dc_r, blend);
+        const float from_left =
+            Regenerate(left, left_tap, model, fb, hp_coeff, bump_coeff, dc_r, blend);
+        left.line.Write(FlushDenormal(in_mono + from_right));
+        right.line.Write(FlushDenormal(from_left));
+
+        if (model == Model::kDigital) {
+          left_tap = DigitalSafetyClip(left_tap);
+          right_tap = DigitalSafetyClip(right_tap);
+        }
+        const float centre = (left_tap + right_tap) * 0.5f;
+        output[0][start + i] = centre + (left_tap - centre) * width;
+        output[1][start + i] = centre + (right_tap - centre) * width;
+      } else {
+        left.line.Write(
+            FlushDenormal(in_l + Regenerate(left, left_tap, model, fb, hp_coeff, bump_coeff, dc_r, blend)));
+        right.line.Write(FlushDenormal(
+            in_r + Regenerate(right, right_tap, model, fb, hp_coeff, bump_coeff, dc_r, blend)));
+        output[0][start + i] = model == Model::kDigital ? DigitalSafetyClip(left_tap) : left_tap;
+        output[1][start + i] = model == Model::kDigital ? DigitalSafetyClip(right_tap) : right_tap;
+      }
     }
   }
 }
@@ -339,6 +438,9 @@ float Delay::GetParam(int index) const {
     case kWowRateParam: return impl_->wow_rate;
     case kStereoModeParam: return static_cast<float>(impl_->stereo_mode);
     case kWidthParam: return impl_->width;
+    case kMixParam: return impl_->mix;
+    case kLevelParam: return impl_->level;
+    case kTapeTypeParam: return impl_->machine_on ? 1.0f : 0.0f;
     default: return 0.0f;
   }
 }
@@ -358,6 +460,9 @@ void Delay::SetParam(int index, float value) {
           static_cast<StereoMode>(std::clamp(static_cast<int>(std::round(value)), 0, 1));
       break;
     case kWidthParam: impl_->width = ClampParam(kWidthParam, value); break;
+    case kMixParam: impl_->mix = ClampParam(kMixParam, value); break;
+    case kLevelParam: impl_->level = ClampParam(kLevelParam, value); break;
+    case kTapeTypeParam: impl_->machine_on = value >= 0.5f; break;
     default: return;
   }
 }

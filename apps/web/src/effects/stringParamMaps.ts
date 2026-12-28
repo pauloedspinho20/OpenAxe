@@ -27,6 +27,8 @@ const SPEED_MAP: Record<string, number> = { stop: 0, chorale: 1, tremolo: 2 }
 const SHAPE_MAP: Record<string, number> = { sine: 0, triangle: 1, square: 2 }
 // Delay's ping-pong routing (#314) - orthogonal to its `model` character.
 const STEREO_MODE_MAP: Record<string, number> = { stereo: 0, 'ping-pong': 1 }
+// Its Tape model's tape (#322). Core's preset loader has the same names.
+const TAPE_TYPE_MAP: Record<string, number> = { classic: 0, machine: 1 }
 // Phaser's Script switch (#317) - the EVH pedal's Script/Block voices.
 const SCRIPT_MAP: Record<string, number> = { script: 1, block: 0 }
 // Flanger's feedback polarity (#624). Core's preset loader has the same names.
@@ -69,6 +71,8 @@ function enumFor(kind: BlockKind, key: string): Record<string, number> | undefin
       return SHAPE_MAP
     case 'stereo_mode':
       return STEREO_MODE_MAP
+    case 'tape_type':
+      return TAPE_TYPE_MAP
     case 'script':
       return SCRIPT_MAP
     case 'polarity':

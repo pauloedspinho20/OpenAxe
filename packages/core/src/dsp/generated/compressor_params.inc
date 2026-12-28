@@ -10,3 +10,4 @@
     {"Makeup", "makeup_gain", 0.0f, 24.0f, "dB"},
     {"Character", "character", 0.0f, 3.0f, "x"},
     {"Mix", "mix", 0.0f, 1.0f, "x"},
+    {"Sidechain HPF", "sidechain_hpf", 20.0f, 500.0f, "Hz"},

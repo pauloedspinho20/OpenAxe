@@ -15,7 +15,7 @@ describe('useNativeAudioEngine stereo analyser aliases', () => {
     vi.resetModules()
   })
 
-  async function renderReadyHook() {
+  async function renderReadyHook(meters: import('../native/openaxe').OpenAxeMeter[] = []) {
     const calls: Record<string, unknown[]> = {}
     const bridge = new Proxy(
       {},
@@ -27,7 +27,7 @@ describe('useNativeAudioEngine stereo analyser aliases', () => {
             ;(calls[method] ??= []).push(args)
             if (method === 'open') return { ok: true, sampleRate: 48000, bufferFrames: 128 }
             if (method === 'getTap') return { l: [], r: [], frames: 0 }
-            if (method === 'meters') return []
+            if (method === 'meters') return meters
             return { ok: true }
           }
         },
@@ -70,6 +70,19 @@ describe('useNativeAudioEngine stereo analyser aliases', () => {
       await waitFor(() => expect(calls['setInputChannel']?.length ?? 0).toBeGreaterThan(0))
       await waitFor(() => expect(calls['setOutputChannel']?.length ?? 0).toBeGreaterThan(0))
       expect(result.current.analyserL).not.toBeNull()
+    } finally {
+      unmount()
+    }
+  })
+
+  it('hands the rig the gain reduction of its Comp and Gate', async () => {
+    const { result, unmount } = await renderReadyHook([
+      { id: 'c1', value: 0.5, gainReduction: -6, gateGain: 0 },
+      { id: 'g1', value: 0.5, gainReduction: 0, gateGain: 1 },
+    ])
+    try {
+      await waitFor(() => expect(result.current.rig?.getGainReduction('c1')).toBe(-6))
+      expect(result.current.rig?.getGateGain('g1')).toBe(1)
     } finally {
       unmount()
     }

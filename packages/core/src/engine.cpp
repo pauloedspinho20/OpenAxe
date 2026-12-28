@@ -258,6 +258,12 @@ inline int EngineMixIndexFor(graph::BlockKind kind) {
 #if OPENAXE_BLOCK_FLANGER_COMPILED
   if (kind == graph::BlockKind::kFlanger) return dsp::Flanger::kMixParam;  // likewise
 #endif
+#if OPENAXE_BLOCK_DELAY_COMPILED
+  if (kind == graph::BlockKind::kDelay) return dsp::Delay::kMixParam;  // and its Level
+#endif
+#if OPENAXE_BLOCK_TREMOLO_COMPILED
+  if (kind == graph::BlockKind::kTremolo) return dsp::Tremolo::kMixParam;
+#endif
   return DspParamCountFor(kind);  // mix is appended after the DSP's table
 }
 // Per-family blend law for the engine mix (issue #383): the law is a property
@@ -324,7 +330,7 @@ inline bool NeedsEngineLevel(graph::BlockKind kind) {
   return false;
 }
 inline int EngineLevelIndexFor(graph::BlockKind kind) {
-  return DspParamCountFor(kind) + 1; // after mix
+  return EngineMixIndexFor(kind) + 1;  // after mix
 }
 
 // The five block kinds backed by a NAM capture. They are structurally
@@ -360,12 +366,19 @@ bool IsAmpFamily(graph::BlockKind kind) {
   }
 }
 
-// How many independent input ports a kind exposes. Only the mixer has more
-// than one; several *outputs* are edges from a block's single output, so
-// it needs no extra buffers.
+// Where a key arrives (graph::HasKeyInput), after the one input jack.
+constexpr int kKeyPort = 1;
+
+// How many input buffers a kind needs. Only the mixer has more than one jack; a
+// key is a second buffer without one. Several *outputs* are edges from a block's
+// single output, so they need no extra buffers.
 int PortCountFor(graph::BlockKind kind) {
-  return kind == graph::BlockKind::kMixer ? graph::kMixerInputCount : 1;
+  if (kind == graph::BlockKind::kMixer) return graph::kMixerInputCount;
+  return graph::HasKeyInput(kind) ? kKeyPort + 1 : 1;
 }
+
+// Kinds whose relay_link names a Send's bus.
+bool ReadsBus(graph::BlockKind kind) { return graph::IsReturnKind(kind) || graph::HasKeyInput(kind); }
 
 // Send/Return relays (issue #274, #566). A Send relays its single input
 // straight through into the implicit link; a Return relays that link's signal
@@ -1108,6 +1121,9 @@ struct AudioEngine::BlockState {
   // average of both (1). Negative until the first buffer sets it.
   float amp_sum = -1.0f;
 
+  // Whether a Send's signal arrives at kKeyPort. Set by RecomputeRouting.
+  bool keyed = false;
+
   // input_l/input_r[port][frame]; most kinds use only port 0. kMixer uses
   // kMixerInputCount independent ports, summed together into port 0 right
   // before RunDsp (see AudioEngine::Process) - the block's single logical
@@ -1556,6 +1572,21 @@ void AudioEngine::RecomputeRouting() {
     }
   }
 
+  // Keys (issue #723), after the Returns so that a key never costs a Return its
+  // link: one that would close a loop is left out, and the block listens to its
+  // own input.
+  for (const auto& [id, state] : block_states_) {
+    state->keyed = false;
+    const int bus = state->relay_link.load(std::memory_order_relaxed);
+    if (!graph::HasKeyInput(state->kind) || bus == 0) continue;
+    for (const auto& [send_id, send] : block_states_) {
+      if (!IsSendKind(send->kind) || send->relay_link.load(std::memory_order_relaxed) != bus) continue;
+      if (Reaches(id, send_id)) continue;
+      routing_.push_back(RoutingEdge{send_id, 0, id, kKeyPort, true});
+      state->keyed = true;
+    }
+  }
+
   RebuildExecOrder();
 
   // Group edges by destination block so Process() only walks the edges that
@@ -1818,6 +1849,19 @@ std::vector<BlockId> AudioEngine::TopologicalOrder() const {
   return ordered;
 }
 
+bool AudioEngine::Reaches(BlockId from, BlockId to) const {
+  std::vector<BlockId> found{from};
+  for (size_t i = 0; i < found.size(); ++i) {
+    if (found[i] == to) return true;
+    for (const RoutingEdge& edge : routing_) {
+      if (edge.from == found[i] && std::find(found.begin(), found.end(), edge.to) == found.end()) {
+        found.push_back(edge.to);
+      }
+    }
+  }
+  return false;
+}
+
 // Set exec_order_ to the topological order of the current routing_. If a user
 // wired a cable from a Return back around into the same pair's Send, that
 // implicit link completes a cycle and no full order exists - cables alone are
@@ -2026,7 +2070,7 @@ BlockId AudioEngine::AddBlock(graph::BlockKind kind, int row, int col) {
   if (NeedsEngineMix(kind)) {
     const int dspCount = DspParamCountFor(kind);
     const int mixIdx = EngineMixIndexFor(kind);
-    const int total = std::max(dspCount, mixIdx + 1) + (NeedsEngineLevel(kind) ? 1 : 0);
+    const int total = std::max(dspCount, mixIdx + (NeedsEngineLevel(kind) ? 2 : 1));
     state->Edit().lane.param_count.store(total, std::memory_order_relaxed);
     float defaultMix = 0.4f;
     if (NeedsEngineLevel(kind)) defaultMix = 0.1f;  // delay family, per user feedback
@@ -2135,12 +2179,12 @@ void AudioEngine::RemoveBlock(BlockId id) {
   if (const BlockState* removed = FindBlock(id); removed && removed->kind == graph::BlockKind::kLooper) {
     has_looper_.store(false, std::memory_order_relaxed);
   }
-  // Removing a Send unlinks every Return that read its bus, so a later Send
-  // that reuses the number never silently re-attaches an old Return (#566).
+  // Removing a Send unlinks every Return and key that read its bus, so a later
+  // Send that reuses the number never silently re-attaches an old one (#566).
   if (const BlockState* removed = FindBlock(id); removed && graph::IsSendKind(removed->kind)) {
     for (auto& [other_id, other] : block_states_) {
-      if (graph::IsReturnKind(other->kind) && other->relay_link.load(std::memory_order_relaxed) ==
-                                                 removed->relay_link.load(std::memory_order_relaxed)) {
+      if (ReadsBus(other->kind) && other->relay_link.load(std::memory_order_relaxed) ==
+                                       removed->relay_link.load(std::memory_order_relaxed)) {
         other->relay_link.store(0, std::memory_order_relaxed);
       }
     }
@@ -2168,7 +2212,7 @@ bool AudioEngine::SetRelayLink(BlockId id, int link) {
         other->relay_link.store(previous, std::memory_order_relaxed);
       }
     }
-  } else if (graph::IsReturnKind(state->kind)) {
+  } else if (ReadsBus(state->kind)) {
     if (link < 0) return false;
     if (link == state->relay_link.load(std::memory_order_relaxed)) return true;
     // A Return reads a bus or the hardware, never both.
@@ -2312,7 +2356,7 @@ int AudioEngine::GetRelayHardware(BlockId id) const {
 
 int AudioEngine::GetRelayLink(BlockId id) const {
   const BlockState* state = FindBlockThreadSafe(id);
-  if (!state || !graph::IsRelayKind(state->kind)) return 0;
+  if (!state) return 0;
   return state->relay_link.load(std::memory_order_relaxed);
 }
 
@@ -2412,6 +2456,7 @@ void AudioEngine::ClearTopology() {
 // Must be called at least once before Process(), and again whenever either
 // value changes. Allocates - not real-time safe.
 void AudioEngine::Reset(double sample_rate, int max_block_size) {
+  if (!std::isfinite(sample_rate) || sample_rate <= 0.0 || max_block_size <= 0) return;
   if (sample_rate != sample_rate_ || max_block_size != max_block_size_) {
     usual_model_latency_ = dsp::NamAmp::UsualLatency(sample_rate, max_block_size, model_oversampling_);
   }
@@ -2843,6 +2888,14 @@ void AudioEngine::RunDsp(BlockState& state, int start, int num_frames) {
                                      &state.input_r[0][static_cast<size_t>(start)]};
           float* out_ptrs[2] = {&state.output_l[static_cast<size_t>(start)],
                                 &state.output_r[static_cast<size_t>(start)]};
+          if constexpr (requires { d.Process(in_ptrs, in_ptrs, out_ptrs, num_frames); }) {
+            if (state.keyed) {
+              const float* key_ptrs[2] = {&state.input_l[kKeyPort][static_cast<size_t>(start)],
+                                          &state.input_r[kKeyPort][static_cast<size_t>(start)]};
+              d.Process(in_ptrs, key_ptrs, out_ptrs, num_frames);
+              return;
+            }
+          }
           d.Process(in_ptrs, out_ptrs, num_frames);
         }
       },
@@ -3227,7 +3280,9 @@ void AudioEngine::Process(const float* const* input, int input_channels, float* 
         if (!source || static_cast<int>(source->output_l.size()) < num_frames) continue;
         src_l = source->output_l.data();
         src_r = source->output_r.data();
-        stereo_in |= source->stereo_out;
+        // A key is only listened to.
+        const bool key = edge.to_port == kKeyPort && graph::HasKeyInput(state.kind);
+        stereo_in |= source->stereo_out && !key;
       }
       const int port = std::clamp(edge.to_port, 0, ports - 1);
       wired_ports |= 1u << port;
@@ -3863,11 +3918,16 @@ std::optional<dsp::NamLoadError> AudioEngine::LoadNamModel(BlockId id, const std
   auto* amp = std::get_if<dsp::NamAmp>(&state->Edit().lane.dsp);
   if (!amp) return dsp::NamLoadError::kFileNotFound;
 
-  // Issue #69's ceiling, enforced in-core: an oversized user file is rejected
-  // before NamAmp reads it, whatever front end let it through.
+  // Issue #69's ceiling, enforced in-core: an oversized user file or non-regular
+  // file (e.g. /dev/zero, FIFO) is rejected before NamAmp reads it, whatever
+  // front end let it through.
   std::error_code size_error;
+  if (!std::filesystem::is_regular_file(file_path, size_error) || size_error) {
+    return dsp::NamLoadError::kFileNotFound;
+  }
   const auto file_size = std::filesystem::file_size(file_path, size_error);
-  if (!size_error && file_size > kMaxModelBytes) return dsp::NamLoadError::kInvalidFormat;
+  if (size_error) return dsp::NamLoadError::kFileNotFound;
+  if (file_size > kMaxModelBytes) return dsp::NamLoadError::kInvalidFormat;
 
   // Record where this capture came from (serialization's relink field).
   return LoadModelInto(*state, file_path, [&](dsp::NamAmp& into) { return into.LoadModel(file_path); });
@@ -4906,7 +4966,7 @@ bool AudioEngine::PrepareLane(BlockState& state, int type) {
                            std::memory_order_relaxed);
   } else {
     lane.dsp.emplace<dsp::Delay>().SetModel(static_cast<dsp::Delay::Model>(type));
-    lane.param_count.store(dsp::Delay::ParamCount() + 2, std::memory_order_relaxed);  // Mix, Level
+    lane.param_count.store(dsp::Delay::ParamCount(), std::memory_order_relaxed);
   }
   if (max_block_size_ > 0) {
     std::visit(
@@ -6113,6 +6173,7 @@ void AudioEngine::SetDelayModel(BlockId id, dsp::Delay::Model model) {
     SelectType(*state, type);
     const auto view = state->Edit();
     for (int i = 0; i < dsp::Delay::ParamCount(); ++i) {
+      if (i == dsp::Delay::kMixParam || i == dsp::Delay::kLevelParam) continue;
       view.values[static_cast<size_t>(i)].store(view.lane.defaults[static_cast<size_t>(i)],
                                                 std::memory_order_relaxed);
     }
@@ -6143,15 +6204,6 @@ void AudioEngine::SetDelayModel(BlockId id, dsp::Delay::Model model) {
     }
   }
   delay->SetModel(model);
-  // Reset param_count in case it changes (it doesn't currently — same count
-  // for all models — but kept for parity with other model-switch methods).
-  // Include the engine mix/level if present.
-  if (NeedsEngineMix(state->kind)) {
-    const int total = dsp::Delay::ParamCount() + 1 + (NeedsEngineLevel(state->kind) ? 1 : 0);
-    state->Edit().lane.param_count.store(total, std::memory_order_relaxed);
-  } else {
-    state->Edit().lane.param_count.store(dsp::Delay::ParamCount(), std::memory_order_relaxed);
-  }
   SeedParamsFromDsp(*state);
   if (hadMix) {
     const int mixIdx = EngineMixIndexFor(state->kind);
@@ -6475,7 +6527,7 @@ bool AudioEngine::IsAmpOutputLevelActive(BlockId id) const {
 // crossfades the switch (BeginFadeBypass / SplitTailBypass).
 // Real-time safe, callable from any thread.
 void AudioEngine::SetBypass(BlockId id, bool bypassed) {
-  BlockState* state = FindBlock(id);
+  BlockState* state = FindBlockThreadSafe(id);
   if (state) state->Edit().scene.bypassed.store(bypassed, std::memory_order_relaxed);
 }
 
@@ -6508,7 +6560,7 @@ float AudioEngine::GetOutputTrim(BlockId id) const {
 
 // Whether a block is bypassed; false for unknown ids.
 bool AudioEngine::IsBypassed(BlockId id) const {
-  const BlockState* state = FindBlock(id);
+  const BlockState* state = FindBlockThreadSafe(id);
   return state && state->Edit().scene.bypassed.load(std::memory_order_relaxed);
 }
 

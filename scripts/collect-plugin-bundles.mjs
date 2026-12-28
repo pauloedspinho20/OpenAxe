@@ -110,14 +110,15 @@ function main() {
   // leaves stale entries (e.g. an earlier repo-relative path layout).
   rmSync(opts.out, { force: true })
   if (process.platform === 'win32') {
-    const list = [...bundles, ...staged.map((e) => join(base, e))].map((b) => `'${b}'`).join(',')
+    const psQuote = (s) => `'${String(s).replace(/'/g, "''")}'`
+    const list = [...bundles, ...staged.map((e) => join(base, e))].map(psQuote).join(',')
     execFileSync(
       'powershell',
       [
         '-NoProfile',
         '-NonInteractive',
         '-Command',
-        `Compress-Archive -Path ${list} -DestinationPath '${opts.out}' -Force`,
+        `Compress-Archive -Path ${list} -DestinationPath ${psQuote(opts.out)} -Force`,
       ],
       { stdio: 'inherit' },
     )

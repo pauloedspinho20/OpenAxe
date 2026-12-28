@@ -473,13 +473,27 @@ export const useMediaStore = create<MediaStore>()((set, get) => {
         const dupId = findDuplicate(get().items, { hash, size: blob.size, name: p.fileName })
         const dup = dupId ? get().items.find((i) => i.id === dupId) : null
         if (dup) return { item: dup, isNew: false }
+        // Construct MediaItem from an explicit allowlist of PackItem fields
+        // (never spread untrusted manifest properties such as `embed`).
+        const kind = p.kind === 'score' ? 'score' : 'audio'
         const item: MediaItem = {
-          ...p,
           id: newMediaId(),
+          kind,
+          name: typeof p.name === 'string' ? p.name : 'Imported Track',
+          artist: typeof p.artist === 'string' ? p.artist : '',
+          fileName: typeof p.fileName === 'string' ? p.fileName : 'track',
+          mime: typeof p.mime === 'string' ? p.mime : 'application/octet-stream',
           size: blob.size,
           addedAt: Date.now(),
-          practice: { ...DEFAULT_PRACTICE, ...p.practice },
+          duration: typeof p.duration === 'number' && Number.isFinite(p.duration) ? p.duration : 0,
+          peaks: Array.isArray(p.peaks) ? p.peaks : [],
+          practice: { ...DEFAULT_PRACTICE, ...(p.practice ?? {}) },
           markers: Array.isArray(p.markers) ? p.markers : [],
+          ...(p.sync && typeof p.sync === 'object' ? { sync: p.sync } : {}),
+          ...(Array.isArray(p.sections) ? { sections: p.sections } : {}),
+          ...(p.view && typeof p.view === 'object' ? { view: p.view } : {}),
+          ...(p.barNotes && typeof p.barNotes === 'object' ? { barNotes: p.barNotes } : {}),
+          ...(Array.isArray(p.tags) ? { tags: p.tags } : {}),
           ...(hash ? { hash } : {}),
         }
         await saveMediaFile(item.id, blob)

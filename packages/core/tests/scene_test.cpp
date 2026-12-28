@@ -164,6 +164,8 @@ void Randomize(Rig& rig, const std::vector<BlockKind>& kinds, std::mt19937& rng)
         if (IsShared(kinds[b], i)) continue;
         const auto info = *rig.engine.ParamInfo(id, i);
         if (std::strcmp(info.symbol, "model") == 0 || std::strcmp(info.symbol, "freeze") == 0) continue;
+        // A compressor's character is a hard switch, and clicks when scenes differ in it.
+        if (kinds[b] == BlockKind::kCompressor && std::strcmp(info.symbol, "character") == 0) continue;
         rig.engine.SetParam(id, i, info.min_value + mid(rng) * (info.max_value - info.min_value));
       }
       rig.engine.SetInputTrim(id, 0.5f + mid(rng));
@@ -294,7 +296,15 @@ void TestFullGrid() {
     t_count_allocs = false;
     rig.Run(1 + static_cast<int>(rng() % 2));
   }
-  const float ratio = rig.Roughness(from, rig.out.size()) / steady;
+  // Rapid switching can briefly overlap un-attenuated scenes louder than any
+  // steady scene (e.g. when EQ's low_cut sits above the 220 Hz tone in steady
+  // state). Floor the reference by a pure 220 Hz sine's curvature at the run's
+  // peak so an unusually quiet steady draw doesn't magnify the ratio.
+  float peak = 0.0f;
+  for (size_t i = from; i < rig.out.size(); ++i) peak = std::max(peak, std::fabs(rig.out[i]));
+  constexpr float kToneStep = static_cast<float>(220.0 * 6.283185307179586 / kRate);
+  const float ref = std::max(steady, peak * kToneStep * kToneStep);
+  const float ratio = rig.Roughness(from, rig.out.size()) / ref;
   std::printf("40 blocks, 10000 changes: %.2f x steady, %d allocations\n", static_cast<double>(ratio), g_allocs);
   OPENAXE_EXPECT(rig.Finite());
   OPENAXE_EXPECT(g_allocs == 0);

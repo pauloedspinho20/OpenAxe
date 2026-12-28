@@ -58,8 +58,9 @@ APIs (web via Emscripten/WASM, desktop, VST3/CLAP/AU/AAX, iOS, Android).
   - matching `src/dsp/*.cpp`) — four DSPark processors wrapped behind the same
     thin-class interface as the reverbs, via a generic adapter
     (`src/dsp/internal/dspark_wrapper.h`) that any future DSPark effect plugs
-    into with just a param table. `Compressor` (7 params: threshold/ratio/
-    attack/release/knee/makeup_gain/character — Clean/Opto/FET/Varimu),
+    into with just a param table. `Compressor` (9 params: threshold/ratio/
+    attack/release/knee/makeup_gain/character — Clean/Opto/FET/Varimu —/mix/
+    sidechain_hpf, a high-pass on the detector only, off at 20 Hz),
     `Equalizer` (12 params: 4 bands × frequency/gain/Q, low-shelf/2 mid
     peaks/high-shelf), `NoiseGate` (6 params: threshold/hysteresis/attack/
     hold/release/range), `Tremolo` (3 params: rate/depth/shape — Sine/

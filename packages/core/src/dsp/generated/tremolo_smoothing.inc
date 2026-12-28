@@ -8,3 +8,6 @@
     {openaxe::dsp::SmoothingMode::kNone, 0.0f, 0.0f, 2.0f},
     {openaxe::dsp::SmoothingMode::kNone, 0.0f, 0.0f, 1.0f},
     {openaxe::dsp::SmoothingMode::kNone, 0.0f, 0.0f, 1.0f},
+    {openaxe::dsp::SmoothingMode::kExponential, 0.03f, 0.0f, 1.0f},
+    {openaxe::dsp::SmoothingMode::kExponential, 0.02f, -1.0f, 1.0f},
+    {openaxe::dsp::SmoothingMode::kExponential, 0.03f, 250.0f, 2000.0f},

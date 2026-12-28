@@ -10,6 +10,8 @@ import {
   type DataBundle,
 } from '../../../../settings/dataBundle'
 import { HardwareButton, HardwareSwitch } from '@openaxe/ui'
+import { AI_MODEL_OPTIONS } from '../../../../ai/backend'
+import { useAiRigStore } from '../../../../ai/aiStore'
 import { PanelMessages } from './PanelMessages'
 import styles from '../SettingsDialog.module.css'
 
@@ -28,10 +30,17 @@ const errorText = (err: unknown) => (err instanceof Error ? err.message : String
  * files (a Tone3000 download), so the count here is re-read rather than stale.
  */
 export function StoragePanel({ cacheVersion }: { cacheVersion: number }) {
-  const [busy, setBusy] = useState<'cache' | 'export' | 'import' | 'delete' | null>(null)
+  const [busy, setBusy] = useState<'cache' | 'ai-cache' | 'export' | 'import' | 'delete' | null>(
+    null,
+  )
   const [cacheStats, setCacheStats] = useState<{ count: number; bytes: number } | null>(null)
   const [cacheStatus, setCacheStatus] = useState<string | null>(null)
   const [cacheError, setCacheError] = useState<string | null>(null)
+  const [aiCacheStatus, setAiCacheStatus] = useState<string | null>(null)
+  const [aiCacheError, setAiCacheError] = useState<string | null>(null)
+  const aiCachedByTier = useAiRigStore((s) => s.cachedByTier)
+  const refreshAiCacheStatus = useAiRigStore((s) => s.refreshCacheStatus)
+  const deleteCachedAiModel = useAiRigStore((s) => s.deleteCachedModel)
   const [dataStatus, setDataStatus] = useState<string | null>(null)
   const [dataError, setDataError] = useState<string | null>(null)
   const [importPreview, setImportPreview] = useState<DataBundle | null>(null)
@@ -44,10 +53,29 @@ export function StoragePanel({ cacheVersion }: { cacheVersion: number }) {
     void getAssetCacheStats().then((stats) => {
       if (!cancelled) setCacheStats(stats)
     })
+    void refreshAiCacheStatus()
     return () => {
       cancelled = true
     }
-  }, [cacheVersion])
+  }, [cacheVersion, refreshAiCacheStatus])
+
+  const cachedAiTiers = AI_MODEL_OPTIONS.filter((opt) => aiCachedByTier[opt.tier])
+
+  const handleClearAiCache = async () => {
+    setBusy('ai-cache')
+    setAiCacheStatus(null)
+    setAiCacheError(null)
+    try {
+      for (const opt of cachedAiTiers) {
+        await deleteCachedAiModel(opt.tier)
+      }
+      setAiCacheStatus('Local AI model cache cleared.')
+    } catch (err) {
+      setAiCacheError(errorText(err))
+    } finally {
+      setBusy(null)
+    }
+  }
 
   const handleClearCache = async () => {
     setBusy('cache')
@@ -134,6 +162,24 @@ export function StoragePanel({ cacheVersion }: { cacheVersion: number }) {
           />
         </div>
         <PanelMessages status={cacheStatus} error={cacheError} />
+      </section>
+
+      <section className={styles.section}>
+        <span className={`label ${styles.sectionLabel}`}>Local AI Model Cache</span>
+        <div className={styles.row}>
+          <p className={styles.sectionHint}>
+            {cachedAiTiers.length > 0
+              ? `Cached: ${cachedAiTiers.map((m) => `${m.label} (${m.sizeLabel})`).join(', ')}.`
+              : 'No local AI rig builder models cached.'}
+          </p>
+          <HardwareButton
+            label="Clear AI Cache"
+            disabled={busy === 'ai-cache' || cachedAiTiers.length === 0}
+            onClick={() => void handleClearAiCache()}
+            title="Removes cached WebGPU AI model weights from browser storage"
+          />
+        </div>
+        <PanelMessages status={aiCacheStatus} error={aiCacheError} />
       </section>
 
       <section className={styles.section} data-tour="settings-backup">
