@@ -29,7 +29,9 @@ constexpr int kDelayParam = 3;
 // class only stores it.
 constexpr int kMixParam = Flanger::kMixParam;
 constexpr int kPolarityParam = kMixParam + 1;  // 0 = positive, 1 = negative
-constexpr int kParamCount = kPolarityParam + 1;
+constexpr int kSpreadParam = kPolarityParam + 1;       // degrees the right LFO runs ahead
+constexpr int kThroughZeroParam = kPolarityParam + 2;  // 0 = off, 1 = add, 2 = cancel
+constexpr int kParamCount = kThroughZeroParam + 1;
 static_assert(kMixParam == kDelayParam + 1);
 
 const Flanger::ParamInfo kParamInfo[kParamCount] = {
@@ -62,9 +64,15 @@ struct Channel {
   float dc_x1 = 0.0f;
   float dc_y1 = 0.0f;
   float fb = 0.0f;  // signed feedback, easing towards the params
+  float flipped = 0.0f;  // of the wet output: eases to 1 for Cancel
+  internal::VariableDelay dry;
+  float dry_late = 0.0f;  // how much of the dry sound is the delayed copy
 
-  void Prepare(float sr, float feedback) {
+  void Prepare(float sr, float feedback, float flip, float late) {
     line.Prepare(sr, kMaxDelayMs);
+    dry.Prepare(sr, kMaxDelayMs);
+    flipped = flip;
+    dry_late = late;
     phase = 0.0f;
     fb_lp = 0.0f;
     dc_x1 = 0.0f;
@@ -83,13 +91,23 @@ struct Flanger::Impl {
   float delay = 0.3f;
   float mix = 0.4f;
   float polarity = 0.0f;
+  float spread = 0.0f;
+  int through_zero = 0;
   float sample_rate = 48000.0f;
 
   float SignedFeedback() const { return polarity >= 0.5f ? -feedback : feedback; }
 
   void ApplySampleRate() {
-    for (auto& ch : channels) ch.Prepare(sample_rate, SignedFeedback());
+    for (auto& ch : channels) {
+      ch.Prepare(sample_rate, SignedFeedback(), Flip(), through_zero != 0 ? 1.0f : 0.0f);
+    }
   }
+
+  float Flip() const { return through_zero == 2 ? 1.0f : 0.0f; }
+
+  float LongestMs() const { return std::min(delay + depth, kMaxDelayMs - 0.2f); }
+  // The sweep covers octaves evenly, so its middle is the geometric one.
+  float MiddleMs() const { return std::sqrt(delay * std::max(LongestMs(), delay)); }
 };
 
 Flanger::Flanger() : impl_(std::make_unique<Impl>()) { impl_->ApplySampleRate(); }
@@ -104,18 +122,20 @@ void Flanger::Reset(double sample_rate) {
 // The buffers keep their size, so this does not allocate.
 void Flanger::Mute() { impl_->ApplySampleRate(); }
 
-// Both channels share one LFO phase: a phase-split flanger smears the comb into
-// something much less characteristic. Output is wet-only; the engine owns the mix.
+// Both channels share one LFO phase unless Spread moves the right one ahead: a
+// phase-split flanger smears the comb into something much less characteristic. Output is wet-only; the engine owns the mix.
 void Flanger::Process(const float* const* input, float* const* output, int num_frames) {
   if (num_frames <= 0) return;
   const float sr = impl_->sample_rate;
   const float fb_target = impl_->SignedFeedback();
   const float fb_coeff = 1.0f - std::exp(-1.0f / (kFeedbackGlideSeconds * sr));
   const float min_delay = impl_->delay;
-  const float mod_depth = impl_->depth;
-  const float max_delay = std::min(min_delay + mod_depth, kMaxDelayMs - 0.2f);
+  const float max_delay = impl_->LongestMs();
   const float log_ratio = std::log(std::max(max_delay / min_delay, 1.0f));
   const float phase_step = impl_->rate / sr;
+  const float flip = impl_->Flip();
+  const float flip_step = 1.0f / (kFeedbackGlideSeconds * sr);
+  const float ahead[2] = {0.0f, impl_->spread / 360.0f};
 
   const float lp_coeff = 1.0f - std::exp(-kTwoPi * kFeedbackLpHz / sr);
   const float dc_r = std::exp(-kTwoPi * 20.0f / sr);
@@ -125,7 +145,9 @@ void Flanger::Process(const float* const* input, float* const* output, int num_f
     float phase = c.phase;
     for (int i = 0; i < num_frames; ++i) {
       const float in = input[ch][i];
-      const float u = UnipolarSmoothTriangle(phase);
+      float at = phase + ahead[ch];
+      if (at >= 1.0f) at -= 1.0f;
+      const float u = UnipolarSmoothTriangle(at);
       // Exponential delay sweep: glides comb notches evenly across octaves.
       const float delay_ms = min_delay * std::exp(u * log_ratio);
       const float wet = c.line.Read(delay_ms, sr);
@@ -139,12 +161,33 @@ void Flanger::Process(const float* const* input, float* const* output, int num_f
       c.fb = FlushDenormal(c.fb + fb_coeff * (fb_target - c.fb));
 
       c.line.Write(FlushDenormal(in + dc_out * c.fb));
-      output[ch][i] = wet;
+      // Through silence, not in one jump, and with no corner at either end.
+      c.flipped += std::clamp(flip - c.flipped, -flip_step, flip_step);
+      output[ch][i] = wet * (1.0f - 2.0f * c.flipped * c.flipped * (3.0f - 2.0f * c.flipped));
 
       phase += phase_step;
       if (phase >= 1.0f) phase -= 1.0f;
     }
     c.phase = phase;
+  }
+}
+
+// Through-zero: hold the dry sound back to the middle of the sweep, so that the
+// wet one starts behind it, catches up, and passes it, as with two tape machines.
+void Flanger::AlignDry(float* left, float* right, int num_frames) {
+  float* planes[2] = {left, right};
+  const float sr = impl_->sample_rate;
+  const float middle_ms = impl_->MiddleMs();
+  const float target = impl_->through_zero != 0 ? 1.0f : 0.0f;
+  const float step = 1.0f / (kFeedbackGlideSeconds * sr);
+  for (size_t ch = 0; ch < 2; ++ch) {
+    Channel& c = impl_->channels[ch];
+    for (int i = 0; i < num_frames; ++i) {
+      float& x = planes[ch][i];
+      c.dry.Write(x);  // even when off, so there is something to fade to
+      c.dry_late += std::clamp(target - c.dry_late, -step, step);
+      if (c.dry_late > 0.0f) x += c.dry_late * (c.dry.Read(middle_ms, sr) - x);
+    }
   }
 }
 
@@ -162,6 +205,8 @@ float Flanger::GetParam(int index) const {
     case kDelayParam: return impl_->delay;
     case kMixParam: return impl_->mix;
     case kPolarityParam: return impl_->polarity;
+    case kSpreadParam: return impl_->spread;
+    case kThroughZeroParam: return static_cast<float>(impl_->through_zero);
     default: return 0.0f;
   }
 }
@@ -176,6 +221,10 @@ void Flanger::SetParam(int index, float value) {
     case kDelayParam: impl_->delay = std::clamp(value, 0.1f, 3.0f); break;
     case kMixParam: impl_->mix = std::clamp(value, 0.0f, 1.0f); break;
     case kPolarityParam: impl_->polarity = std::clamp(value, 0.0f, 1.0f); break;
+    case kSpreadParam: impl_->spread = std::clamp(value, 0.0f, 180.0f); break;
+    case kThroughZeroParam:
+      impl_->through_zero = static_cast<int>(std::lround(std::clamp(value, 0.0f, 2.0f)));
+      break;
     default: return;
   }
 }

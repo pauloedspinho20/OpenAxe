@@ -31,6 +31,8 @@ const STEREO_MODE_MAP: Record<string, number> = { stereo: 0, 'ping-pong': 1 }
 const SCRIPT_MAP: Record<string, number> = { script: 1, block: 0 }
 // Flanger's feedback polarity (#624). Core's preset loader has the same names.
 const POLARITY_MAP: Record<string, number> = { positive: 0, negative: 1 }
+// Flanger's through-zero mode (#624), named the same in core's preset loader.
+const THROUGH_ZERO_MAP: Record<string, number> = { off: 0, add: 1, cancel: 2 }
 const CHARACTER_MAP: Record<string, number> = { clean: 0, opto: 1, fet: 2, varimu: 3 }
 
 // `mode` is shared by three kinds with different enums, so it keys off kind.
@@ -71,6 +73,8 @@ function enumFor(kind: BlockKind, key: string): Record<string, number> | undefin
       return SCRIPT_MAP
     case 'polarity':
       return POLARITY_MAP
+    case 'through_zero':
+      return THROUGH_ZERO_MAP
     case 'character':
       return CHARACTER_MAP
     case 'mode':

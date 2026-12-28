@@ -94,6 +94,8 @@ export const FLANGER_PARAMS = Object.freeze({
   delay: 3,
   mix: 4,
   polarity: 5,
+  spread: 6,
+  through_zero: 7,
 })
 
 export const PHASER_PARAMS = Object.freeze({ rate: 0, script: 1 })

@@ -421,7 +421,8 @@ int main() {
               "params": { "mode": "graphic", "graphic5_gain": 6, "low_slope": "24",
                           "band1_type": "notch", "band2_type": "high-shelf", "out_level": -3 } },
             { "id": "fl1", "kind": "flanger", "row": 3, "col": 3,
-              "params": { "feedback": 0.7, "mix": 0.3, "polarity": "negative" } },
+              "params": { "feedback": 0.7, "mix": 0.3, "polarity": "negative",
+                          "through_zero": "cancel" } },
             { "id": "fl2", "kind": "flanger", "row": 3, "col": 5,
               "params": { "feedback": 0.7, "mix": 0.3 } }
           ],
@@ -483,6 +484,9 @@ int main() {
     // before it existed plays with positive feedback (#624).
     OPENAXE_EXPECT(GetParamBySymbol(legacy, 4, "polarity") == 1.0f);
     OPENAXE_EXPECT(GetParamBySymbol(legacy, 5, "polarity") == 0.0f);
+    OPENAXE_EXPECT(GetParamBySymbol(legacy, 4, "through_zero") == 2.0f);
+    OPENAXE_EXPECT(GetParamBySymbol(legacy, 5, "through_zero") == 0.0f);
+    OPENAXE_EXPECT(GetParamBySymbol(legacy, 5, "spread") == 0.0f);
     OPENAXE_EXPECT(GetParamBySymbol(legacy, 5, "feedback") == 0.7f);
     OPENAXE_EXPECT(GetParamBySymbol(legacy, 5, "mix") == 0.3f);
 

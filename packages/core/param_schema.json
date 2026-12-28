@@ -896,6 +896,28 @@
             "mode": "none",
             "timeConstant": 0
           }
+        },
+        {
+          "symbol": "spread",
+          "label": "Spread",
+          "min": 0,
+          "max": 180,
+          "unit": "deg",
+          "smoothing": {
+            "mode": "exponential",
+            "timeConstant": 0.03
+          }
+        },
+        {
+          "symbol": "through_zero",
+          "label": "Through-Zero",
+          "min": 0,
+          "max": 2,
+          "unit": "",
+          "smoothing": {
+            "mode": "none",
+            "timeConstant": 0
+          }
         }
       ]
     },
