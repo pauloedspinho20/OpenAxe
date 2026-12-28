@@ -1,6 +1,6 @@
 // Windows (WebView2) and Linux (WebKitGTK) camera permission handlers (PRD §11, issue #663).
 #include "camera_permission.h"
-#include "openaxe/shared/ui_url.h"
+#include "openaxe/ui_url.h"
 
 #if defined(_WIN32)
 #include <WebView2.h>

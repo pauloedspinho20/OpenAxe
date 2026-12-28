@@ -67,6 +67,7 @@ const char* BlockKindToString(graph::BlockKind kind) {
     case graph::BlockKind::kReturn: return "return";
     case graph::BlockKind::kSynth: return "synth";
     case graph::BlockKind::kLooper: return "looper";
+    case graph::BlockKind::kMultibandCompressor: return "multiband-compressor";
   }
   return nullptr;  // unreachable for a valid enum value
 }
@@ -98,6 +99,7 @@ bool StringToBlockKind(const std::string& text, graph::BlockKind& out) {
       {"return", graph::BlockKind::kReturn},
       {"synth", graph::BlockKind::kSynth},
       {"looper", graph::BlockKind::kLooper},
+      {"multiband-compressor", graph::BlockKind::kMultibandCompressor},
   };
   const auto it = kMap.find(text);
   if (it == kMap.end()) return false;
@@ -738,11 +740,9 @@ bool MapJack(const Value& jack, const std::unordered_map<std::string, BlockId>& 
 // preset's relink field cannot trigger outbound SMB traffic or open special
 // devices.
 bool IsUnsafeAssetPath(const std::string& path) {
-  if (path.size() >= 2 &&
-      ((path[0] == '\\' && path[1] == '\\') || (path[0] == '/' && path[1] == '/'))) {
-    return true;
-  }
-  return false;
+  // Windows reads any two leading separators as a share, mixed ones included.
+  const auto is_separator = [](char c) { return c == '/' || c == '\\'; };
+  return path.size() >= 2 && is_separator(path[0]) && is_separator(path[1]);
 }
 
 // Read a file's bytes for a cab IR's path-relink fallback, refusing anything
