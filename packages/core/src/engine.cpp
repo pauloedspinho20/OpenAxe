@@ -2976,6 +2976,13 @@ void AudioEngine::RunLane(BlockState& state, int num_frames, const RunOptions& o
         std::copy_n(options.dry_l + start, len, &state.input_l[0][static_cast<size_t>(start)]);
         std::copy_n(options.dry_r + start, len, &state.input_r[0][static_cast<size_t>(start)]);
       } else if (!state.dry_delay_l.empty()) DelayDry(state, start, len);
+#if OPENAXE_BLOCK_FLANGER_COMPILED
+      // Through-zero flanging holds the dry side back too, by its own sweep.
+      if (auto* flanger = std::get_if<dsp::Flanger>(&state.lane->dsp)) {
+        flanger->AlignDry(&state.input_l[0][static_cast<size_t>(start)],
+                          &state.input_r[0][static_cast<size_t>(start)], len);
+      }
+#endif
       // Engine-level wet/dry mix (hybrid dry/wet, issue #263; per-family
       // laws, issue #383): blend dry input with wet DSP output per
       // sub-block using the smoothed mix for this slice. Bypass already

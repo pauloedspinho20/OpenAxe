@@ -887,6 +887,30 @@ export const EFFECT_PARAM_SCHEMAS: Record<EffectKind, ParamFieldSchema[]> = {
         'Direction of the feedback. Positive is the bright, metallic jet. Negative is hollower.',
     },
     {
+      key: 'spread',
+      label: 'Spread',
+      control: 'knob',
+      ...range('flanger', 'spread'),
+      step: 1,
+      defaultValue: 0,
+      formatValue: degrees,
+      description:
+        'Moves the right side\u2019s sweep ahead of the left. 0 keeps them together, 180 is the widest.',
+    },
+    {
+      key: 'through_zero',
+      label: 'Thru-Zero',
+      control: 'select',
+      options: [
+        { value: 'off', label: 'Off' },
+        { value: 'add', label: 'Add' },
+        { value: 'cancel', label: 'Cancel' },
+      ],
+      defaultValue: 'off',
+      description:
+        'Tape-style flanging, where the effect catches up with the dry sound and passes it. Add peaks as they meet, Cancel drops out.',
+    },
+    {
       key: 'mix',
       label: 'Mix',
       control: 'knob',
