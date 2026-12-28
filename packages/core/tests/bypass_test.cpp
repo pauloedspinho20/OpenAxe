@@ -38,6 +38,7 @@ std::vector<Case> Cases() {
   std::vector<Case> cases = {
       {"gate", BlockKind::kNoiseGate, {{"mix", 1}}},
       {"compressor", BlockKind::kCompressor, {{"threshold", -30}, {"ratio", 4}}},
+      {"multiband compressor", BlockKind::kMultibandCompressor, {{"low_threshold", -40}, {"mid_threshold", -40}}},
       {"eq", BlockKind::kEq, {{"mix", 1}, {"low_cut", 100}, {"band0_gain", 12}}},
       {"eq graphic", BlockKind::kEq, {{"mix", 1}, {"mode", 1}, {"graphic3_gain", 12}}},
       {"chorus", BlockKind::kChorus, {{"mix", 1}}},

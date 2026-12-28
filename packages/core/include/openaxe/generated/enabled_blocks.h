@@ -10,6 +10,7 @@
 
 #define OPENAXE_BLOCK_NOISE_GATE_COMPILED 1
 #define OPENAXE_BLOCK_COMPRESSOR_COMPILED 1
+#define OPENAXE_BLOCK_MULTIBAND_COMPRESSOR_COMPILED 1
 #define OPENAXE_BLOCK_EQ_COMPILED 1
 #define OPENAXE_BLOCK_CHORUS_COMPILED 1
 #define OPENAXE_BLOCK_FLANGER_COMPILED 1
@@ -43,6 +44,7 @@ inline constexpr bool IsCompiled(graph::BlockKind kind) {
   switch (kind) {
     case graph::BlockKind::kNoiseGate: return true;
     case graph::BlockKind::kCompressor: return true;
+    case graph::BlockKind::kMultibandCompressor: return true;
     case graph::BlockKind::kEq: return true;
     case graph::BlockKind::kChorus: return true;
     case graph::BlockKind::kFlanger: return true;
@@ -77,6 +79,7 @@ inline constexpr bool IsInPalette(graph::BlockKind kind) {
   switch (kind) {
     case graph::BlockKind::kNoiseGate: return true;
     case graph::BlockKind::kCompressor: return true;
+    case graph::BlockKind::kMultibandCompressor: return true;
     case graph::BlockKind::kEq: return true;
     case graph::BlockKind::kChorus: return true;
     case graph::BlockKind::kFlanger: return true;

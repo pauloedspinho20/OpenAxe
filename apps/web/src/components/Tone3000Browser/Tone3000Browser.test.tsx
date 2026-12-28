@@ -49,6 +49,8 @@ vi.mock('../../tone3000/client', () => ({
   apiGetTone: vi.fn(),
   apiGetUser: vi.fn(),
   apiFetch: vi.fn(),
+  embedAudioWav: vi.fn(),
+  apiFindSimilarModels: vi.fn().mockResolvedValue({ data: [] }),
 }))
 
 vi.mock('../../tone3000/picksLoader', () => ({
@@ -297,5 +299,118 @@ describe('components/Tone3000Browser', () => {
     await screen.findByText('Test Tone')
     expect(screen.getByRole('button', { name: 'LOAD' })).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'LOADED' })).not.toBeInTheDocument()
+  })
+
+  it('shows Search by Audio button for NAM model slots and hides it for cab IRs', async () => {
+    const { rerender } = render(<Tone3000Browser target={null} context={null} />)
+    await screen.findByText('Test Tone')
+    expect(screen.getByRole('button', { name: /Search by Audio/i })).toBeInTheDocument()
+
+    useTone3000Browser.setState({
+      open: true,
+      target: { blockId: 'b2', slot: 'ir', gear: 'cab' },
+    })
+    rerender(<Tone3000Browser target={null} context={null} />)
+    expect(screen.queryByRole('button', { name: /Search by Audio/i })).not.toBeInTheDocument()
+  })
+
+  it('uploads a WAV clip via Tone2Vec and renders similarity-ranked tone cards', async () => {
+    const { encodeWavF32 } = await import('../../capture/wavCodec')
+    const samples = new Float32Array(48000 * 3)
+    for (let i = 0; i < samples.length; i++) {
+      samples[i] = 0.4 * Math.sin((2 * Math.PI * 220 * i) / 48000)
+    }
+    const wavBlob = encodeWavF32(samples, 48000)
+    const wavFile = new File([wavBlob], 'my-riff.wav', { type: 'audio/wav' })
+
+    const embedding = Array.from({ length: 128 }, () => 0.1)
+    vi.mocked(client.embedAudioWav).mockResolvedValueOnce(embedding)
+    vi.mocked(client.apiFindSimilarModels).mockResolvedValueOnce({
+      data: [
+        {
+          similarity: 0.934,
+          model: {
+            id: 201,
+            name: 'JCM800 Crunch',
+            size: 'standard',
+            architecture_version: '2',
+            model_url: 'https://example.com/m/201',
+            created_at: '',
+            updated_at: '',
+            user_id: 'u1',
+            tone_id: 20,
+          },
+          tone: {
+            id: 20,
+            user_id: 'u1',
+            user: {
+              id: 'u1',
+              username: 'ampguru',
+              avatar_url: null,
+              url: 'https://example.com/u1',
+            },
+            title: 'JCM800 Studio',
+            description: null,
+            gear: 'amp',
+            images: ['https://example.com/20.png'],
+            is_public: true,
+            links: null,
+            format: 'nam',
+            license: 'CC0',
+            sizes: ['standard'],
+            makes: [],
+            tags: [],
+            models_count: 1,
+            downloads_count: 42,
+            favorites_count: 10,
+            url: 'https://example.com/t/20',
+          },
+        },
+      ],
+    })
+
+    render(<Tone3000Browser target={null} context={null} />)
+    await screen.findByText('Test Tone')
+
+    fireEvent.click(screen.getByRole('button', { name: /Search by Audio/i }))
+    expect(screen.getByText(/Search by Audio · Tone2Vec/i)).toBeInTheDocument()
+
+    const fileInput = screen.getByLabelText('Choose audio file')
+    fireEvent.change(fileInput, { target: { files: [wavFile] } })
+
+    const matchBtn = await screen.findByRole('button', { name: /Find matching tones/i })
+    fireEvent.click(matchBtn)
+
+    expect(await screen.findByText('JCM800 Studio')).toBeInTheDocument()
+    expect(screen.getByText('93% MATCH')).toBeInTheDocument()
+    expect(screen.getByText(/Audio match: my-riff\.wav/)).toBeInTheDocument()
+    expect(client.apiFindSimilarModels).toHaveBeenCalledWith(
+      expect.objectContaining({ embedding, gear: ['amp'] }),
+      expect.any(AbortSignal),
+    )
+
+    // Clearing the audio search returns to the curated picks
+    fireEvent.click(screen.getByRole('button', { name: 'Clear audio search' }))
+    expect(await screen.findByText(/Picked by OpenAxe/)).toBeInTheDocument()
+  })
+
+  it('opens Search by Audio pre-seeded with a clip and optional DI track', async () => {
+    const samples = new Float32Array(48000 * 3)
+    for (let i = 0; i < samples.length; i++) {
+      samples[i] = 0.3 * Math.sin((2 * Math.PI * 330 * i) / 48000)
+    }
+    useTone3000Browser.getState().openAudioSearch(
+      {
+        name: 'my-capture.wav',
+        audio: { samples, sampleRate: 48000, durationSec: 3 },
+        di: { samples, sampleRate: 48000, durationSec: 3 },
+      },
+      'amp',
+    )
+
+    render(<Tone3000Browser target={null} context={null} />)
+    expect(await screen.findByText('my-capture.wav')).toBeInTheDocument()
+    expect(screen.getByText(/DI track attached/)).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: /Find matching tones/i })).toBeInTheDocument()
   })
 })

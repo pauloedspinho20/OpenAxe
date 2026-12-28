@@ -141,7 +141,20 @@ void TestAddBlockAndInfo() {
     } else {
       CHECK(!meter.contains("inputs"));
     }
+    CHECK(!meter.contains("bands"));
   }
+
+  // And only a multiband compressor a gain reduction per band.
+  Parse(bridge.HandleAddBlock(
+      Arr(R"([{"kind":"multiband-compressor","row":0,"col":3,"id":"mb1"}])")));
+  bool found = false;
+  for (const auto& meter : Parse(bridge.HandleMeters("[]"))) {
+    if (meter["id"] != "mb1") continue;
+    found = true;
+    CHECK(meter["bands"].size() == 3);
+    for (const auto& db : meter["bands"]) CHECK(db.get<double>() <= 0.0);
+  }
+  CHECK(found);
 }
 
 void TestParamsByIndexAndSymbol() {
@@ -193,6 +206,9 @@ void TestSymbolMappedParamRoundTripAllEffectKinds() {
       {"noise-gate", {"threshold", "hysteresis", "attack", "hold", "release", "range"}},
       {"compressor",
        {"threshold", "ratio", "attack", "release", "knee", "makeup_gain", "character", "mix"}},
+      {"multiband-compressor",
+       {"low_split", "high_split", "low_threshold", "low_ratio", "low_attack", "low_release", "low_gain",
+        "low_on", "mid_threshold", "high_threshold", "high_on", "knee", "character", "mix"}},
       {"eq",
        {"band0_frequency", "band0_gain", "band0_q", "band1_frequency", "band1_gain", "band1_q",
         "band2_frequency", "band2_gain", "band2_q", "band3_frequency", "band3_gain", "band3_q",

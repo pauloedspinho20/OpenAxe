@@ -13,6 +13,7 @@ export type EffectKind =
   | 'chorus'
   | 'flanger'
   | 'phaser'
+  | 'multiband-compressor'
   | 'tremolo'
   | 'delay'
   | 'reverb'

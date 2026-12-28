@@ -1,10 +1,17 @@
 import { useEffect, useMemo, useState } from 'react'
 import type { Tone3000LibraryEntry } from '../../../tone3000/library'
 import { Tone3000Library, useTone3000Library } from '../../../tone3000/library'
-import { apiListModels } from '../../../tone3000/client'
+import { apiFindSimilarModels, apiListModels } from '../../../tone3000/client'
+import { formatSimilarityPercent } from '../../../tone3000/audioPrep'
 import { bulkDownloadToneModels } from '../../../tone3000/bulkDownload'
 import { useTone3000Browser } from '../../../tone3000/browserStore'
-import type { Gear, Tone3000Model, Tone3000Slot } from '../../../tone3000/types'
+import type {
+  Gear,
+  SimilarModelMatch,
+  Tone,
+  Tone3000Model,
+  Tone3000Slot,
+} from '../../../tone3000/types'
 import { Dialog, HardwareButton, HelpIcon, OutlineButton } from '@openaxe/ui'
 import { startTour } from '../../../onboarding/tourRunner'
 import { EffectParamsPanel } from '../../global/EffectParamsPanel/EffectParamsPanel'
@@ -39,6 +46,8 @@ export interface NamModelDetailsProps {
    * than on the catalog behind the dialog.
    */
   onLoaded?: (() => void) | undefined
+  /** Called when the user clicks a Tone2Vec Related Tone card to inspect it. */
+  onSelectTone?: ((tone: Tone) => void) | undefined
   zIndex?: number | undefined
 }
 
@@ -72,6 +81,7 @@ export function NamModelDetails({
   loadTarget,
   audioContext,
   onLoaded,
+  onSelectTone,
   zIndex = 320,
 }: NamModelDetailsProps) {
   const tone = entry?.tone ?? null
@@ -90,6 +100,7 @@ export function NamModelDetails({
   const [downloadingId, setDownloadingId] = useState<string | null>(null)
   const [bulkDownloading, setBulkDownloading] = useState(false)
   const [bulkSummary, setBulkSummary] = useState<string | null>(null)
+  const [relatedMatches, setRelatedMatches] = useState<SimilarModelMatch[]>([])
 
   const toneId = tone?.id ?? null
 
@@ -158,6 +169,53 @@ export function NamModelDetails({
     }
     return null
   }, [liveModels, tone, model, libraryEntries, resolvedSlot])
+
+  const referenceA2ModelId = useMemo(() => {
+    if (resolvedSlot !== 'model') return null
+    if (model && model.architecture_version === '2') return model.id
+    const firstA2 = liveModels?.find((m) => m.architecture_version === '2')
+    return firstA2?.id ?? null
+  }, [resolvedSlot, model, liveModels])
+
+  useEffect(() => {
+    if (!open || !tone || !referenceA2ModelId) {
+      setRelatedMatches([])
+      return
+    }
+    if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+      setRelatedMatches([])
+      return
+    }
+    const controller = new AbortController()
+    let cancelled = false
+    void (async () => {
+      try {
+        const res = await apiFindSimilarModels(
+          { model_id: referenceA2ModelId, limit: 8, gear: [tone.gear] },
+          controller.signal,
+        )
+        if (cancelled) return
+        const seen = new Map<number, SimilarModelMatch>()
+        for (const match of res.data) {
+          if (match.tone.id === tone.id) continue
+          const prev = seen.get(match.tone.id)
+          if (!prev || match.similarity > prev.similarity) {
+            seen.set(match.tone.id, match)
+          }
+        }
+        setRelatedMatches(
+          [...seen.values()].sort((a, b) => b.similarity - a.similarity).slice(0, 6),
+        )
+      } catch {
+        // Degrade silently on 404 (pending/unsupported model), offline, or unauthenticated.
+        if (!cancelled) setRelatedMatches([])
+      }
+    })()
+    return () => {
+      cancelled = true
+      controller.abort()
+    }
+  }, [open, tone, referenceA2ModelId])
 
   const isCached = (modelId: number) => {
     const id = `tone3000:${resolvedSlot}:${modelId}`
@@ -517,6 +575,58 @@ export function NamModelDetails({
           Full details weren't cached for this import - re-import the model from the Tone3000
           catalog to see everything.
         </p>
+      )}
+
+      {relatedMatches.length > 0 && (
+        <div className={styles.section}>
+          <span className={`label ${styles.sectionLabel}`}>Related Tones · Tone2Vec</span>
+          <ul className={styles.relatedGrid}>
+            {relatedMatches.map((match) => {
+              const content = (
+                <>
+                  {match.tone.images?.[0] ? (
+                    <img
+                      src={match.tone.images[0]}
+                      alt=""
+                      className={styles.relatedThumb}
+                      loading="lazy"
+                    />
+                  ) : (
+                    <div className={styles.relatedThumb} aria-hidden="true" />
+                  )}
+                  <span className={styles.relatedInfo}>
+                    <span className={styles.relatedTitle}>{match.tone.title}</span>
+                    <span className={styles.relatedMeta}>
+                      {formatSimilarityPercent(match.similarity)} match · {match.tone.user.username}
+                    </span>
+                  </span>
+                </>
+              )
+              return (
+                <li key={match.tone.id}>
+                  {onSelectTone ? (
+                    <button
+                      type="button"
+                      className={styles.relatedCard}
+                      onClick={() => onSelectTone(match.tone)}
+                    >
+                      {content}
+                    </button>
+                  ) : (
+                    <a
+                      href={match.tone.url}
+                      target="_blank"
+                      rel="noreferrer"
+                      className={styles.relatedCard}
+                    >
+                      {content}
+                    </a>
+                  )}
+                </li>
+              )
+            })}
+          </ul>
+        </div>
       )}
 
       {entry?.sourceUrl && /^https:\/\//i.test(entry.sourceUrl) && (
