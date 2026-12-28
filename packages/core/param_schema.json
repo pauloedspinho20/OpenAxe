@@ -2427,6 +2427,18 @@
                 "mode": "exponential",
                 "timeConstant": 0.03
               }
+            },
+            {
+              "symbol": "drip",
+              "label": "Drip",
+              "min": 0,
+              "max": 1,
+              "default": 0,
+              "unit": "x",
+              "smoothing": {
+                "mode": "exponential",
+                "timeConstant": 0.05
+              }
             }
           ]
         }

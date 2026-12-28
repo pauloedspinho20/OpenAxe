@@ -243,6 +243,7 @@ export const REVERB_PARAMS = Object.freeze({
     drive: 7,
     wet_level: 8,
     duck: 9,
+    drip: 10,
   }),
 })
 

@@ -112,9 +112,10 @@ const RAW_DESCRIPTIONS: Readonly<Record<string, string>> = {
   in_low_cut: 'Input low cut.',
   algorithm: 'Plate algorithm variant.',
   program: 'Early-reflections program/preset.',
-  // Spring tank (ReverbAlgorithm::kSpring) - the only spring-specific symbol
+  // Spring tank (ReverbAlgorithm::kSpring) - the spring-specific symbols
   // the abstraction has no home for.
   drive: 'Input transducer drive. Higher = more spring "crunch" before the tank.',
+  drip: 'The wet, chirping attack of a surf guitar spring. 0 is off.',
 }
 
 /** Symbols that mean something else on one algorithm than RAW_DESCRIPTIONS says. */
