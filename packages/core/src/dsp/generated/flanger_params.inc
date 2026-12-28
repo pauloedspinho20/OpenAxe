@@ -8,3 +8,5 @@
     {"Delay", "delay", 0.1f, 3.0f, "ms"},
     {"Mix", "mix", 0.0f, 1.0f, "x"},
     {"Polarity", "polarity", 0.0f, 1.0f, ""},
+    {"Spread", "spread", 0.0f, 180.0f, "deg"},
+    {"Through-Zero", "through_zero", 0.0f, 2.0f, ""},

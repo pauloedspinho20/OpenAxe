@@ -1,9 +1,9 @@
 /**
  * Web Audio full-duplex hardware capture / re-amping engine (issue #503 Phase 4).
  *
- * Uses a self-contained AudioWorkletProcessor (via Blob URL, with a clean
- * ScriptProcessorNode fallback) so playback of the reference signal and
- * recording of the hardware return share the exact same audio render quantum.
+ * Uses an AudioWorkletProcessor (public/capture/duplexCaptureWorklet.js) so
+ * playback of the reference signal and recording of the hardware return share
+ * the exact same audio render quantum.
  */
 
 import { resampleMono } from './wavCodec'
@@ -150,91 +150,8 @@ export function evaluateLevelProbe(peak: number, clips: number, sendDb: number):
   }
 }
 
-const DUPLEX_WORKLET_CODE = /* js */ `
-class OpenAxeDuplexCaptureProcessor extends AudioWorkletProcessor {
-  constructor(options) {
-    super();
-    const opts = (options && options.processorOptions) || {};
-    this.sendBuf = opts.sendBuf || new Float32Array(0);
-    this.sendMask = opts.sendMask || 1;
-    this.returnChannel = opts.returnChannel || 0;
-    this.sendGain = typeof opts.sendGain === 'number' ? opts.sendGain : 1.0;
-    this.recorded = new Float32Array(this.sendBuf.length);
-    this.pos = 0;
-    this.done = false;
-    this.livePeak = 0;
-    this.clipCount = 0;
-    this.lastNotifyFrame = 0;
-  }
-
-  process(inputs, outputs) {
-    if (this.done) return false;
-    const out = outputs[0];
-    const inp = inputs[0];
-    let retSrc = null;
-    if (inp && inp[this.returnChannel]) {
-      retSrc = inp[this.returnChannel];
-    } else if (this.returnChannel === 1 && inp && inp[0]) {
-      retSrc = inp[0];
-    }
-
-    const frames = out && out[0] ? out[0].length : (retSrc ? retSrc.length : 128);
-    if (out) {
-      for (let c = 0; c < out.length; c++) {
-        if (out[c]) out[c].fill(0);
-      }
-    }
-
-    const total = this.sendBuf.length;
-    const avail = Math.max(0, total - this.pos);
-    const n = Math.min(frames, avail);
-
-    for (let i = 0; i < n; i++) {
-      const s = this.sendBuf[this.pos + i] * this.sendGain;
-      if (out) {
-        for (let c = 0; c < out.length; c++) {
-          if (((this.sendMask >> c) & 1) && out[c]) out[c][i] = s;
-        }
-      }
-      const r = retSrc ? retSrc[i] : 0;
-      this.recorded[this.pos + i] = r;
-      const a = Math.abs(r);
-      if (a > this.livePeak) this.livePeak = a;
-      if (a >= 0.999) this.clipCount++;
-    }
-
-    this.pos += n;
-    if (this.pos >= total) {
-      this.done = true;
-      this.port.postMessage(
-        {
-          type: 'done',
-          pos: this.pos,
-          total,
-          livePeak: this.livePeak,
-          clipCount: this.clipCount,
-          recorded: this.recorded,
-        },
-        [this.recorded.buffer],
-      );
-      return false;
-    }
-
-    if (this.pos - this.lastNotifyFrame >= 2048) {
-      this.lastNotifyFrame = this.pos;
-      this.port.postMessage({
-        type: 'progress',
-        pos: this.pos,
-        total,
-        livePeak: this.livePeak,
-        clipCount: this.clipCount,
-      });
-    }
-    return true;
-  }
-}
-registerProcessor('openaxe-duplex-capture', OpenAxeDuplexCaptureProcessor);
-`
+/** Served from public/: the app's CSP refuses worklets loaded from a blob: URL. */
+const DUPLEX_WORKLET_URL = '/capture/duplexCaptureWorklet.js'
 
 export async function runWebHardwareCapture(
   opts: WebHardwareCaptureOptions,
@@ -263,7 +180,6 @@ export async function runWebHardwareCapture(
 
   const stream = await navigator.mediaDevices.getUserMedia({ audio: audioConstraints })
   const ctx = new AudioContext({ sampleRate: opts.sampleRate, latencyHint: 'interactive' })
-  let blobUrl: string | null = null
 
   try {
     if (
@@ -304,10 +220,7 @@ export async function runWebHardwareCapture(
     sourceNode.channelInterpretation = 'discrete'
 
     if (ctx.audioWorklet && typeof AudioWorkletNode === 'function') {
-      blobUrl = URL.createObjectURL(
-        new Blob([DUPLEX_WORKLET_CODE], { type: 'application/javascript' }),
-      )
-      await ctx.audioWorklet.addModule(blobUrl)
+      await ctx.audioWorklet.addModule(DUPLEX_WORKLET_URL)
 
       const workletNode = new AudioWorkletNode(ctx, 'openaxe-duplex-capture', {
         numberOfInputs: 1,
@@ -383,7 +296,6 @@ export async function runWebHardwareCapture(
 
     throw new Error('AudioWorklet is required for sample-locked duplex capture in this browser')
   } finally {
-    if (blobUrl) URL.revokeObjectURL(blobUrl)
     for (const track of stream.getTracks()) {
       track.stop()
     }

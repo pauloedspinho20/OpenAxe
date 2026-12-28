@@ -60,6 +60,13 @@ constexpr bool IsSendKind(BlockKind kind) { return kind == BlockKind::kSend; }
 constexpr bool IsReturnKind(BlockKind kind) { return kind == BlockKind::kReturn; }
 constexpr bool IsRelayKind(BlockKind kind) { return IsSendKind(kind) || IsReturnKind(kind); }
 
+// The kinds that can listen to a Send instead of their own input (issue #723).
+// Their relay link names its bus, 0 meaning their own input. The key has no jack:
+// no cable can reach it.
+constexpr bool HasKeyInput(BlockKind kind) {
+  return kind == BlockKind::kNoiseGate || kind == BlockKind::kCompressor;
+}
+
 // The minimal per-block state the topology layer needs - kind (for port
 // counting) plus row/col (grid position; row is pure UI/layout data, never
 // used in validation or routing). No params field: GraphRig.ts's own

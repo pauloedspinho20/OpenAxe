@@ -12,7 +12,11 @@ namespace openaxe::dsp {
 //   Analog  — BBD-style: heavier lowpass in the feedback path and a subtle
 //             saturation stage, emulating bucket-brigade chip character.
 //   Tape    — builds on Analog with slow wow/flutter pitch modulation on
-//             the read tap, simulating reel-to-reel delay.
+//             the read tap, simulating reel-to-reel delay. Its tape_type param picks
+//             the tape: Classic is a fixed curve, Machine is DSPark's TapeMachine
+//             (magnetic hysteresis with AC bias, head bump, playback losses). The
+//             machine sits inside the loop, so every repeat is one more pass over
+//             the tape (issue #322).
 //
 // BaseEffect handles dry/wet crossfade; this DSP outputs the 100%-wet
 // delayed signal. The feedback path includes a biquad lowpass filter
@@ -34,6 +38,8 @@ namespace openaxe::dsp {
 //   - wowRate:  0.1–3 Hz, default 0.5 — tape wow rate (tape only)
 //   - stereoMode: 0=Stereo, 1=Ping-Pong (see StereoMode below)
 //   - width:    0–1, default 1 — ping-pong stereo width (ping-pong only)
+//   - mix, level: stored here, applied by the engine
+//   - tapeType: 0=Classic, 1=Machine (tape only)
 class Delay {
  public:
   struct ParamInfo {
@@ -43,6 +49,11 @@ class Delay {
     float max_value;
     const char* unit;
   };
+
+  // Hosts address params by index, so Mix and Level keep the slots they had when
+  // the engine appended them, and what came later goes after them.
+  static constexpr int kMixParam = 8;
+  static constexpr int kLevelParam = 9;
 
   enum class Model { kDigital = 0, kAnalog, kTape };
 

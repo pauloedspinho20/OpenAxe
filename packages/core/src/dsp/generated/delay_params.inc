@@ -10,3 +10,6 @@
     {"Wow Rate", "wow_rate", 0.1f, 3.0f, "Hz"},
     {"Stereo", "stereo_mode", 0.0f, 1.0f, ""},
     {"Width", "width", 0.0f, 1.0f, "x"},
+    {"Mix", "mix", 0.0f, 1.0f, "x"},
+    {"Level", "level", 0.0f, 1.5f, "x"},
+    {"Tape", "tape_type", 0.0f, 1.0f, ""},

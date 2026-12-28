@@ -15,6 +15,15 @@ describe('flanger params', () => {
     expect(unmapStringParam('flanger', 'polarity', 1)).toBe('negative')
   })
 
+  it('sends through-zero to the core as 0, 1 or 2, off to start with', () => {
+    const field = EFFECT_PARAM_SCHEMAS.flanger.find((f) => f.key === 'through_zero')
+    if (field?.control !== 'select') throw new Error('through_zero should be a select')
+    expect(field.defaultValue).toBe('off')
+    const codes = field.options.map((o) => mapStringParam('flanger', 'through_zero', o.value))
+    expect(codes).toEqual([0, 1, 2])
+    expect(unmapStringParam('flanger', 'through_zero', 2)).toBe('cancel')
+  })
+
   // Recorded plugin automation depends on both: params are addressed by index,
   // and stored as a fraction of their range.
   it('keeps the Mix slot and the feedback range it always had', () => {

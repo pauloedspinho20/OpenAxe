@@ -105,13 +105,13 @@ void TestEndToEndDsparkRig() {
   const int32_t gate = openaxe_add_block(graph, OPENAXE_BLOCK_NOISE_GATE, 0, 2);
   const int32_t tremolo = openaxe_add_block(graph, OPENAXE_BLOCK_TREMOLO, 0, 3);
 
-  OPENAXE_EXPECT(openaxe_block_param_count(graph, compressor) == 8);
+  OPENAXE_EXPECT(openaxe_block_param_count(graph, compressor) == 9);
   // eq / gate / tremolo now have an extra engine mix (hybrid dry/wet, #263);
   // eq additionally carries the post-band low/high cuts (issue #373), the graphic mode
   // (mode + 10 gains) and, after mix, the output level, slopes and band types (#644)
   OPENAXE_EXPECT(openaxe_block_param_count(graph, eq) == 31);
   OPENAXE_EXPECT(openaxe_block_param_count(graph, gate) == 7);
-  OPENAXE_EXPECT(openaxe_block_param_count(graph, tremolo) == 6);
+  OPENAXE_EXPECT(openaxe_block_param_count(graph, tremolo) == 8);
 
   const char* name = nullptr;
   OPENAXE_EXPECT(openaxe_block_param_info(graph, compressor, 0, &name, nullptr, nullptr, nullptr,

@@ -33,12 +33,12 @@ function staticPackages(entry: string): Map<string, string> {
   return packages
 }
 
-// Issue #767: one static import is enough to put these back into the first download.
-it('starts without alphaTab, three.js or driver.js', () => {
+// Issue #767 / #798: one static import is enough to put these back into the first download.
+it('starts without alphaTab, three.js, driver.js or @mlc-ai/web-llm', () => {
   const packages = staticPackages(resolve(SRC, 'main.tsx'))
   expect(packages.has('react')).toBe(true)
   const heavy = [...packages].filter(([name]) =>
-    /^(@coderline\/alphatab|three|driver\.js)(\/|$)/.test(name),
+    /^(@coderline\/alphatab|three|driver\.js|@mlc-ai\/web-llm)(\/|$)/.test(name),
   )
   expect(heavy).toEqual([])
 })

@@ -157,6 +157,8 @@ export const gainDb = (value: number) => {
 const percent = (value: number) => `${Math.round(value * 100)}%`
 const hz = (value: number) =>
   value >= 1000 ? `${(value / 1000).toFixed(1)}kHz` : `${Math.round(value)}Hz`
+/** A cut that does nothing at the bottom of its range. */
+const hzOrOff = (value: number) => (value <= 20 ? 'Off' : hz(value))
 const ratio = (value: number) => `${value.toFixed(1)}:1`
 const plain = (value: number) => value.toFixed(2)
 // The reverb's width/predelay/spin/wander/earlySend params (see
@@ -166,6 +168,7 @@ const plain = (value: number) => value.toFixed(2)
 const msRaw = (value: number) => `${Math.round(value)}ms`
 const msPrecise = (value: number) => `${value.toFixed(1)}ms`
 const percentRaw = (value: number) => `${Math.round(value)}%`
+const degrees = (value: number) => `${Math.round(value)}°`
 const hzPrecise = (value: number) => `${value.toFixed(1)}Hz`
 
 const signedDb = (value: number) => `${value > 0 ? '+' : ''}${value.toFixed(1)}dB`
@@ -564,7 +567,17 @@ export const EFFECT_PARAM_SCHEMAS: Record<EffectKind, ParamFieldSchema[]> = {
       formatValue: dB,
       description: 'Output gain to make up for level lost to compression.',
     },
-
+    {
+      key: 'sidechain_hpf',
+      label: 'Sidechain HPF',
+      control: 'knob',
+      ...range('compressor', 'sidechain_hpf'),
+      step: 5,
+      defaultValue: 20,
+      formatValue: hzOrOff,
+      description:
+        "Makes the compressor react less to notes below this frequency, so low strings don't pull everything down. It does not filter the sound.",
+    },
     {
       key: 'mix',
       label: 'Mix',
@@ -874,6 +887,30 @@ export const EFFECT_PARAM_SCHEMAS: Record<EffectKind, ParamFieldSchema[]> = {
         'Direction of the feedback. Positive is the bright, metallic jet. Negative is hollower.',
     },
     {
+      key: 'spread',
+      label: 'Spread',
+      control: 'knob',
+      ...range('flanger', 'spread'),
+      step: 1,
+      defaultValue: 0,
+      formatValue: degrees,
+      description:
+        'Moves the right side\u2019s sweep ahead of the left. 0 keeps them together, 180 is the widest.',
+    },
+    {
+      key: 'through_zero',
+      label: 'Thru-Zero',
+      control: 'select',
+      options: [
+        { value: 'off', label: 'Off' },
+        { value: 'add', label: 'Add' },
+        { value: 'cancel', label: 'Cancel' },
+      ],
+      defaultValue: 'off',
+      description:
+        'Tape-style flanging, where the effect catches up with the dry sound and passes it. Add peaks as they meet, Cancel drops out.',
+    },
+    {
       key: 'mix',
       label: 'Mix',
       control: 'knob',
@@ -986,6 +1023,29 @@ export const EFFECT_PARAM_SCHEMAS: Record<EffectKind, ParamFieldSchema[]> = {
       ],
       defaultValue: 'normal',
       description: 'Mode selector for this block.',
+    },
+    {
+      key: 'bias',
+      label: 'Bias',
+      control: 'knob',
+      ...range('tremolo', 'bias'),
+      step: 0.01,
+      defaultValue: 0,
+      formatValue: percent,
+      visible: (v) => v.shape !== 'square',
+      description:
+        'Leans the wave. Up stays loud and dips briefly, down stays quiet and peaks briefly. 0 is even.',
+    },
+    {
+      key: 'crossover',
+      label: 'Crossover',
+      control: 'knob',
+      ...range('tremolo', 'crossover'),
+      step: 10,
+      defaultValue: 800,
+      formatValue: hz,
+      visible: (v) => v.mode === 'harmonic',
+      description: 'Where Harmonic splits the lows from the highs.',
     },
     {
       key: 'mix',
@@ -1411,6 +1471,17 @@ export const EFFECT_PARAM_SCHEMAS: Record<EffectKind, ParamFieldSchema[]> = {
       description: 'Virtual mic distance. Close = bright/wide, far = darker/narrower.',
     },
     {
+      key: 'spread',
+      label: 'Mic Spread',
+      control: 'knob',
+      ...range('rotary', 'spread'),
+      step: 1,
+      defaultValue: 180,
+      formatValue: degrees,
+      description:
+        'Angle between the two mics. 180 swings the most from side to side, 0 is one mic in the middle.',
+    },
+    {
       key: 'crossover',
       label: 'Crossover',
       control: 'knob',
@@ -1560,6 +1631,19 @@ export const EFFECT_PARAM_SCHEMAS: Record<EffectKind, ParamFieldSchema[]> = {
         { value: 'tape', label: 'Tape' },
       ],
       defaultValue: 'digital',
+    },
+    {
+      key: 'tape_type',
+      label: 'Tape',
+      control: 'select',
+      options: [
+        { value: 'classic', label: 'Classic' },
+        { value: 'machine', label: 'Machine' },
+      ],
+      defaultValue: 'classic',
+      visible: (v) => v.model === 'tape',
+      description:
+        'Classic is a light, simple tape sound. Machine models a tape recorder: every repeat loses highs, and loud notes saturate. Uses more CPU.',
     },
     {
       // stereo_mode is a select in the UI over a plain numeric core param

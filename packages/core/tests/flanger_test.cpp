@@ -9,6 +9,7 @@
 #include <limits>
 #include <random>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include "openaxe/engine.h"
@@ -18,7 +19,7 @@ using openaxe::dsp::Flanger;
 
 namespace {
 
-constexpr int kRate = 0, kDepth = 1, kFeedback = 2, kDelay = 3, kMix = 4, kPolarity = 5;
+constexpr int kRate = 0, kDepth = 1, kFeedback = 2, kDelay = 3, kMix = 4, kPolarity = 5, kSpread = 6, kThroughZero = 7;
 constexpr double kSr = 48000.0;
 constexpr int kBlock = 64;
 
@@ -49,8 +50,8 @@ float Peak(const std::vector<float>& x) {
 
 // Hosts store automation by index: nothing here may ever move or change range.
 void TestParamOrder() {
-  const char* symbols[] = {"rate", "depth", "feedback", "delay", "mix", "polarity"};
-  OPENAXE_EXPECT(Flanger::ParamCount() == 6);
+  const char* symbols[] = {"rate", "depth", "feedback", "delay", "mix", "polarity", "spread", "through_zero"};
+  OPENAXE_EXPECT(Flanger::ParamCount() == 8);
   for (int i = 0; i < Flanger::ParamCount(); ++i) {
     OPENAXE_EXPECT(std::string(Flanger::GetParamInfo(i).symbol) == symbols[i]);
   }
@@ -63,6 +64,8 @@ void TestParamOrder() {
   OPENAXE_EXPECT(engine.ParamCount(id) == Flanger::ParamCount());
   OPENAXE_EXPECT(engine.GetParam(id, kMix) == 0.4f);
   OPENAXE_EXPECT(engine.GetParam(id, kPolarity) == 0.0f);
+  OPENAXE_EXPECT(engine.GetParam(id, kSpread) == 0.0f);
+  OPENAXE_EXPECT(engine.GetParam(id, kThroughZero) == 0.0f);
 }
 
 void TestClamps() {
@@ -198,9 +201,133 @@ void TestMuteForgetsEverything() {
   OPENAXE_EXPECT(Peak(Run(used, std::vector<float>(4800, 0.0f))) == 0.0f);
 }
 
+// ── Spread and through-zero (#624) ───────────────────────────────────────
+
+struct Stereo {
+  std::vector<float> l, r;
+};
+
+// The whole block, dry and all, as the engine plays it.
+Stereo RunBlock(const std::vector<float>& in, const std::vector<std::pair<int, float>>& params,
+                int change_at = -1, std::pair<int, float> change = {}) {
+  openaxe::engine::AudioEngine engine;
+  const auto id = engine.AddBlock(openaxe::graph::BlockKind::kFlanger, 0, 0);
+  engine.Connect(openaxe::engine::kInRailId, 0, id, 0);
+  engine.Connect(id, 0, openaxe::engine::kOutRailId, 0);
+  for (const auto& [index, value] : params) engine.SetParam(id, index, value);
+  engine.Reset(kSr, kBlock);
+  Stereo out{std::vector<float>(in.size()), std::vector<float>(in.size())};
+  for (size_t at = 0; at + kBlock <= in.size(); at += kBlock) {
+    if (change_at >= 0 && at == static_cast<size_t>(change_at)) engine.SetParam(id, change.first, change.second);
+    const float* ip[2] = {in.data() + at, in.data() + at};
+    float* op[2] = {out.l.data() + at, out.r.data() + at};
+    engine.Process(ip, 2, op, 2, kBlock);
+  }
+  return out;
+}
+
+// RMS in dB, per 5 ms.
+std::vector<double> Levels(const std::vector<float>& x) {
+  std::vector<double> levels;
+  for (size_t at = 0; at + 240 <= x.size(); at += 240) {
+    double sum = 0.0;
+    for (size_t i = at; i < at + 240; ++i) sum += static_cast<double>(x[i]) * static_cast<double>(x[i]);
+    levels.push_back(10.0 * std::log10(sum / 240.0 + 1e-20));
+  }
+  return levels;
+}
+
+// With Cancel, the wet sound passes the dry one twice a sweep and the two cancel
+// there, on both sides at once. Off never gets near it: the wet is always late.
+void TestThroughZeroCancels() {
+  const auto in = Noise(240000, 0.3f);  // one sweep
+  const auto deepest = [&](float mode, float delay, float depth) {
+    const auto out = RunBlock(in, {{kRate, 0.2f}, {kDelay, delay}, {kDepth, depth}, {kFeedback, 0.0f},
+                                   {kMix, 0.99f}, {kThroughZero, mode}});
+    auto levels = Levels(out.l);
+    levels.erase(levels.begin(), levels.begin() + 40);
+    std::vector<double> sorted = levels;
+    std::sort(sorted.begin(), sorted.end());
+    return sorted.front() - sorted[sorted.size() / 2];
+  };
+  for (const auto& [delay, depth] : {std::pair{0.3f, 0.4f}, std::pair{1.0f, 3.0f}}) {
+    const double off = deepest(0.0f, delay, depth), add = deepest(1.0f, delay, depth);
+    const double cancel = deepest(2.0f, delay, depth);
+    std::printf("delay %.1f, depth %.1f: deepest dip %.1f dB off, %.1f dB add, %.1f dB cancel\n",
+                static_cast<double>(delay), static_cast<double>(depth), off, add, cancel);
+    OPENAXE_EXPECT(off > -3.0);
+    OPENAXE_EXPECT(cancel < -15.0);
+  }
+}
+
+// Turning it on or off under a held note must not click.
+void TestThroughZeroSwitchIsSmooth() {
+  std::vector<float> in(48000);
+  for (size_t i = 0; i < in.size(); ++i) in[i] = 0.3f * std::sin(static_cast<float>(i) * 6.2831853f * 220.0f / 48000.0f);
+  constexpr int kAt = 24000;
+  const auto curvature = [&](float from, float to) {
+    const auto out = RunBlock(in, {{kRate, 0.1f}, {kDelay, 1.0f}, {kDepth, 3.0f}, {kMix, 0.7f}, {kThroughZero, from}},
+                              kAt, {kThroughZero, to}).l;
+    float peak = 0.0f;
+    for (size_t i = kAt - 480; i < kAt + 4800; ++i) {
+      peak = std::max(peak, std::fabs(out[i] - 2.0f * out[i - 1] + out[i - 2]));
+    }
+    return peak;
+  };
+  const float steady = std::max({curvature(0.0f, 0.0f), curvature(1.0f, 1.0f), curvature(2.0f, 2.0f)});
+  for (const auto& [from, to] : {std::pair{0.0f, 1.0f}, std::pair{1.0f, 2.0f}, std::pair{2.0f, 0.0f}}) {
+    const float ratio = curvature(from, to) / steady;
+    std::printf("through-zero %g to %g: %.2fx the steady curvature\n", static_cast<double>(from),
+                static_cast<double>(to), static_cast<double>(ratio));
+    OPENAXE_EXPECT(ratio < 1.5f);
+  }
+}
+
+// Spread moves the right side's sweep ahead and leaves the left one alone. The
+// ramp trick again: how late a ramp comes out is the delay.
+void TestSpreadMovesTheRightSide() {
+  std::vector<float> ramp(static_cast<size_t>(kSr));
+  for (size_t i = 0; i < ramp.size(); ++i) ramp[i] = static_cast<float>(i) / 48000.0f;
+  const auto lateness = [&](float spread) {
+    Flanger f;
+    f.SetParam(kRate, 1.0f);
+    f.SetParam(kDelay, 0.5f);
+    f.SetParam(kDepth, 3.5f);
+    f.SetParam(kFeedback, 0.0f);
+    f.SetParam(kSpread, spread);
+    f.Reset(kSr);
+    Stereo out{std::vector<float>(ramp.size()), std::vector<float>(ramp.size())};
+    const float* ip[2] = {ramp.data(), ramp.data()};
+    float* op[2] = {out.l.data(), out.r.data()};
+    f.Process(ip, op, static_cast<int>(ramp.size()));
+    for (size_t i = 0; i < ramp.size(); ++i) {
+      out.l[i] = (ramp[i] - out.l[i]) * 1000.0f;
+      out.r[i] = (ramp[i] - out.r[i]) * 1000.0f;
+    }
+    return out;
+  };
+  const auto none = lateness(0.0f);
+  for (const float spread : {90.0f, 180.0f}) {
+    const auto wide = lateness(spread);
+    OPENAXE_EXPECT(wide.l == none.l);
+    // At 1 Hz, a degree is 1/360 s.
+    const size_t ahead = static_cast<size_t>(spread / 360.0f * 48000.0f);
+    float worst = 0.0f;
+    for (size_t i = 480; i + ahead < ramp.size(); ++i) {
+      worst = std::max(worst, std::fabs(wide.r[i] - none.l[i + ahead]));
+    }
+    std::printf("spread %.0f: right side is %.0f degrees ahead within %.3f ms\n", static_cast<double>(spread),
+                static_cast<double>(spread), static_cast<double>(worst));
+    OPENAXE_EXPECT(worst < 0.02f);
+  }
+}
+
 }  // namespace
 
 int main() {
+  TestThroughZeroCancels();
+  TestThroughZeroSwitchIsSmooth();
+  TestSpreadMovesTheRightSide();
   TestParamOrder();
   TestClamps();
   TestHighFeedbackIsBounded();

@@ -3,8 +3,8 @@
 // Studio-grade Leslie 122-style Rotary Speaker DSP (issue #620):
 //   - Phase-coherent LR2 crossover (inverted HP band -> exact allpass flat sum
 //     at fc, zero midrange cancellation notch).
-//   - True opposite-phase stereo miking (180 deg L/R Doppler + directional HF
-//     beaming filter per mic + realistic AM).
+//   - Stereo miking, the two mics 0 to 180 deg apart, 180 by default (L/R Doppler +
+//     directional HF beaming filter per mic + realistic AM).
 //   - Doppler excursions that keep the pitch swing at Fast under 35 cents.
 //   - A stopped rotor adds no Doppler, wherever it came to rest, so the horn and
 //     drum line up again and the crossover stays flat.
@@ -35,7 +35,13 @@ constexpr int kDrumLevelParam = 3;
 constexpr int kMicDistParam = 4;
 constexpr int kCrossoverParam = 5;
 constexpr int kVelocityParam = 6;
-constexpr int kParamCount = 7;
+// Hosts address params by index, so Mix keeps the slot it had when the engine
+// appended it, and what came later goes after it. The engine applies Mix; this
+// class only stores it.
+constexpr int kMixParam = Rotary::kMixParam;
+constexpr int kSpreadParam = kMixParam + 1;
+constexpr int kParamCount = kSpreadParam + 1;
+static_assert(kMixParam == kVelocityParam + 1);
 
 const Rotary::ParamInfo kParamInfo[kParamCount] = {
 #include "generated/rotary_params.inc"
@@ -64,6 +70,8 @@ constexpr int kOversampleFactor = 2;
 // does not step the level of a loud signal.
 constexpr float kDriveFadeIn = 0.1f;
 constexpr int kChunk = 256;
+// Mic Spread moves the right side's delays, so it glides sample by sample.
+constexpr float kSpreadGlideSeconds = 0.02f;
 constexpr float kTwoPi = 6.28318530718f;
 
 inline float FlushDenormal(float v) { return std::fabs(v) < 1e-20f ? 0.0f : v; }
@@ -78,7 +86,14 @@ struct Rotary::Impl {
   float mic_distance = 0.3f;
   float crossover = 800.0f;
   float velocity = 0.5f;  // 0.5 = canonical mode rate
+  float mix = 0.4f;
+  float spread = 180.0f;  // degrees between the two mics
   float sr = 48000.0f;
+
+  // Cosine and sine of `spread` as heard now; not set until the first Process().
+  float turn_cos = -1.0f;
+  float turn_sin = 0.0f;
+  bool turned = false;
 
   float cached_xo = -1.0f;
   float cached_sr = -1.0f;
@@ -121,6 +136,7 @@ struct Rotary::Impl {
     drum_phase = 0.0f;
     cur_horn_speed = 0.0f;
     cur_drum_speed = 0.0f;
+    turned = false;
     os.prepare(dspark::AudioSpec{sr, kChunk, 2});
   }
 };
@@ -143,6 +159,17 @@ void Rotary::Process(const float* const* input, float* const* output, int num_fr
   const float mic = std::clamp(st.mic_distance, 0.0f, 1.0f);
   const float xo = std::clamp(st.crossover, 400.0f, 1200.0f);
   const float velocity = std::clamp(st.velocity, 0.0f, 1.0f);
+  // The right mic sees the rotor turned by this much. Exact at 180, where it is
+  // simply the opposite of the left.
+  const float spread_rad = st.spread * (kTwoPi / 360.0f);
+  const float cos_target = st.spread >= 180.0f ? -1.0f : std::cos(spread_rad);
+  const float sin_target = st.spread >= 180.0f ? 0.0f : std::sin(spread_rad);
+  if (!st.turned) {
+    st.turn_cos = cos_target;
+    st.turn_sin = sin_target;
+    st.turned = true;
+  }
+  const float turn_coeff = 1.0f - std::exp(-1.0f / (kSpreadGlideSeconds * sr));
   const float rate_mult = std::exp2((velocity - 0.5f) * kVelocityOctaves);
 
   float target_horn = 0.0f;
@@ -234,13 +261,18 @@ void Rotary::Process(const float* const* input, float* const* output, int num_fr
       const float rot_blend = std::clamp(st.cur_horn_speed / kFullMotionHz, 0.0f, 1.0f);
       const float drum_blend = std::clamp(st.cur_drum_speed / kFullMotionHz, 0.0f, 1.0f);
 
-      // Opposite-phase stereo Doppler (left mic approaches while right mic recedes).
-      const float horn_swing = horn_sin * kHornExcursionMs * rot_blend;
-      const float drum_swing = drum_sin * kDrumExcursionMs * drum_blend;
-      const float horn_del_l = kBaseDelayMs + horn_swing;
-      const float horn_del_r = kBaseDelayMs - horn_swing;
-      const float drum_del_l = kBaseDelayMs + drum_swing;
-      const float drum_del_r = kBaseDelayMs - drum_swing;
+      const float turn_cos = st.turn_cos += turn_coeff * (cos_target - st.turn_cos);
+      const float turn_sin = st.turn_sin += turn_coeff * (sin_target - st.turn_sin);
+      const float horn_sin_r = horn_sin * turn_cos + horn_cos * turn_sin;
+      const float horn_cos_r = horn_cos * turn_cos - horn_sin * turn_sin;
+      const float drum_sin_r = drum_sin * turn_cos + drum_cos * turn_sin;
+      const float drum_cos_r = drum_cos * turn_cos - drum_sin * turn_sin;
+
+      // Stereo Doppler: at 180 deg the left mic approaches while the right recedes.
+      const float horn_del_l = kBaseDelayMs + horn_sin * kHornExcursionMs * rot_blend;
+      const float horn_del_r = kBaseDelayMs + horn_sin_r * kHornExcursionMs * rot_blend;
+      const float drum_del_l = kBaseDelayMs + drum_sin * kDrumExcursionMs * drum_blend;
+      const float drum_del_r = kBaseDelayMs + drum_sin_r * kDrumExcursionMs * drum_blend;
 
       st.horn_delay[0].Write(highL);
       st.horn_delay[1].Write(highR);
@@ -256,17 +288,17 @@ void Rotary::Process(const float* const* input, float* const* output, int num_fr
       // Active whenever the horn is rotating (blended smoothly with speed so Stop
       // stays flat and uncolored at the crossover).
       const float beam_c_l = beam_mid_c + beam_span_c * horn_cos * rot_blend;
-      const float beam_c_r = beam_mid_c - beam_span_c * horn_cos * rot_blend;
+      const float beam_c_r = beam_mid_c + beam_span_c * horn_cos_r * rot_blend;
       st.horn_beam_lp[0] = FlushDenormal(st.horn_beam_lp[0] + beam_c_l * (horn_outL - st.horn_beam_lp[0]));
       st.horn_beam_lp[1] = FlushDenormal(st.horn_beam_lp[1] + beam_c_r * (horn_outR - st.horn_beam_lp[1]));
       horn_outL = horn_outL + rot_blend * (st.horn_beam_lp[0] - horn_outL);
       horn_outR = horn_outR + rot_blend * (st.horn_beam_lp[1] - horn_outR);
 
-      // Opposite-phase rotational AM (depth scales out smoothly at Stop).
+      // Rotational AM (depth scales out smoothly at Stop).
       const float horn_ampL = 1.0f + horn_cos * 0.35f * rot_blend;
-      const float horn_ampR = 1.0f - horn_cos * 0.35f * rot_blend;
+      const float horn_ampR = 1.0f + horn_cos_r * 0.35f * rot_blend;
       const float drum_ampL = 1.0f + drum_cos * 0.25f * drum_blend;
-      const float drum_ampR = 1.0f - drum_cos * 0.25f * drum_blend;
+      const float drum_ampR = 1.0f + drum_cos_r * 0.25f * drum_blend;
 
       float outL = horn_outL * horn_ampL * horn_level + drum_outL * drum_ampL * drum_level;
       float outR = horn_outR * horn_ampR * horn_level + drum_outR * drum_ampR * drum_level;
@@ -308,6 +340,8 @@ float Rotary::GetParam(int index) const {
     case kMicDistParam: return impl_->mic_distance;
     case kCrossoverParam: return impl_->crossover;
     case kVelocityParam: return impl_->velocity;
+    case kMixParam: return impl_->mix;
+    case kSpreadParam: return impl_->spread;
     default: return 0.0f;
   }
 }
@@ -320,6 +354,8 @@ void Rotary::SetParam(int index, float value) {
     case kMicDistParam: impl_->mic_distance = std::clamp(value, 0.0f, 1.0f); break;
     case kCrossoverParam: impl_->crossover = std::clamp(value, 400.0f, 1200.0f); break;
     case kVelocityParam: impl_->velocity = std::clamp(value, 0.0f, 1.0f); break;
+    case kMixParam: impl_->mix = std::clamp(value, 0.0f, 1.0f); break;
+    case kSpreadParam: impl_->spread = std::clamp(value, 0.0f, 180.0f); break;
     default: break;
   }
 }

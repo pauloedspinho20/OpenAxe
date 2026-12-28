@@ -20,6 +20,9 @@ namespace openaxe::dsp {
 //   - Knee: 0–20 dB, default 0 — dB range over which ratio ramps in
 //   - Makeup: 0–24 dB, default 0 — static output gain applied after reduction
 //   - Character: 0–3, default 0 — Clean/Opto/FET/Varimu model select
+//   - Sidechain HPF: 20–500 Hz, default 20 (off) — 6 dB/oct high-pass on what
+//     the detector hears, so low notes don't drive the gain reduction. The
+//     sound itself is not filtered.
 //
 // The DSPark processor's parallel-mix knob is intentionally not exposed here:
 // BaseEffect owns the dry/wet crossfade via its own mix knob (see chorus.h's
@@ -41,6 +44,8 @@ class Compressor {
 
   void Reset(double sample_rate);
   void Process(const float* const* input, float* const* output, int num_frames);
+  // The same, listening to `key` instead of the input. The key itself is not heard.
+  void Process(const float* const* input, const float* const* key, float* const* output, int num_frames);
 
   static int ParamCount();
   static const ParamInfo& GetParamInfo(int index);

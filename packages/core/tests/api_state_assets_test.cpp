@@ -365,6 +365,25 @@ int main() {
     OPENAXE_EXPECT(openaxe_block_ir_length(g, 0) == kIrFrames);
     openaxe_graph_destroy(g);
 
+#ifndef _WIN32
+    // Windows opens paths like these as network shares, so they are refused
+    // everywhere. Here both name the real file: only the check keeps it out.
+    const auto old_cwd = fs::current_path();
+    fs::create_directory(temp_dir / "\\");
+    fs::copy_file(ir_path, temp_dir / "\\" / "bench_cab.wav");
+    fs::current_path(temp_dir);
+    OPENAXE_EXPECT(fs::exists("\\/bench_cab.wav"));
+    for (const std::string& share : {"/" + ir_path.string(), std::string("\\\\/bench_cab.wav")}) {
+      std::string share_doc = ir_doc;
+      share_doc.replace(share_doc.find(ir_path.string()), ir_path.string().size(), share);
+      OpenAxeGraph* shared = openaxe_graph_create();
+      OPENAXE_EXPECT(openaxe_load_state(shared, share_doc.c_str()) == OPENAXE_LOAD_STATE_OK);
+      OPENAXE_EXPECT(openaxe_state_missing_asset_count(shared) == 1);
+      openaxe_graph_destroy(shared);
+    }
+    fs::current_path(old_cwd);
+#endif
+
     fs::remove(ir_path, fs_ec);
     OpenAxeGraph* after_delete = openaxe_graph_create();
     OPENAXE_EXPECT(openaxe_load_state(after_delete, ir_doc.c_str()) == OPENAXE_LOAD_STATE_OK);

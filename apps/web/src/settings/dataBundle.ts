@@ -35,8 +35,10 @@ import { isLoopAssetId } from '../looper/loopLibrary'
 import { isMediaAssetId } from '../media/mediaDb'
 import { isSoundFontAssetId } from '../media/tabs/soundfonts'
 import { base64ToBlob, blobToBase64 } from '../storage/base64'
+import { clearAiModelData } from '../ai/modelCache'
 import { kvClear, kvPut } from '../storage/kv'
 import { listPresets, savePreset } from '../presets/presetStore'
+import { clearTokensAsync } from '../tone3000/client'
 import type { Preset } from '../presets/types'
 import {
   createEmptyPresetBank,
@@ -464,6 +466,7 @@ export async function deleteAllData(options: { signOutTone3000: boolean }): Prom
   usePresetBankStore.getState().reset()
 
   await clearCachedAssets()
+  await clearAiModelData()
   await kvClear(STORE_MEDIA)
   await kvClear(STORE_LOOPS)
   await kvClear(STORE_SETLISTS)
@@ -481,5 +484,6 @@ export async function deleteAllData(options: { signOutTone3000: boolean }): Prom
   localStorage.removeItem(SETTINGS_STORAGE_KEY)
   if (options.signOutTone3000) {
     localStorage.removeItem(REFRESH_TOKEN_KEY)
+    await clearTokensAsync()
   }
 }

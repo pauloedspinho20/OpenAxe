@@ -436,6 +436,11 @@ std::string SerializeState(const AudioEngine& engine, bool embed_assets) {
       }
     }
 
+    // The Send the gate or compressor listens to, when not its own input (#723).
+    if (graph::HasKeyInput(snap.kind)) {
+      if (const int key = engine.GetRelayLink(snap.id); key != 0) block.Set("relayLink", Value::Number(key));
+    }
+
     // Asset references / payloads (#120). Amp-family blocks carry their loaded
     // capture's .nam JSON; cab blocks their IR's WAV bytes. Written whenever
     // an asset is loaded: name/hash/path as relinkable references always,
@@ -736,17 +741,33 @@ bool MapJack(const Value& jack, const std::unordered_map<std::string, BlockId>& 
 
 // ── Asset restoration (#120) ─────────────────────────────────────────────
 
+// Reject network share (Windows UNC) and Win32 device paths so an untrusted
+// preset's relink field cannot trigger outbound SMB traffic or open special
+// devices.
+bool IsUnsafeAssetPath(const std::string& path) {
+  // Windows reads any two leading separators as a share, mixed ones included.
+  const auto is_separator = [](char c) { return c == '/' || c == '\\'; };
+  return path.size() >= 2 && is_separator(path[0]) && is_separator(path[1]);
+}
+
 // Read a file's bytes for a cab IR's path-relink fallback, refusing anything
-// over `limit` up front so a huge local file can't be pulled into memory.
+// non-regular or over `limit` up front so a huge or special local file
+// (/dev/zero, FIFO, UNC share) can't be pulled into memory.
 std::vector<uint8_t> ReadFileBytesCapped(const std::string& path, size_t limit) {
-  std::error_code size_error;
-  const auto size = std::filesystem::file_size(path, size_error);
-  if (size_error || size > limit) return {};
+  if (IsUnsafeAssetPath(path)) return {};
+  std::error_code ec;
+  if (!std::filesystem::is_regular_file(path, ec) || ec) return {};
+  const auto size = std::filesystem::file_size(path, ec);
+  if (ec || size == 0 || size > limit) return {};
   std::ifstream ifs(path, std::ios::binary);
   if (!ifs.good()) return {};
-  std::vector<uint8_t> bytes((std::istreambuf_iterator<char>(ifs)),
-                             std::istreambuf_iterator<char>());
-  if (bytes.size() > limit) return {};
+  std::vector<uint8_t> bytes(static_cast<size_t>(size));
+  ifs.read(reinterpret_cast<char*>(bytes.data()), static_cast<std::streamsize>(size));
+  const auto bytes_read = ifs.gcount();
+  if (bytes_read <= 0) return {};
+  bytes.resize(static_cast<size_t>(bytes_read));
+  char extra = 0;
+  if (bytes.size() == limit && ifs.read(&extra, 1)) return {};
   return bytes;
 }
 
@@ -794,7 +815,7 @@ void RestoreAmpAsset(AudioEngine& engine, BlockId id, const Value& entry, const 
       restored = !engine.LoadNamModelJson(id, std::string(bytes.begin(), bytes.end())).has_value();
     }
   }
-  if (!restored && !path.empty()) {
+  if (!restored && !path.empty() && !IsUnsafeAssetPath(path)) {
     restored = !engine.LoadNamModel(id, path).has_value();
   }
 
@@ -935,6 +956,24 @@ void ApplySettings(AudioEngine& engine, BlockId id, graph::BlockKind kind, const
       const std::string& name = *value.AsString();
       if (name == "positive" || name == "negative") {
         SetParamBySymbol(engine, id, key, name == "negative" ? 1.0f : 0.0f);
+      } else {
+        ++outcome.stats.params_skipped;
+      }
+      continue;
+    }
+    if (kind == graph::BlockKind::kFlanger && key == "through_zero" && value.IsString()) {
+      const std::string& name = *value.AsString();
+      if (name == "off" || name == "add" || name == "cancel") {
+        SetParamBySymbol(engine, id, key, name == "off" ? 0.0f : name == "add" ? 1.0f : 2.0f);
+      } else {
+        ++outcome.stats.params_skipped;
+      }
+      continue;
+    }
+    if (kind == graph::BlockKind::kDelay && key == "tape_type" && value.IsString()) {
+      const std::string& name = *value.AsString();
+      if (name == "classic" || name == "machine") {
+        SetParamBySymbol(engine, id, key, name == "machine" ? 1.0f : 0.0f);
       } else {
         ++outcome.stats.params_skipped;
       }
@@ -1162,7 +1201,7 @@ LoadOutcome LoadState(AudioEngine& engine, const char* json_text) {
       ++outcome.stats.blocks_skipped;  // a second Looper: the first one stays
       continue;
     }
-    if (graph::IsRelayKind(kind) && relay_link < 0) {
+    if ((graph::IsRelayKind(kind) || graph::HasKeyInput(kind)) && relay_link < 0) {
       if (const Value* link = entry.Find("relayLink"); link != nullptr && link->IsNumber()) {
         relay_link = static_cast<int>(link->AsNumber());
       }
@@ -1176,8 +1215,8 @@ LoadOutcome LoadState(AudioEngine& engine, const char* json_text) {
   // document order; give each its saved bus instead (the engine swaps buses
   // on a clash, and the targets are unique, so applying them in order lands
   // every Send on its own). A missing, invalid or duplicate bus gets a fresh
-  // number above every saved one. Returns keep their saved link when some
-  // Send owns it, else start unlinked.
+  // number above every saved one. Returns and keys keep their saved link when
+  // some Send owns it, else start unlinked.
   {
     std::vector<std::pair<BlockId, int>> sends;
     std::unordered_set<int> taken;
@@ -1196,7 +1235,7 @@ LoadOutcome LoadState(AudioEngine& engine, const char* json_text) {
     }
     for (const auto& [id, bus] : sends) engine.SetRelayLink(id, bus);
     for (const DocBlock& doc_block : placed) {
-      if (!graph::IsReturnKind(doc_block.kind)) continue;
+      if (!graph::IsReturnKind(doc_block.kind) && !graph::HasKeyInput(doc_block.kind)) continue;
       const int link = doc_block.relay_link;
       engine.SetRelayLink(doc_block.new_id, link > 0 && taken.contains(link) ? link : 0);
     }

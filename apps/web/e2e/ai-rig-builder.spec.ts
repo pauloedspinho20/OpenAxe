@@ -1,0 +1,90 @@
+import { expect, test, type Page } from '@playwright/test'
+
+/** AI Rig Builder end-to-end flow with a deterministic mocked backend (issue #798). */
+test.beforeEach(async ({ page }) => {
+  await page.addInitScript(() => {
+    if (!sessionStorage.getItem('__openaxe_e2e_init')) {
+      sessionStorage.setItem('__openaxe_e2e_init', '1')
+      localStorage.clear()
+      localStorage.setItem('openaxe:factory-setup-dismissed', '1')
+      localStorage.setItem('openaxe:onboarding-dismissed', '1')
+    }
+    ;(window as unknown as Record<string, unknown>).__openAxeAiTestBackend = {
+      kind: 'webllm',
+      async ensureLoaded(
+        _id: string,
+        onProgress?: (p: { progress: number; text: string }) => void,
+      ) {
+        onProgress?.({ progress: 1, text: 'Mock model ready' })
+      },
+      async generate() {
+        return {
+          blueprint: {
+            name: '5150 Rhythm & Lead',
+            tags: ['high-gain', 'metal'],
+            notes: 'Boosted 5150 rhythm in Scene 1; adds delay and reverb in Scene 2.',
+            blocks: [
+              { id: 'ts', kind: 'pedal', assetQuery: 'Ibanez TS9 Tube Screamer' },
+              { id: 'amp', kind: 'amp-cab', assetQuery: 'Peavey 5150' },
+              { id: 'dly', kind: 'delay', params: { model: 'digital', time: 420, mix: 0.25 } },
+              { id: 'rev', kind: 'reverb', params: { reverbAlgorithm: 'hall', wetLevel: 35 } },
+            ],
+            scenes: [
+              { name: 'Rhythm', on: ['ts', 'amp'] },
+              { name: 'Lead', on: ['ts', 'amp', 'dly', 'rev'], levelDb: 2 },
+            ],
+          },
+          warnings: [],
+        }
+      },
+      async unload() {},
+      async isCached() {
+        return true
+      },
+      async clearCache() {},
+    }
+  })
+})
+
+async function powerOn(page: Page) {
+  await page
+    .getByRole('dialog', { name: 'Power on' })
+    .getByRole('button', { name: 'Power on' })
+    .click()
+  await expect(page.getByRole('button', { name: 'Power off' })).toBeVisible({ timeout: 30000 })
+}
+
+test('generates a two-scene 5150 rig from text and applies it to the live rig', async ({
+  page,
+}) => {
+  const problems: string[] = []
+  page.on('console', (m) => {
+    if (/\[rig\]|\[bindGraphRig\]|staged apply failed/.test(m.text())) problems.push(m.text())
+  })
+
+  await page.goto('/')
+  await powerOn(page)
+
+  await page.getByRole('button', { name: 'AI RIG', exact: true }).click()
+  const dialog = page.getByRole('dialog', { name: /AI RIG BUILDER/i })
+  await expect(dialog).toBeVisible()
+
+  await dialog.getByRole('button', { name: /Peavey 5150 with a tubescreamer for scene 1/i }).click()
+  await dialog.getByRole('button', { name: 'GENERATE RIG' }).click()
+
+  await expect(dialog.getByText('5150 Rhythm & Lead')).toBeVisible()
+  await expect(dialog.getByText(/delay · OFF/i)).toBeVisible()
+
+  await dialog.getByRole('tab', { name: /Scene 2: Lead/i }).click()
+  await expect(dialog.getByText(/delay · ON/i)).toBeVisible()
+
+  await dialog.getByRole('button', { name: 'SAVE AS NEW PRESET' }).click()
+  await expect(dialog).toBeHidden({ timeout: 10000 })
+
+  const sceneBar = page.getByRole('group', { name: 'Preset scenes' })
+  await expect(sceneBar.getByRole('button', { name: '1 Rhythm' })).toBeVisible({ timeout: 10000 })
+  await expect(sceneBar.getByRole('button', { name: '2 Lead' })).toBeVisible()
+  await sceneBar.getByRole('button', { name: '2 Lead' }).click()
+
+  expect(problems).toEqual([])
+})
