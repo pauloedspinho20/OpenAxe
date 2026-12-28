@@ -14,6 +14,7 @@ import { holoGrid } from './scenes/holoGrid/definition'
 import { kifsFractal } from './scenes/kifsFractal/definition'
 import { layeredMatter } from './scenes/layeredMatter/definition'
 import { liquidBlobs } from './scenes/liquidBlobs/definition'
+import { liquidInk } from './scenes/liquidInk/definition'
 import { neonKaleidoscope } from './scenes/neonKaleidoscope/definition'
 import { neuralBrain } from './scenes/neuralBrain/definition'
 import { phaseTransition } from './scenes/phaseTransition/definition'
@@ -53,6 +54,7 @@ export const SCENES: readonly SceneDefinition[] = [
   layeredMatter,
   holoFish,
   liquidBlobs,
+  liquidInk,
   armillary,
   glassFractal,
   kifsFractal,
