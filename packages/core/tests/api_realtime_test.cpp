@@ -105,7 +105,7 @@ void TestEndToEndDsparkRig() {
   const int32_t gate = openaxe_add_block(graph, OPENAXE_BLOCK_NOISE_GATE, 0, 2);
   const int32_t tremolo = openaxe_add_block(graph, OPENAXE_BLOCK_TREMOLO, 0, 3);
 
-  OPENAXE_EXPECT(openaxe_block_param_count(graph, compressor) == 8);
+  OPENAXE_EXPECT(openaxe_block_param_count(graph, compressor) == 9);
   // eq / gate / tremolo now have an extra engine mix (hybrid dry/wet, #263);
   // eq additionally carries the post-band low/high cuts (issue #373), the graphic mode
   // (mode + 10 gains) and, after mix, the output level, slopes and band types (#644)

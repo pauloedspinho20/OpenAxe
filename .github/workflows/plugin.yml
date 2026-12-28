@@ -60,12 +60,12 @@ jobs:
             cpack_generator: DEB
     runs-on: ${{ matrix.os }}
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           submodules: recursive
 
       - name: Cache ccache
-        uses: actions/cache@v6
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
         with:
           path: |
             ~/.cache/ccache
@@ -108,7 +108,7 @@ jobs:
         run: pnpm build
 
       - name: Cache iPlug2 SDKs
-        uses: actions/cache@v6
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
         with:
           path: |
             packages/vst3/build/_deps/iplug2-src/Dependencies
@@ -227,24 +227,27 @@ jobs:
       - name: Plugin validators (when the tools are present)
         run: ctest --test-dir packages/vst3/build -C ${{ matrix.cmake_preset }} --output-on-failure -L validator || true
 
-      # ── Signing (only when secrets are present, otherwise builds unsigned) ──
+      # ── Signing (only on version tags when secrets are present, otherwise builds unsigned) ──
 
       - name: macOS — Import Developer ID certificate
-        if: runner.os == 'macOS' && env.APPLE_DEVELOPER_ID_CERTIFICATE_P12 != ''
+        if: runner.os == 'macOS' && startsWith(github.ref, 'refs/tags/v') && env.APPLE_DEVELOPER_ID_CERTIFICATE_P12 != ''
         env:
           APPLE_DEVELOPER_ID_CERTIFICATE_P12: ${{ secrets.APPLE_DEVELOPER_ID_CERTIFICATE_P12 }}
           APPLE_DEVELOPER_ID_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_DEVELOPER_ID_CERTIFICATE_PASSWORD }}
           KEYCHAIN_PASSWORD: ${{ secrets.KEYCHAIN_PASSWORD }}
         run: |
-          echo "$APPLE_DEVELOPER_ID_CERTIFICATE_P12" | base64 --decode > /tmp/certificate.p12
+          umask 077
+          cert="$RUNNER_TEMP/certificate.p12"
+          trap 'rm -f "$cert"' EXIT
+          echo "$APPLE_DEVELOPER_ID_CERTIFICATE_P12" | base64 --decode > "$cert"
           security create-keychain -p "$KEYCHAIN_PASSWORD" build.keychain
           security default-keychain -s build.keychain
           security unlock-keychain -p "$KEYCHAIN_PASSWORD" build.keychain
-          security import /tmp/certificate.p12 -k build.keychain -P "$APPLE_DEVELOPER_ID_CERTIFICATE_PASSWORD" -T /usr/bin/codesign
+          security import "$cert" -k build.keychain -P "$APPLE_DEVELOPER_ID_CERTIFICATE_PASSWORD" -T /usr/bin/codesign
           security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k "$KEYCHAIN_PASSWORD" build.keychain
 
       - name: macOS — Codesign bundles
-        if: runner.os == 'macOS' && env.APPLE_DEVELOPER_ID_CERTIFICATE_P12 != ''
+        if: runner.os == 'macOS' && startsWith(github.ref, 'refs/tags/v') && env.APPLE_DEVELOPER_ID_CERTIFICATE_P12 != ''
         env:
           APPLE_DEVELOPER_ID_CERTIFICATE_P12: ${{ secrets.APPLE_DEVELOPER_ID_CERTIFICATE_P12 }}
         run: |
@@ -255,7 +258,7 @@ jobs:
           done
 
       - name: macOS — Notarize and staple
-        if: runner.os == 'macOS' && env.APPLE_ID != '' && env.APPLE_APP_SPECIFIC_PASSWORD != ''
+        if: runner.os == 'macOS' && startsWith(github.ref, 'refs/tags/v') && env.APPLE_ID != '' && env.APPLE_APP_SPECIFIC_PASSWORD != ''
         env:
           APPLE_ID: ${{ secrets.APPLE_ID }}
           APPLE_APP_SPECIFIC_PASSWORD: ${{ secrets.APPLE_APP_SPECIFIC_PASSWORD }}
@@ -263,21 +266,22 @@ jobs:
         run: |
           for bundle in packages/vst3/build/*.vst3 packages/vst3/build/*.component packages/vst3/build/*.clap; do
             [ -e "$bundle" ] || continue
-            ditto -c -k --keepParent "$bundle" "/tmp/$(basename "$bundle").zip"
+            zip_path="$RUNNER_TEMP/$(basename "$bundle").zip"
+            ditto -c -k --keepParent "$bundle" "$zip_path"
             echo "Notarizing $(basename "$bundle").zip"
-            xcrun notarytool submit "/tmp/$(basename "$bundle").zip" --apple-id "$APPLE_ID" --password "$APPLE_APP_SPECIFIC_PASSWORD" --team-id "$APPLE_TEAM_ID" --wait || echo "::warning::notarization failed for $bundle"
+            xcrun notarytool submit "$zip_path" --apple-id "$APPLE_ID" --password "$APPLE_APP_SPECIFIC_PASSWORD" --team-id "$APPLE_TEAM_ID" --wait || echo "::warning::notarization failed for $bundle"
+            rm -f "$zip_path"
             xcrun stapler staple "$bundle" || echo "::warning::stapler failed for $bundle"
           done
 
       - name: Windows — Authenticode signing
-        if: runner.os == 'Windows' && env.WINDOWS_CERTIFICATE_P12 != ''
+        if: runner.os == 'Windows' && startsWith(github.ref, 'refs/tags/v') && env.WINDOWS_CERTIFICATE_P12 != ''
         env:
           WINDOWS_CERTIFICATE_P12: ${{ secrets.WINDOWS_CERTIFICATE_P12 }}
           WINDOWS_CERTIFICATE_PASSWORD: ${{ secrets.WINDOWS_CERTIFICATE_PASSWORD }}
         run: |
-          echo "$env:WINDOWS_CERTIFICATE_P12" | Out-File -Encoding ascii -FilePath /tmp/certificate.p12
           # Decoding base64 and signing via signtool — placeholder, requires hardware token or AzureSignTool in real setup
-          Write-Host "Authenticode signing would run here (signtool sign /f /tmp/certificate.p12 /p $env:WINDOWS_CERTIFICATE_PASSWORD packages/vst3/build/**/*.vst3)"
+          Write-Host "Authenticode signing placeholder (requires hardware token or AzureSignTool)"
           Write-Host "::warning::Windows signing is stubbed — configure signtool with your certificate"
 
       # ── Installers / packaging — full runs only (issue #379). The PR leg
@@ -338,7 +342,7 @@ jobs:
 
       - name: Upload VST3 artifact
         if: github.event_name != 'pull_request'
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: openaxe-plugin-${{ matrix.os }}-vst3
           path: ${{ matrix.artifact_glob }}
@@ -346,7 +350,7 @@ jobs:
 
       - name: Upload extra artifacts (CLAP/AU on macOS)
         if: github.event_name != 'pull_request' && matrix.extra_artifacts != ''
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: openaxe-plugin-${{ matrix.os }}-extra
           path: ${{ matrix.extra_artifacts }}
@@ -354,7 +358,7 @@ jobs:
 
       - name: Upload installers
         if: github.event_name != 'pull_request' && always()
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: openaxe-plugin-${{ matrix.os }}-installers
           path: |
@@ -369,7 +373,7 @@ jobs:
 
       - name: Upload debug build-tree (CI triage only — not installable, see #292)
         if: github.event_name != 'pull_request' && always()
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: openaxe-plugin-${{ matrix.os }}-debug-build-tree
           path: openaxe-plugin-build-tree-*.tar.gz

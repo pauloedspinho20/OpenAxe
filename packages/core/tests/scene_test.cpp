@@ -164,6 +164,8 @@ void Randomize(Rig& rig, const std::vector<BlockKind>& kinds, std::mt19937& rng)
         if (IsShared(kinds[b], i)) continue;
         const auto info = *rig.engine.ParamInfo(id, i);
         if (std::strcmp(info.symbol, "model") == 0 || std::strcmp(info.symbol, "freeze") == 0) continue;
+        // A compressor's character is a hard switch, and clicks when scenes differ in it.
+        if (kinds[b] == BlockKind::kCompressor && std::strcmp(info.symbol, "character") == 0) continue;
         rig.engine.SetParam(id, i, info.min_value + mid(rng) * (info.max_value - info.min_value));
       }
       rig.engine.SetInputTrim(id, 0.5f + mid(rng));

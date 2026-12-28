@@ -514,8 +514,17 @@ describe('dataBundle', () => {
         }),
       )
       for (const store of LEGACY_STORES) await kvPut(store, { id: 'old' })
+      const cacheNames = new Set(['webllm/model', 'webllm/wasm', 'other'])
+      vi.stubGlobal('caches', {
+        keys: async () => [...cacheNames],
+        delete: async (name: string) => cacheNames.delete(name),
+      })
+      localStorage.setItem('openaxe:ai:modelTier', 'quality')
       await deleteAllData({ signOutTone3000: false })
+      vi.unstubAllGlobals()
 
+      expect([...cacheNames]).toEqual(['other'])
+      expect(localStorage.getItem('openaxe:ai:modelTier')).toBeNull()
       expect(await listPresets()).toEqual([])
       for (const store of LEGACY_STORES) expect(await kvGetAll(store)).toEqual([])
       expect(await getAssetCacheStats()).toEqual({ count: 0, bytes: 0 })

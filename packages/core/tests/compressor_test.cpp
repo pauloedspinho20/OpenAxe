@@ -6,6 +6,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstdio>
 #include <string>
 #include <vector>
 
@@ -15,8 +16,97 @@ using openaxe::dsp::Compressor;
 
 namespace {
 
+constexpr int kCharacter = 6;
+constexpr int kSidechainHpf = 8;
+constexpr double kRate = 48000.0;
+const char* const kCharacterNames[] = {"clean", "opto", "fet", "varimu"};
+
+struct Tone {
+  double hz;
+  double amplitude;
+};
+
+struct Rendered {
+  std::vector<float> out;  // left channel
+  double reduction_db;     // average over the last half
+};
+
+// One second of the tones through the default 4:1 setup.
+Rendered Render(Compressor& comp, const std::vector<Tone>& tones) {
+  constexpr int kBlock = 128;
+  constexpr int kBlocks = 375;
+  Rendered r{std::vector<float>(static_cast<size_t>(kBlock * kBlocks)), 0.0};
+  std::vector<float> in(kBlock), right(kBlock);
+  for (int b = 0; b < kBlocks; ++b) {
+    for (int i = 0; i < kBlock; ++i) {
+      double x = 0.0;
+      for (const Tone& t : tones) {
+        x += t.amplitude * std::sin(2.0 * M_PI * t.hz * (b * kBlock + i) / kRate);
+      }
+      in[static_cast<size_t>(i)] = static_cast<float>(x);
+    }
+    const float* in_ptrs[2] = {in.data(), in.data()};
+    float* out_ptrs[2] = {&r.out[static_cast<size_t>(b * kBlock)], right.data()};
+    comp.Process(in_ptrs, out_ptrs, kBlock);
+    if (b >= kBlocks / 2) r.reduction_db -= comp.GetGainReductionDb() / (kBlocks - kBlocks / 2);
+  }
+  return r;
+}
+
+Rendered Render(int character, float sidechain_hz, const std::vector<Tone>& tones) {
+  Compressor comp;
+  comp.Reset(kRate);
+  comp.SetParam(kCharacter, static_cast<float>(character));
+  comp.SetParam(kSidechainHpf, sidechain_hz);
+  return Render(comp, tones);
+}
+
+// A bass low E (41 Hz) drives the gain reduction on its own. With the detector's
+// high-pass on it hardly does, and a note well above the cutoff still compresses.
+void TestSidechainHpfIgnoresLowNotes() {
+  const std::vector<Tone> low = {{41.2, 0.25}};
+  const std::vector<Tone> high = {{1000.0, 0.25}};
+  for (int c = 0; c < 4; ++c) {
+    const double low_off = Render(c, 20.0f, low).reduction_db;
+    const double low_on = Render(c, 200.0f, low).reduction_db;
+    const double high_off = Render(c, 20.0f, high).reduction_db;
+    const double high_on = Render(c, 200.0f, high).reduction_db;
+    std::printf("%-7s low E: %.2f -> %.2f dB of reduction, 1 kHz: %.2f -> %.2f dB\n", kCharacterNames[c],
+                low_off, low_on, high_off, high_on);
+    OPENAXE_EXPECT(low_off > 1.0);
+    OPENAXE_EXPECT(low_on < 0.1);
+    OPENAXE_EXPECT(high_off > 1.0);
+    OPENAXE_EXPECT(std::fabs(high_on - high_off) < 0.3);
+  }
+}
+
+// The filter is in the detector only: below the threshold the low note itself
+// comes out exactly as it went in.
+void TestSidechainHpfLeavesTheSoundAlone() {
+  const std::vector<Tone> quiet = {{41.2, 0.01}};
+  for (int c = 0; c < 4; ++c) {
+    OPENAXE_EXPECT(Render(c, 200.0f, quiet).out == Render(c, 20.0f, quiet).out);
+  }
+}
+
+// At the bottom of its range it is out of the path, bit for bit.
+void TestSidechainHpfOffIsBitIdentical() {
+  const std::vector<Tone> chord = {{41.2, 0.4}, {196.0, 0.2}, {1000.0, 0.1}};
+  for (int c = 0; c < 4; ++c) {
+    Compressor untouched;
+    untouched.Reset(kRate);
+    untouched.SetParam(kCharacter, static_cast<float>(c));
+    Compressor off;
+    off.Reset(kRate);
+    off.SetParam(kCharacter, static_cast<float>(c));
+    off.SetParam(kSidechainHpf, 200.0f);
+    off.SetParam(kSidechainHpf, 20.0f);
+    OPENAXE_EXPECT(Render(untouched, chord).out == Render(off, chord).out);
+  }
+}
+
 void TestParamCountAndInfo() {
-  OPENAXE_EXPECT(Compressor::ParamCount() == 8);
+  OPENAXE_EXPECT(Compressor::ParamCount() == 9);
   const auto& threshold = Compressor::GetParamInfo(0);
   OPENAXE_EXPECT(std::string(threshold.symbol) == "threshold");
   const auto& character = Compressor::GetParamInfo(6);
@@ -26,6 +116,10 @@ void TestParamCountAndInfo() {
   const auto& mix = Compressor::GetParamInfo(7);
   OPENAXE_EXPECT(std::string(mix.symbol) == "mix");
   OPENAXE_EXPECT(mix.min_value == 0.0f && mix.max_value == 1.0f);
+  // Last, so automation recorded against the older params keeps its index.
+  const auto& sidechain = Compressor::GetParamInfo(kSidechainHpf);
+  OPENAXE_EXPECT(std::string(sidechain.symbol) == "sidechain_hpf");
+  OPENAXE_EXPECT(Compressor().GetParam(kSidechainHpf) == sidechain.min_value);
 }
 
 void TestGetSetEveryParam() {
@@ -111,6 +205,9 @@ int main() {
   TestGetSetEveryParam();
   TestLoudSineIsCompressed();
   TestQuietSignalIsNotCompressed();
+  TestSidechainHpfIgnoresLowNotes();
+  TestSidechainHpfLeavesTheSoundAlone();
+  TestSidechainHpfOffIsBitIdentical();
 
   return openaxe::test::g_failures == 0 ? 0 : 1;
 }
