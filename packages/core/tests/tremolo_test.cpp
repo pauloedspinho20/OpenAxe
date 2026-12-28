@@ -3,9 +3,11 @@
 // passthrough, and that harmonic mode's band split is complementary and
 // actually opposed. Hand-written DSP (issue #268), no vendor dependency.
 #include "openaxe/dsp/tremolo.h"
+#include "openaxe/engine.h"
 
 #include <algorithm>
 #include <cmath>
+#include <cstdio>
 #include <string>
 #include <vector>
 
@@ -16,7 +18,18 @@ using openaxe::dsp::Tremolo;
 namespace {
 
 void TestParamCountAndInfo() {
-  OPENAXE_EXPECT(Tremolo::ParamCount() == 5);
+  const char* symbols[] = {"rate", "depth", "shape", "stereo", "mode", "mix", "bias", "crossover"};
+  OPENAXE_EXPECT(Tremolo::ParamCount() == 8);
+  for (int i = 0; i < Tremolo::ParamCount(); ++i) {
+    OPENAXE_EXPECT(std::string(Tremolo::GetParamInfo(i).symbol) == symbols[i]);
+  }
+  // Hosts store automation by index: the engine's own Mix stays at 5 (#625).
+  openaxe::engine::AudioEngine engine;
+  const auto id = engine.AddBlock(openaxe::graph::BlockKind::kTremolo, 0, 0);
+  OPENAXE_EXPECT(engine.ParamCount(id) == Tremolo::ParamCount());
+  OPENAXE_EXPECT(engine.GetParam(id, 5) == 0.4f);
+  OPENAXE_EXPECT(engine.GetParam(id, 6) == 0.0f);
+  OPENAXE_EXPECT(engine.GetParam(id, 7) == 800.0f);
   const auto& rate = Tremolo::GetParamInfo(0);
   OPENAXE_EXPECT(std::string(rate.symbol) == "rate");
   const auto& shape = Tremolo::GetParamInfo(2);
@@ -163,9 +176,81 @@ void TestHarmonicModeWorksImmediatelyAfterConstruction() {
   OPENAXE_EXPECT(std::isfinite(rms) && rms > 0.1);
 }
 
+// The gain Normal mode applies at 1 Hz and full depth, over one cycle.
+std::vector<float> GainCurve(float bias, int shape) {
+  Tremolo trem;
+  trem.Reset(48000.0);
+  trem.SetParam(0, 1.0f);
+  trem.SetParam(1, 1.0f);
+  trem.SetParam(2, static_cast<float>(shape));
+  trem.SetParam(6 /* bias */, bias);
+  std::vector<float> in(48000, 1.0f), l(48000), r(48000);
+  const float* ip[2] = {in.data(), in.data()};
+  float* op[2] = {l.data(), r.data()};
+  trem.Process(ip, op, 48000);
+  return l;
+}
+
+// Bias changes how long the sound stays loud, not how far it swings (#625).
+void TestBiasLeansTheWave() {
+  for (int shape = 0; shape < 2; ++shape) {
+    for (float bias : {-1.0f, -0.5f, 0.0f, 0.5f, 1.0f}) {
+      const auto gain = GainCurve(bias, shape);
+      const auto [lo, hi] = std::minmax_element(gain.begin(), gain.end());
+      const double loud =
+          static_cast<double>(std::count_if(gain.begin(), gain.end(), [](float g) { return g > 0.5f; })) / 48000.0;
+      std::printf("shape %d, bias %+.1f: loud %.0f%% of the cycle\n", shape, static_cast<double>(bias), loud * 100.0);
+      OPENAXE_EXPECT(*lo < 0.001f && *hi > 0.999f);
+      if (bias == 0.0f) OPENAXE_EXPECT(std::fabs(loud - 0.5) < 0.01);
+      if (bias >= 0.5f) OPENAXE_EXPECT(loud > 0.6);
+      if (bias <= -0.5f) OPENAXE_EXPECT(loud < 0.4);
+    }
+  }
+}
+
+// How deep harmonic mode's two bands swing at one frequency. At the crossover
+// they are equal and take turns, so the level hardly moves.
+float HarmonicSwingDb(float freq, float crossover) {
+  Tremolo trem;
+  trem.Reset(48000.0);
+  trem.SetParam(0, 1.0f);
+  trem.SetParam(1, 1.0f);
+  trem.SetParam(4, 1.0f);
+  trem.SetParam(7 /* crossover */, crossover);
+  std::vector<float> in(96000), l(96000), r(96000);
+  for (size_t i = 0; i < in.size(); ++i) {
+    in[i] = static_cast<float>(std::sin(6.283185307 * freq * static_cast<double>(i) / 48000.0));
+  }
+  const float* ip[2] = {in.data(), in.data()};
+  float* op[2] = {l.data(), r.data()};
+  trem.Process(ip, op, 96000);
+  float lo = 10.0f, hi = 0.0f;
+  for (size_t at = 48000; at < 96000; at += 480) {
+    float peak = 0.0f;
+    for (size_t i = at; i < at + 480; ++i) peak = std::max(peak, std::fabs(l[i]));
+    lo = std::min(lo, peak);
+    hi = std::max(hi, peak);
+  }
+  return 20.0f * std::log10(hi / lo);
+}
+
+void TestCrossoverMoves() {
+  for (float hz : {300.0f, 800.0f, 1800.0f}) {
+    const float at = HarmonicSwingDb(hz, hz);
+    const float below = HarmonicSwingDb(hz / 3.0f, hz), above = HarmonicSwingDb(hz * 3.0f, hz);
+    std::printf("crossover %.0f Hz: swing %.1f dB there, %.1f dB at a third, %.1f dB at three times\n",
+                static_cast<double>(hz), static_cast<double>(at), static_cast<double>(below),
+                static_cast<double>(above));
+    OPENAXE_EXPECT(at < 4.0f);
+    OPENAXE_EXPECT(below > at + 4.0f && above > at + 4.0f);
+  }
+}
+
 }  // namespace
 
 int main() {
+  TestBiasLeansTheWave();
+  TestCrossoverMoves();
   TestParamCountAndInfo();
   TestGetSetEveryParam();
   TestFullDepthModulatesAmplitude();

@@ -111,7 +111,7 @@ void TestEndToEndDsparkRig() {
   // (mode + 10 gains) and, after mix, the output level, slopes and band types (#644)
   OPENAXE_EXPECT(openaxe_block_param_count(graph, eq) == 31);
   OPENAXE_EXPECT(openaxe_block_param_count(graph, gate) == 7);
-  OPENAXE_EXPECT(openaxe_block_param_count(graph, tremolo) == 6);
+  OPENAXE_EXPECT(openaxe_block_param_count(graph, tremolo) == 8);
 
   const char* name = nullptr;
   OPENAXE_EXPECT(openaxe_block_param_info(graph, compressor, 0, &name, nullptr, nullptr, nullptr,
