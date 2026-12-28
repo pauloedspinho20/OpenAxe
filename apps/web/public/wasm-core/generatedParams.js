@@ -99,7 +99,16 @@ export const FLANGER_PARAMS = Object.freeze({
 
 export const PHASER_PARAMS = Object.freeze({ rate: 0, script: 1 })
 
-export const TREMOLO_PARAMS = Object.freeze({ rate: 0, depth: 1, shape: 2, stereo: 3, mode: 4 })
+export const TREMOLO_PARAMS = Object.freeze({
+  rate: 0,
+  depth: 1,
+  shape: 2,
+  stereo: 3,
+  mode: 4,
+  mix: 5,
+  bias: 6,
+  crossover: 7,
+})
 
 export const RINGMOD_PARAMS = Object.freeze({ frequency: 0, drive: 1 })
 

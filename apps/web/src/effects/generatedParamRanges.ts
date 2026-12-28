@@ -112,6 +112,9 @@ export const PARAM_RANGES = Object.freeze({
     shape: { min: 0, max: 2 },
     stereo: { min: 0, max: 1 },
     mode: { min: 0, max: 1 },
+    mix: { min: 0, max: 1 },
+    bias: { min: -1, max: 1 },
+    crossover: { min: 250, max: 2000 },
   }),
   'ring-mod': Object.freeze({ frequency: { min: 20, max: 2000 }, drive: { min: 0, max: 1 } }),
   filter: Object.freeze({

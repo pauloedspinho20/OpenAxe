@@ -1088,7 +1088,7 @@
       "group": "effects",
       "selector": "[role=\"dialog\"][aria-label=\"Tremolo Details\"]",
       "padding": 16,
-      "alt": "Tremolo Details console showing waveform, rate, depth and stereo pan",
+      "alt": "Tremolo Details console showing rate, depth, bias, waveform, stereo pan and harmonic type",
       "spots": [
         {
           "file": "apps/landing/src/content/docs/effects/tremolo.mdx",

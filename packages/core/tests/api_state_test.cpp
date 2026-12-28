@@ -382,7 +382,7 @@ int main() {
     OPENAXE_EXPECT(openaxe_block_param_count(g, 0) == 6);   // chorus (incl. stereo) + mix
     OPENAXE_EXPECT(GetParamBySymbol(g, 0, "rate") == 1.5f);
     OPENAXE_EXPECT(GetParamBySymbol(g, 0, "depth") == 0.7f);
-    OPENAXE_EXPECT(openaxe_block_param_count(g, 1) == 6);   // tremolo + mix (stereo+mode)
+    OPENAXE_EXPECT(openaxe_block_param_count(g, 1) == 8);   // tremolo, mix included
     OPENAXE_EXPECT(openaxe_is_bypassed(g, 1) == 1);
     {
       // The untouched rate stands - compared against a fresh tremolo rather
