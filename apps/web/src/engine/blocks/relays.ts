@@ -56,15 +56,24 @@ export interface RelayBlock {
 export const isSendKind = (kind: BlockKind): boolean => kind === 'send'
 export const isReturnKind = (kind: BlockKind): boolean => kind === 'return'
 export const isRelayKind = (kind: BlockKind): boolean => isSendKind(kind) || isReturnKind(kind)
+/**
+ * The kinds that can listen to a Send instead of their own input (issue #723), a
+ * key: the core's `graph::HasKeyInput`. Their `relayLink` is the bus they listen
+ * to, 0 or absent meaning their own input.
+ */
+export const hasKeyInput = (kind: BlockKind): boolean =>
+  kind === 'noise-gate' || kind === 'compressor'
 
 function intParam(params: EffectParams, key: string): number {
   const value = params[key]
   return typeof value === 'number' && Number.isInteger(value) && value > 0 ? value : 0
 }
 
-/** A Send's bus, the bus a Return reads (0 = unlinked), 0 for any other kind. */
+/** A Send's bus, the bus a Return or a key reads (0 = none), 0 for any other kind. */
 export function relayLinkOf(block: RelayBlock): number {
-  return isRelayKind(block.kind) ? intParam(block.params, RELAY_LINK_KEY) : 0
+  return isRelayKind(block.kind) || hasKeyInput(block.kind)
+    ? intParam(block.params, RELAY_LINK_KEY)
+    : 0
 }
 
 /** 0-based interface channels of a relay hardware code, or null for none/invalid. */
@@ -140,9 +149,16 @@ export function returnsReading<T extends RelayBlock>(blocks: readonly T[], send:
   return blocks.filter((b) => isReturnKind(b.kind) && relayLinkOf(b) === bus)
 }
 
+/** Every block that listens to the given Send as its key. */
+export function keyedBy<T extends RelayBlock>(blocks: readonly T[], send: RelayBlock): T[] {
+  const bus = relayLinkOf(send)
+  if (!isSendKind(send.kind) || bus <= 0) return []
+  return blocks.filter((b) => hasKeyInput(b.kind) && relayLinkOf(b) === bus)
+}
+
 /**
  * The bus a newly placed Return links to: the most recently created Send
- * (highest bus) that no Return reads yet, or 0 when every Send is taken. This
+ * (highest bus) that nothing reads yet, or 0 when every Send is taken. This
  * makes the common one-pair case need no clicks at all.
  */
 export function autoLinkBus(blocks: readonly RelayBlock[]): number {
@@ -151,7 +167,9 @@ export function autoLinkBus(blocks: readonly RelayBlock[]): number {
     // A Send already playing out of the interface is spoken for too.
     if (!isSendKind(b.kind) || relayHardwareOf(b) !== 0) continue
     const bus = relayLinkOf(b)
-    if (bus > best && returnsReading(blocks, b).length === 0) best = bus
+    if (bus <= best || returnsReading(blocks, b).length > 0 || keyedBy(blocks, b).length > 0)
+      continue
+    best = bus
   }
   return best
 }
@@ -187,8 +205,8 @@ export function relayLabel(block: RelayBlock, blocks: readonly RelayBlock[]): st
 /**
  * Bring a loaded rig's relays up to date: legacy pair kinds become `send` /
  * `return` with their pair number as the link, every Send gets a unique bus,
- * every Return a unique display index, and a Return whose bus no Send owns
- * starts unlinked. Blocks that need no change are returned as-is (same
+ * every Return a unique display index, and a Return or key whose bus no Send
+ * owns starts unlinked. Blocks that need no change are returned as-is (same
  * object), so a modern rig round-trips untouched.
  */
 export function normalizeRelays<T extends RelayBlock>(blocks: readonly T[]): T[] {
@@ -223,6 +241,9 @@ export function normalizeRelays<T extends RelayBlock>(blocks: readonly T[]): T[]
   })
 
   return withSends.map((b) => {
+    if (hasKeyInput(b.kind) && relayLinkOf(b) > 0 && !buses.has(relayLinkOf(b))) {
+      return { ...b, params: { ...b.params, [RELAY_LINK_KEY]: 0 } }
+    }
     if (!isReturnKind(b.kind)) return b
     const link = relayLinkOf(b)
     const index = intParam(b.params, RELAY_INDEX_KEY)
@@ -355,4 +376,53 @@ export function relayLinkChoices(
     }
   }
   return { value: RELAY_NONE, options: [] }
+}
+
+interface RelayEdge {
+  from: { blockId: string }
+  to: { blockId: string }
+}
+
+/** Every block the given one reaches, through cables and from Sends to their Returns. */
+function blocksAfter(
+  id: string,
+  blocks: readonly RelayBlock[],
+  edges: readonly RelayEdge[],
+): Set<string> {
+  const after = new Set([id])
+  for (const reached of after) {
+    for (const e of edges) if (e.from.blockId === reached) after.add(e.to.blockId)
+    const block = blocks.find((b) => b.id === reached)
+    if (block) for (const r of returnsReading(blocks, block)) after.add(r.id)
+  }
+  return after
+}
+
+/**
+ * The Key select of a gate or compressor (issue #723): its own input, or one of
+ * the Sends by block id. A Send the block itself feeds is shown but can't be
+ * picked, since the core would fall back to the block's own input.
+ */
+export function keyChoices(
+  block: RelayBlock,
+  blocks: readonly RelayBlock[],
+  edges: readonly RelayEdge[],
+): { value: string; options: RelayLinkOption[] } {
+  const sends = blocks
+    .filter((b) => isSendKind(b.kind))
+    .sort((a, b) => relayNumber(a) - relayNumber(b))
+  const after = blocksAfter(block.id, blocks, edges)
+  const options: RelayLinkOption[] = [{ value: RELAY_NONE, label: 'Own input' }]
+  for (const s of sends) {
+    const label = relayLabel(s, blocks) ?? 'Send'
+    options.push(
+      after.has(s.id)
+        ? { value: s.id, label: `${label} (after this block)`, disabled: true }
+        : { value: s.id, label },
+    )
+  }
+  if (sends.length === 0) {
+    options.push({ value: RELAY_MULTIPLE, label: 'Add a Send to use it here', disabled: true })
+  }
+  return { value: sendForBus(blocks, relayLinkOf(block))?.id ?? RELAY_NONE, options }
 }

@@ -27,10 +27,14 @@ const SPEED_MAP: Record<string, number> = { stop: 0, chorale: 1, tremolo: 2 }
 const SHAPE_MAP: Record<string, number> = { sine: 0, triangle: 1, square: 2 }
 // Delay's ping-pong routing (#314) - orthogonal to its `model` character.
 const STEREO_MODE_MAP: Record<string, number> = { stereo: 0, 'ping-pong': 1 }
+// Its Tape model's tape (#322). Core's preset loader has the same names.
+const TAPE_TYPE_MAP: Record<string, number> = { classic: 0, machine: 1 }
 // Phaser's Script switch (#317) - the EVH pedal's Script/Block voices.
 const SCRIPT_MAP: Record<string, number> = { script: 1, block: 0 }
 // Flanger's feedback polarity (#624). Core's preset loader has the same names.
 const POLARITY_MAP: Record<string, number> = { positive: 0, negative: 1 }
+// Flanger's through-zero mode (#624), named the same in core's preset loader.
+const THROUGH_ZERO_MAP: Record<string, number> = { off: 0, add: 1, cancel: 2 }
 const CHARACTER_MAP: Record<string, number> = { clean: 0, opto: 1, fet: 2, varimu: 3 }
 
 // `mode` is shared by three kinds with different enums, so it keys off kind.
@@ -67,10 +71,14 @@ function enumFor(kind: BlockKind, key: string): Record<string, number> | undefin
       return SHAPE_MAP
     case 'stereo_mode':
       return STEREO_MODE_MAP
+    case 'tape_type':
+      return TAPE_TYPE_MAP
     case 'script':
       return SCRIPT_MAP
     case 'polarity':
       return POLARITY_MAP
+    case 'through_zero':
+      return THROUGH_ZERO_MAP
     case 'character':
       return CHARACTER_MAP
     case 'mode':

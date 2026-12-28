@@ -5,6 +5,7 @@
 // converges to the tremolo AM range. No vendored dependency - builds
 // unconditionally.
 #include "openaxe/dsp/rotary.h"
+#include "openaxe/engine.h"
 
 #include <algorithm>
 #include <cmath>
@@ -21,9 +22,16 @@ namespace {
 constexpr float kSr = 48000.0f;
 
 void TestParamCountAndInfo() {
-  OPENAXE_EXPECT(Rotary::ParamCount() == 7);
+  // Hosts store automation by index: the engine's own Mix stays at 7 (#620).
+  openaxe::engine::AudioEngine engine;
+  const auto id = engine.AddBlock(openaxe::graph::BlockKind::kRotary, 0, 0);
+  OPENAXE_EXPECT(engine.ParamCount(id) == Rotary::ParamCount());
+  OPENAXE_EXPECT(engine.GetParam(id, 7) == 0.4f);
+  OPENAXE_EXPECT(engine.GetParam(id, 8) == 180.0f);
+  OPENAXE_EXPECT(Rotary::ParamCount() == 9);
   const char* expected[] = {"speed",        "drive",     "horn_level", "drum_level",
-                            "mic_distance", "crossover", "velocity"};
+                            "mic_distance", "crossover", "velocity",   "mix",
+                            "spread"};
   for (int i = 0; i < Rotary::ParamCount(); ++i) {
     const auto& info = Rotary::GetParamInfo(i);
     OPENAXE_EXPECT(std::string(info.symbol) == expected[i]);
@@ -275,9 +283,88 @@ void TestStereoDopplerProducesWideImage() {
   OPENAXE_EXPECT(side_sq > mid_sq * 0.05);
 }
 
+// Mic Spread is the angle between the mics (#620). The right one hears each beat
+// of the rotor that much later or earlier than the left, and at 0 they are one mic.
+void TestSpreadIsTheAngleBetweenTheMics() {
+  const auto shift = [](float spread) {
+    constexpr int kFrames = 48000 * 8;
+    Rotary r;
+    r.SetParam(0, 2.0f);  // Tremolo: the horn turns 6.8 times a second
+    r.SetParam(1, 0.0f);
+    r.SetParam(3, 0.0f);  // horn only
+    r.SetParam(4, 0.0f);
+    r.SetParam(8, spread);
+    r.Reset(kSr);
+    std::vector<float> in(kFrames), l(kFrames), rr(kFrames);
+    for (int i = 0; i < kFrames; ++i) in[static_cast<size_t>(i)] = 0.3f * std::sin(6.28318530718f * 3000.0f * static_cast<float>(i % 48000) / kSr);
+    const float* ip[2] = {in.data(), in.data()};
+    float* op[2] = {l.data(), rr.data()};
+    r.Process(ip, op, kFrames);
+    // Phase of the level swing at the horn's rate, over whole turns once it is up to speed.
+    const auto phase = [&](const std::vector<float>& x) {
+      double re = 0.0, im = 0.0;
+      const int from = kFrames - 5 * 48000;  // 34 turns
+      for (int i = from; i < kFrames; ++i) {
+        const double level = std::fabs(static_cast<double>(x[static_cast<size_t>(i)]));
+        const double w = 6.283185307179586 * 6.8 * i / 48000.0;
+        re += level * std::cos(w);
+        im += level * std::sin(w);
+      }
+      return std::atan2(im, re) * 180.0 / 3.14159265358979;
+    };
+    double apart = std::fabs(phase(l) - phase(rr));
+    if (apart > 180.0) apart = 360.0 - apart;
+    if (spread == 0.0f) OPENAXE_EXPECT(l == rr);
+    return apart;
+  };
+  for (const float spread : {0.0f, 45.0f, 90.0f, 135.0f, 180.0f}) {
+    const double apart = shift(spread);
+    std::printf("mic spread %.0f: the swings are %.1f degrees apart\n", static_cast<double>(spread), apart);
+    OPENAXE_EXPECT(std::fabs(apart - static_cast<double>(spread)) < 5.0);
+  }
+}
+
+// Turning Mic Spread end to end under a held note must not click.
+void TestSpreadTurnsSmoothly() {
+  constexpr int kBlock = 128, kFrames = 48000 * 4 / kBlock * kBlock, kAt = kFrames - 24000 / kBlock * kBlock;
+  const auto roughest = [&](float from, float to) {
+    openaxe::engine::AudioEngine engine;
+    const auto id = engine.AddBlock(openaxe::graph::BlockKind::kRotary, 0, 0);
+    engine.Connect(openaxe::engine::kInRailId, 0, id, 0);
+    engine.Connect(id, 0, openaxe::engine::kOutRailId, 0);
+    engine.SetParam(id, 0, 2.0f);
+    engine.SetParam(id, 1, 0.0f);
+    engine.SetParam(id, 7, 1.0f);
+    engine.SetParam(id, 8, from);
+    engine.Reset(kSr, kBlock);
+    std::vector<float> in(kFrames), l(kFrames), r(kFrames);
+    for (int i = 0; i < kFrames; ++i) in[static_cast<size_t>(i)] = 0.3f * std::sin(6.28318530718f * 220.0f * static_cast<float>(i % 48000) / 48000.0f);
+    for (int at = 0; at < kFrames; at += kBlock) {
+      if (at == kAt) engine.SetParam(id, 8, to);
+      const float* ip[2] = {in.data() + at, in.data() + at};
+      float* op[2] = {l.data() + at, r.data() + at};
+      engine.Process(ip, 2, op, 2, kBlock);
+    }
+    float peak = 0.0f;
+    for (size_t i = static_cast<size_t>(kAt); i < r.size(); ++i) {
+      peak = std::max(peak, std::fabs(r[i] - 2.0f * r[i - 1] + r[i - 2]));
+    }
+    return peak;
+  };
+  const float steady = std::max(roughest(0.0f, 0.0f), roughest(180.0f, 180.0f));
+  for (const float from : {0.0f, 180.0f}) {
+    const float ratio = roughest(from, 180.0f - from) / steady;
+    std::printf("mic spread %.0f to %.0f at once: %.2fx the steady curvature\n", static_cast<double>(from),
+                static_cast<double>(180.0f - from), static_cast<double>(ratio));
+    OPENAXE_EXPECT(ratio < 2.0f);
+  }
+}
+
 }  // namespace
 
 int main() {
+  TestSpreadTurnsSmoothly();
+  TestSpreadIsTheAngleBetweenTheMics();
   TestParamCountAndInfo();
   TestGetSetEveryParam();
   TestVelocityTrimsRateButNotStop();

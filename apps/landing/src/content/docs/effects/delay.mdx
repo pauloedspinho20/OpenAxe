@@ -17,7 +17,9 @@ import EffectParams from '../../../components/EffectParams.astro'
 
 - **Digital**: clean, exact repeats.
 - **Analog**: bucket-brigade style; the repeats get darker and softer as they fade.
-- **Tape**: wow and flutter (**Wow Depth** and **Wow Rate**), a little low-end bump and saturation.
+- **Tape**: wow and flutter (**Wow Depth** and **Wow Rate**), a little low-end bump and saturation. **Tape** picks how it is made:
+  - **Classic**: a light, simple tape sound, and the default.
+  - **Machine**: a model of a tape recorder, inside the repeats. Each repeat is one more pass over the tape, so it loses a little more top end, and loud notes saturate more than quiet ones. It uses more CPU.
 
 **Mode** sets **Stereo** or **Ping-Pong**, where the repeats bounce between left and right; **Width** sets how far.
 

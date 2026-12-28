@@ -382,7 +382,7 @@ int main() {
     OPENAXE_EXPECT(openaxe_block_param_count(g, 0) == 6);   // chorus (incl. stereo) + mix
     OPENAXE_EXPECT(GetParamBySymbol(g, 0, "rate") == 1.5f);
     OPENAXE_EXPECT(GetParamBySymbol(g, 0, "depth") == 0.7f);
-    OPENAXE_EXPECT(openaxe_block_param_count(g, 1) == 6);   // tremolo + mix (stereo+mode)
+    OPENAXE_EXPECT(openaxe_block_param_count(g, 1) == 8);   // tremolo, mix included
     OPENAXE_EXPECT(openaxe_is_bypassed(g, 1) == 1);
     {
       // The untouched rate stands - compared against a fresh tremolo rather
@@ -421,9 +421,12 @@ int main() {
               "params": { "mode": "graphic", "graphic5_gain": 6, "low_slope": "24",
                           "band1_type": "notch", "band2_type": "high-shelf", "out_level": -3 } },
             { "id": "fl1", "kind": "flanger", "row": 3, "col": 3,
-              "params": { "feedback": 0.7, "mix": 0.3, "polarity": "negative" } },
+              "params": { "feedback": 0.7, "mix": 0.3, "polarity": "negative",
+                          "through_zero": "cancel" } },
             { "id": "fl2", "kind": "flanger", "row": 3, "col": 5,
-              "params": { "feedback": 0.7, "mix": 0.3 } }
+              "params": { "feedback": 0.7, "mix": 0.3 } },
+            { "id": "dly2", "kind": "delay", "row": 3, "col": 7,
+              "params": { "model": "tape", "tape_type": "machine", "mix": 0.6, "level": 0.8 } }
           ],
           "edges": [
             { "from": { "blockId": "IN", "port": 0 }, "to": { "blockId": "amp1", "port": 0 } },
@@ -483,8 +486,18 @@ int main() {
     // before it existed plays with positive feedback (#624).
     OPENAXE_EXPECT(GetParamBySymbol(legacy, 4, "polarity") == 1.0f);
     OPENAXE_EXPECT(GetParamBySymbol(legacy, 5, "polarity") == 0.0f);
+    OPENAXE_EXPECT(GetParamBySymbol(legacy, 4, "through_zero") == 2.0f);
+    OPENAXE_EXPECT(GetParamBySymbol(legacy, 5, "through_zero") == 0.0f);
+    OPENAXE_EXPECT(GetParamBySymbol(legacy, 5, "spread") == 0.0f);
     OPENAXE_EXPECT(GetParamBySymbol(legacy, 5, "feedback") == 0.7f);
     OPENAXE_EXPECT(GetParamBySymbol(legacy, 5, "mix") == 0.3f);
+
+    // delays = blocks 2 and 6: the same goes for the tape type, and Mix and Level
+    // keep the slots recorded automation knows (#322).
+    OPENAXE_EXPECT(GetParamBySymbol(legacy, 2, "tape_type") == 0.0f);
+    OPENAXE_EXPECT(GetParamBySymbol(legacy, 6, "tape_type") == 1.0f);
+    OPENAXE_EXPECT(openaxe_get_param(legacy, 6, 8) == 0.6f);
+    OPENAXE_EXPECT(openaxe_get_param(legacy, 6, 9) == 0.8f);
 
     // Rails wired through their grid names.
     OPENAXE_EXPECT(openaxe_is_master_muted(legacy) == 0);

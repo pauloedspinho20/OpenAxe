@@ -436,6 +436,11 @@ std::string SerializeState(const AudioEngine& engine, bool embed_assets) {
       }
     }
 
+    // The Send the gate or compressor listens to, when not its own input (#723).
+    if (graph::HasKeyInput(snap.kind)) {
+      if (const int key = engine.GetRelayLink(snap.id); key != 0) block.Set("relayLink", Value::Number(key));
+    }
+
     // Asset references / payloads (#120). Amp-family blocks carry their loaded
     // capture's .nam JSON; cab blocks their IR's WAV bytes. Written whenever
     // an asset is loaded: name/hash/path as relinkable references always,
@@ -956,6 +961,24 @@ void ApplySettings(AudioEngine& engine, BlockId id, graph::BlockKind kind, const
       }
       continue;
     }
+    if (kind == graph::BlockKind::kFlanger && key == "through_zero" && value.IsString()) {
+      const std::string& name = *value.AsString();
+      if (name == "off" || name == "add" || name == "cancel") {
+        SetParamBySymbol(engine, id, key, name == "off" ? 0.0f : name == "add" ? 1.0f : 2.0f);
+      } else {
+        ++outcome.stats.params_skipped;
+      }
+      continue;
+    }
+    if (kind == graph::BlockKind::kDelay && key == "tape_type" && value.IsString()) {
+      const std::string& name = *value.AsString();
+      if (name == "classic" || name == "machine") {
+        SetParamBySymbol(engine, id, key, name == "machine" ? 1.0f : 0.0f);
+      } else {
+        ++outcome.stats.params_skipped;
+      }
+      continue;
+    }
     if (!value.IsNumber()) {
       ++outcome.stats.params_skipped;  // booleans/strings have no core slot
       continue;
@@ -1178,7 +1201,7 @@ LoadOutcome LoadState(AudioEngine& engine, const char* json_text) {
       ++outcome.stats.blocks_skipped;  // a second Looper: the first one stays
       continue;
     }
-    if (graph::IsRelayKind(kind) && relay_link < 0) {
+    if ((graph::IsRelayKind(kind) || graph::HasKeyInput(kind)) && relay_link < 0) {
       if (const Value* link = entry.Find("relayLink"); link != nullptr && link->IsNumber()) {
         relay_link = static_cast<int>(link->AsNumber());
       }
@@ -1192,8 +1215,8 @@ LoadOutcome LoadState(AudioEngine& engine, const char* json_text) {
   // document order; give each its saved bus instead (the engine swaps buses
   // on a clash, and the targets are unique, so applying them in order lands
   // every Send on its own). A missing, invalid or duplicate bus gets a fresh
-  // number above every saved one. Returns keep their saved link when some
-  // Send owns it, else start unlinked.
+  // number above every saved one. Returns and keys keep their saved link when
+  // some Send owns it, else start unlinked.
   {
     std::vector<std::pair<BlockId, int>> sends;
     std::unordered_set<int> taken;
@@ -1212,7 +1235,7 @@ LoadOutcome LoadState(AudioEngine& engine, const char* json_text) {
     }
     for (const auto& [id, bus] : sends) engine.SetRelayLink(id, bus);
     for (const DocBlock& doc_block : placed) {
-      if (!graph::IsReturnKind(doc_block.kind)) continue;
+      if (!graph::IsReturnKind(doc_block.kind) && !graph::HasKeyInput(doc_block.kind)) continue;
       const int link = doc_block.relay_link;
       engine.SetRelayLink(doc_block.new_id, link > 0 && taken.contains(link) ? link : 0);
     }

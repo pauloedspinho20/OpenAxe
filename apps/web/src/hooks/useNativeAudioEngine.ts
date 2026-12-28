@@ -336,6 +336,8 @@ export function useNativeAudioEngine() {
           for (const m of meters) {
             rig.updateMeter(m.id, m.value)
             if (typeof m.input === 'number') rig.updateInputMeter(m.id, m.input)
+            if (typeof m.gainReduction === 'number') rig.updateGainReduction(m.id, m.gainReduction)
+            if (typeof m.gateGain === 'number') rig.updateGateGain(m.id, m.gateGain)
             if (m.inputs) rig.updateMixerInputMeters(m.id, m.inputs)
             if (m.bands) rig.updateBandGainReductions(m.id, m.bands)
           }

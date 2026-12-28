@@ -7,3 +7,6 @@
     {"Shape", "shape", 0.0f, 2.0f, "x"},
     {"Stereo", "stereo", 0.0f, 1.0f, ""},
     {"Mode", "mode", 0.0f, 1.0f, ""},
+    {"Mix", "mix", 0.0f, 1.0f, "x"},
+    {"Bias", "bias", -1.0f, 1.0f, "x"},
+    {"Crossover", "crossover", 250.0f, 2000.0f, "Hz"},

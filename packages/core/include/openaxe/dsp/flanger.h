@@ -9,7 +9,7 @@ namespace openaxe::dsp {
 // sweep ("jet plane" or "through-zero" flange when delay approaches zero).
 // Same delay-line backbone as Chorus but with shorter center delays
 // (0.1–3 ms vs 5–30 ms), higher feedback (up to 0.9), and no stereo phase
-// offset — a traditional flanger runs a single LFO across both channels.
+// offset by default — a traditional flanger runs a single LFO across both channels.
 //
 // This is a from-scratch C++ implementation (see chorus.h's doc comment
 // for why BYOD/LSP chorus/flanger code can't be compiled standalone).
@@ -21,11 +21,12 @@ namespace openaxe::dsp {
 //   - Delay: 0.1-3 ms - the shortest delay of the sweep (shorter = brighter)
 //   - Mix: stored here, applied by the engine
 //   - Polarity: 0 positive, 1 negative feedback (hollow, odd-harmonic comb)
+//   - Spread: 0-180 degrees - how far the right LFO runs ahead of the left
+//   - Through-Zero: 0 off, 1 add, 2 cancel - see AlignDry
 //
 // The LFO is a rounded triangle and the delay moves exponentially with it, so
 // the comb notches cover each octave in about the same time. The feedback loop
 // damps the highs, soft-clips and blocks DC, which keeps high settings bounded.
-// Through-zero flanging needs a delayed dry path and is not implemented.
 //
 // Like Chorus, this DSP always outputs the 100%-wet signal. BaseEffect
 // handles dry/wet blend via its own mix knob.
@@ -53,6 +54,12 @@ class Flanger {
   // size, so this does not allocate and is real-time safe.
   void Mute();
   void Process(const float* const* input, float* const* output, int num_frames);
+
+  // Through-zero needs the dry sound late, and the engine owns that. It passes the
+  // dry signal through here, in place, after each Process() of as many frames. Leaves
+  // it alone while Through-Zero is off. The late dry is not reported as latency: it
+  // follows the Delay and Depth knobs, by 5 ms at most.
+  void AlignDry(float* left, float* right, int num_frames);
 
   static int ParamCount();
   static const ParamInfo& GetParamInfo(int index);

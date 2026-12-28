@@ -8,6 +8,9 @@
 //     at 50% Mix it cut 800 Hz to silence (#723).
 //   - Fixed time-constant (4 ms) cosine-smoothed square-wave edges: punchy at
 //     slow rates, click-free at 20 Hz.
+//   - Bias leans the sine and triangle: positive holds the loud part and dips
+//     briefly, negative the other way round. The ends of the swing stay put, so
+//     Depth means the same. At 0 the wave is untouched.
 //   - Constructor initializes filters at 48 kHz so Harmonic mode works
 //     immediately even before an explicit Reset().
 //   - Branch-based phase wrap instead of per-sample libm std::fmod().
@@ -25,9 +28,17 @@ constexpr int kDepthParam = 1;
 constexpr int kShapeParam = 2;
 constexpr int kStereoParam = 3;
 constexpr int kModeParam = 4;
-constexpr int kParamCount = 5;
+// Hosts address params by index, so Mix keeps the slot it had when the engine
+// appended it, and what came later goes after it. The engine applies Mix; this
+// class only stores it.
+constexpr int kMixParam = Tremolo::kMixParam;
+constexpr int kBiasParam = kMixParam + 1;
+constexpr int kCrossoverParam = kMixParam + 2;
+constexpr int kParamCount = kCrossoverParam + 1;
+static_assert(kMixParam == kModeParam + 1);
 
-constexpr float kCrossoverHz = 800.0f;
+// At full Bias the middle of the swing sits 3 octaves off, at 8/9 or 1/9 of it.
+constexpr float kBiasOctaves = 3.0f;
 constexpr float kSquareEdgeSec = 0.004f;  // 4 ms click-free edge
 constexpr float kPi = 3.14159265359f;
 constexpr float kTwoPi = 6.28318530718f;
@@ -60,6 +71,13 @@ inline float ShapeValue(float phase, int shape, float square_slew_phase) {
   }
 }
 
+// Bends a wave in [-1, 1] towards its top (lean < 1) or its bottom (lean > 1),
+// keeping both ends where they are.
+inline float Lean(float wave, float lean) {
+  const float up = 0.5f * (1.0f + wave);
+  return 2.0f * up / (up + (1.0f - up) * lean) - 1.0f;
+}
+
 }  // namespace
 
 struct Tremolo::Impl {
@@ -68,6 +86,9 @@ struct Tremolo::Impl {
   int shape = 0;
   int stereo = 1;
   int mode = 0;  // 0 normal, 1 harmonic
+  float mix = 0.4f;
+  float bias = 0.0f;
+  float crossover = 800.0f;
   float sr = 48000.0f;
   float phase = 0.0f;
 
@@ -77,9 +98,13 @@ struct Tremolo::Impl {
   float lp_coeff = 0.0f;
   float lp_state[2] = {0.0f, 0.0f};
 
-  void ResetFilters() {
-    const float k = std::tan(kPi * kCrossoverHz / sr);
+  void SetCrossover() {
+    const float k = std::tan(kPi * crossover / sr);
     lp_coeff = k / (1.0f + k);
+  }
+
+  void ResetFilters() {
+    SetCrossover();
     lp_state[0] = lp_state[1] = 0.0f;
   }
 
@@ -109,6 +134,8 @@ void Tremolo::Process(const float* const* input, float* const* output, int num_f
   const int shape = impl_->shape;
   const int stereo = impl_->stereo;
   const int mode = impl_->mode;
+  const float bias = impl_->bias;
+  const float lean = std::exp2(-kBiasOctaves * bias);
   float phase = impl_->phase;
   const float inc = rate / sr;
   const float square_slew_phase = std::clamp(kSquareEdgeSec * rate, 1e-4f, 0.2f);
@@ -124,8 +151,12 @@ void Tremolo::Process(const float* const* input, float* const* output, int num_f
       if (phaseR >= 1.0f) phaseR -= 1.0f;
     }
 
-    const float modL = ShapeValue(base_phase, shape, square_slew_phase);
-    const float modR = ShapeValue(phaseR, shape, square_slew_phase);
+    float modL = ShapeValue(base_phase, shape, square_slew_phase);
+    float modR = ShapeValue(phaseR, shape, square_slew_phase);
+    if (bias != 0.0f) {
+      modL = Lean(modL, lean);
+      modR = Lean(modR, lean);
+    }
     const float gainL = 1.0f - depth * (1.0f - modL) * 0.5f;
     const float gainR = 1.0f - depth * (1.0f - modR) * 0.5f;
 
@@ -162,6 +193,9 @@ float Tremolo::GetParam(int index) const {
     case kShapeParam: return static_cast<float>(impl_->shape);
     case kStereoParam: return static_cast<float>(impl_->stereo);
     case kModeParam: return static_cast<float>(impl_->mode);
+    case kMixParam: return impl_->mix;
+    case kBiasParam: return impl_->bias;
+    case kCrossoverParam: return impl_->crossover;
     default: return 0.0f;
   }
 }
@@ -173,6 +207,15 @@ void Tremolo::SetParam(int index, float value) {
     case kShapeParam: impl_->shape = std::clamp(static_cast<int>(std::round(value)), 0, 2); break;
     case kStereoParam: impl_->stereo = value >= 0.5f ? 1 : 0; break;
     case kModeParam: impl_->mode = value >= 0.5f ? 1 : 0; break;
+    case kMixParam: impl_->mix = std::clamp(value, 0.0f, 1.0f); break;
+    case kBiasParam: impl_->bias = std::clamp(value, -1.0f, 1.0f); break;
+    case kCrossoverParam: {
+      const float hz = std::clamp(value, 250.0f, 2000.0f);
+      if (hz == impl_->crossover) break;
+      impl_->crossover = hz;
+      impl_->SetCrossover();
+      break;
+    }
     default: break;
   }
 }

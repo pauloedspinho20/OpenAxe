@@ -106,6 +106,43 @@ struct Compressor::Impl {
   double sample_rate = 48000.0;
   double sidechain_hz = kOpenHz;  // what the filter runs at now
   int settle_frames = 0;          // left before an open filter is switched out
+  bool keyed = false;
+
+  // Each character holds its gain reduction differently, so changing it makes the
+  // gain jump. What plays then is the input at the gain last heard, fading into
+  // the new character while that one settles.
+  static constexpr double kSwitchSeconds = 0.02;
+  int character = -1;  // playing now; -1 before the first Process()
+  int fade_left = 0;
+  int fade_frames = 1;
+  float last_gain = 1.0f;  // of the last sample heard
+  float held_gain = 1.0f;
+
+  void StartSwitch() {
+    const int wanted = static_cast<int>(dsp.GetParam(kCharacterParam));
+    if (wanted == character) return;
+    if (character >= 0) {
+      held_gain = last_gain;
+      fade_frames = std::max(1, static_cast<int>(kSwitchSeconds * sample_rate));
+      fade_left = fade_frames;
+    }
+    character = wanted;
+  }
+
+  void FinishSwitch(const float* const* input, float* const* output, int num_frames) {
+    for (int i = 0; i < num_frames && fade_left > 0; ++i, --fade_left) {
+      const float t = static_cast<float>(fade_left) / static_cast<float>(fade_frames);
+      const float held = t * t * (3.0f - 2.0f * t);
+      for (int ch = 0; ch < 2; ++ch) output[ch][i] += held * (held_gain * input[ch][i] - output[ch][i]);
+    }
+    // The channels are linked, so they share one gain. Silence tells nothing.
+    for (int i = num_frames - 1; i >= 0; --i) {
+      const float energy = input[0][i] * input[0][i] + input[1][i] * input[1][i];
+      if (energy < 1e-20f) continue;
+      last_gain = (input[0][i] * output[0][i] + input[1][i] * output[1][i]) / energy;
+      break;
+    }
+  }
 
   double SidechainTarget() const {
     const float hz = dsp.GetParam(kSidechainHpfParam);
@@ -123,7 +160,13 @@ struct Compressor::Impl {
     SetSidechain(SidechainTarget(), SidechainTarget() != kOpenHz);
   }
 
-  void Process(const float* const* input, float* const* output, int num_frames) {
+  void Process(const float* const* input, const float* const* key, float* const* output, int num_frames) {
+    StartSwitch();
+    if (keyed != (key != nullptr)) {
+      keyed = key != nullptr;
+      // FET listens to its own output, and to a key only when told to.
+      dsp.processor().setFeedbackKeyed(keyed);
+    }
     const double target = SidechainTarget();
     int done = 0;
     while (done < num_frames && sidechain_hz != target) {
@@ -131,23 +174,29 @@ struct Compressor::Impl {
       const double left = std::log(sidechain_hz / target) * std::exp(-n / (kGlideSeconds * sample_rate));
       SetSidechain(std::fabs(left) < 0.01 ? target : target * std::exp(left), true);
       settle_frames = static_cast<int>(kSettleSeconds * sample_rate);
-      ProcessSlice(input, output, done, n);
+      ProcessSlice(input, key, output, done, n);
       done += n;
     }
     if (target == kOpenHz && settle_frames > 0) {
       const int n = std::min(num_frames - done, settle_frames);
-      ProcessSlice(input, output, done, n);
+      ProcessSlice(input, key, output, done, n);
       done += n;
       settle_frames -= n;
       if (settle_frames == 0) SetSidechain(kOpenHz, false);
     }
-    ProcessSlice(input, output, done, num_frames - done);
+    ProcessSlice(input, key, output, done, num_frames - done);
+    FinishSwitch(input, output, num_frames);
   }
 
-  void ProcessSlice(const float* const* input, float* const* output, int offset, int n) {
+  void ProcessSlice(const float* const* input, const float* const* key, float* const* output, int offset, int n) {
     const float* in[2] = {input[0] + offset, input[1] + offset};
     float* out[2] = {output[0] + offset, output[1] + offset};
-    dsp.Process(in, out, n);
+    if (key) {
+      const float* key_in[2] = {key[0] + offset, key[1] + offset};
+      dsp.Process(in, out, n, key_in);
+    } else {
+      dsp.Process(in, out, n);
+    }
   }
 };
 
@@ -159,6 +208,9 @@ Compressor::~Compressor() = default;
 void Compressor::Reset(double sample_rate) {
   impl_->sample_rate = sample_rate;
   impl_->SnapSidechain();
+  impl_->character = -1;
+  impl_->fade_left = 0;
+  impl_->last_gain = 1.0f;
   impl_->dsp.Reset(sample_rate);
 }
 
@@ -168,7 +220,11 @@ void Compressor::Reset(double sample_rate) {
 // mix (for parallel compression) are applied. `character` swaps the detector/
 // ballistics model - Clean, Opto, FET, Varimu. Real-time safe.
 void Compressor::Process(const float* const* input, float* const* output, int num_frames) {
-  impl_->Process(input, output, num_frames);
+  impl_->Process(input, nullptr, output, num_frames);
+}
+
+void Compressor::Process(const float* const* input, const float* const* key, float* const* output, int num_frames) {
+  impl_->Process(input, key, output, num_frames);
 }
 
 // Param surface: threshold (dB), ratio (:1), attack (ms), release (ms), knee

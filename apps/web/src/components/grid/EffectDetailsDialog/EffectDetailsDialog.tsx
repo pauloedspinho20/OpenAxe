@@ -15,6 +15,8 @@ import { actionKey } from '../../../midi/actions'
 import { useMidiStore } from '../../../state/midiStore'
 import { useGraphStore } from '../../../state/graphStore'
 import { BlockSpectrum, blockSpectrumSource } from '../BlockSpectrum/BlockSpectrum'
+import { hasKeyInput } from '../../../engine/blocks/relays'
+import { KeySelect } from '../KeySelect/KeySelect'
 import { MixerPanel } from '../MixerPanel/MixerPanel'
 import { BlockPresetBar } from '../BlockPresetBar/BlockPresetBar'
 import { BandCurve } from '../BandCurve/BandCurve'
@@ -112,9 +114,10 @@ const RAW_DESCRIPTIONS: Readonly<Record<string, string>> = {
   in_low_cut: 'Input low cut.',
   algorithm: 'Plate algorithm variant.',
   program: 'Early-reflections program/preset.',
-  // Spring tank (ReverbAlgorithm::kSpring) - the only spring-specific symbol
+  // Spring tank (ReverbAlgorithm::kSpring) - the spring-specific symbols
   // the abstraction has no home for.
   drive: 'Input transducer drive. Higher = more spring "crunch" before the tank.',
+  drip: 'The wet, chirping attack of a surf guitar spring. 0 is off.',
 }
 
 /** Symbols that mean something else on one algorithm than RAW_DESCRIPTIONS says. */
@@ -427,6 +430,12 @@ function EffectDetailsDialogBody({
                           </div>
                         </div>
                       ))}
+
+                      {blockId && hasKeyInput(kind) && (
+                        <div className={styles.group}>
+                          <KeySelect blockId={blockId} />
+                        </div>
+                      )}
 
                       <div className={styles.group} data-tour="block-monitor">
                         <BlockMonitorControls
