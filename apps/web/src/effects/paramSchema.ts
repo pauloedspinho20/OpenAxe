@@ -1574,6 +1574,19 @@ export const EFFECT_PARAM_SCHEMAS: Record<EffectKind, ParamFieldSchema[]> = {
       defaultValue: 'digital',
     },
     {
+      key: 'tape_type',
+      label: 'Tape',
+      control: 'select',
+      options: [
+        { value: 'classic', label: 'Classic' },
+        { value: 'machine', label: 'Machine' },
+      ],
+      defaultValue: 'classic',
+      visible: (v) => v.model === 'tape',
+      description:
+        'Classic is a light, simple tape sound. Machine models a tape recorder: every repeat loses highs, and loud notes saturate. Uses more CPU.',
+    },
+    {
       // stereo_mode is a select in the UI over a plain numeric core param
       // (0 = Stereo, 1 = Ping-Pong), like model above. It is deliberately
       // independent of model, so any character can ping-pong (#314).

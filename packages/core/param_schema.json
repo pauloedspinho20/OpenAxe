@@ -1486,9 +1486,42 @@
             "mode": "exponential",
             "timeConstant": 0.03
           }
+        },
+        {
+          "symbol": "mix",
+          "label": "Mix",
+          "min": 0,
+          "max": 1,
+          "unit": "x",
+          "smoothing": {
+            "mode": "exponential",
+            "timeConstant": 0.03
+          }
+        },
+        {
+          "symbol": "level",
+          "label": "Level",
+          "min": 0,
+          "max": 1.5,
+          "unit": "x",
+          "smoothing": {
+            "mode": "exponential",
+            "timeConstant": 0.03
+          }
+        },
+        {
+          "symbol": "tape_type",
+          "label": "Tape",
+          "min": 0,
+          "max": 1,
+          "unit": "",
+          "smoothing": {
+            "mode": "none",
+            "timeConstant": 0
+          }
         }
       ],
-      "$comment": "stereo_mode (0 = Stereo, 1 = Ping-Pong) and width replace the separate ping-pong-delay kind (issue #314). They are orthogonal to `model`, so any character - digital, analog or tape - can ping-pong. Appended after wow_rate so the indices of the original six never move."
+      "$comment": "stereo_mode (0 = Stereo, 1 = Ping-Pong) and width replace the separate ping-pong-delay kind (issue #314). They are orthogonal to `model`, so any character - digital, analog or tape - can ping-pong. Appended after wow_rate so the indices of the original six never move. mix and level hold the slots the engine always appended them at, so tape_type (0 = Classic, 1 = Machine, issue #322) can follow without moving recorded automation."
     },
     "amp": {
       "cppFile": "engine_amp.cpp",

@@ -152,6 +152,9 @@ export const DELAY_PARAMS = Object.freeze({
   wow_rate: 5,
   stereo_mode: 6,
   width: 7,
+  mix: 8,
+  level: 9,
+  tape_type: 10,
 })
 
 export const AMP_PARAMS = Object.freeze({

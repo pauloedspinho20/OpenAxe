@@ -258,6 +258,9 @@ inline int EngineMixIndexFor(graph::BlockKind kind) {
 #if OPENAXE_BLOCK_FLANGER_COMPILED
   if (kind == graph::BlockKind::kFlanger) return dsp::Flanger::kMixParam;  // likewise
 #endif
+#if OPENAXE_BLOCK_DELAY_COMPILED
+  if (kind == graph::BlockKind::kDelay) return dsp::Delay::kMixParam;  // and its Level
+#endif
   return DspParamCountFor(kind);  // mix is appended after the DSP's table
 }
 // Per-family blend law for the engine mix (issue #383): the law is a property
@@ -324,7 +327,7 @@ inline bool NeedsEngineLevel(graph::BlockKind kind) {
   return false;
 }
 inline int EngineLevelIndexFor(graph::BlockKind kind) {
-  return DspParamCountFor(kind) + 1; // after mix
+  return EngineMixIndexFor(kind) + 1;  // after mix
 }
 
 // The five block kinds backed by a NAM capture. They are structurally
@@ -2064,7 +2067,7 @@ BlockId AudioEngine::AddBlock(graph::BlockKind kind, int row, int col) {
   if (NeedsEngineMix(kind)) {
     const int dspCount = DspParamCountFor(kind);
     const int mixIdx = EngineMixIndexFor(kind);
-    const int total = std::max(dspCount, mixIdx + 1) + (NeedsEngineLevel(kind) ? 1 : 0);
+    const int total = std::max(dspCount, mixIdx + (NeedsEngineLevel(kind) ? 2 : 1));
     state->Edit().lane.param_count.store(total, std::memory_order_relaxed);
     float defaultMix = 0.4f;
     if (NeedsEngineLevel(kind)) defaultMix = 0.1f;  // delay family, per user feedback
@@ -4953,7 +4956,7 @@ bool AudioEngine::PrepareLane(BlockState& state, int type) {
                            std::memory_order_relaxed);
   } else {
     lane.dsp.emplace<dsp::Delay>().SetModel(static_cast<dsp::Delay::Model>(type));
-    lane.param_count.store(dsp::Delay::ParamCount() + 2, std::memory_order_relaxed);  // Mix, Level
+    lane.param_count.store(dsp::Delay::ParamCount(), std::memory_order_relaxed);
   }
   if (max_block_size_ > 0) {
     std::visit(
@@ -6160,6 +6163,7 @@ void AudioEngine::SetDelayModel(BlockId id, dsp::Delay::Model model) {
     SelectType(*state, type);
     const auto view = state->Edit();
     for (int i = 0; i < dsp::Delay::ParamCount(); ++i) {
+      if (i == dsp::Delay::kMixParam || i == dsp::Delay::kLevelParam) continue;
       view.values[static_cast<size_t>(i)].store(view.lane.defaults[static_cast<size_t>(i)],
                                                 std::memory_order_relaxed);
     }
@@ -6190,15 +6194,6 @@ void AudioEngine::SetDelayModel(BlockId id, dsp::Delay::Model model) {
     }
   }
   delay->SetModel(model);
-  // Reset param_count in case it changes (it doesn't currently — same count
-  // for all models — but kept for parity with other model-switch methods).
-  // Include the engine mix/level if present.
-  if (NeedsEngineMix(state->kind)) {
-    const int total = dsp::Delay::ParamCount() + 1 + (NeedsEngineLevel(state->kind) ? 1 : 0);
-    state->Edit().lane.param_count.store(total, std::memory_order_relaxed);
-  } else {
-    state->Edit().lane.param_count.store(dsp::Delay::ParamCount(), std::memory_order_relaxed);
-  }
   SeedParamsFromDsp(*state);
   if (hadMix) {
     const int mixIdx = EngineMixIndexFor(state->kind);
