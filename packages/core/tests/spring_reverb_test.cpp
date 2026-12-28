@@ -21,6 +21,7 @@
 #include <cmath>
 #include <cstdio>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include "test_harness.h"
@@ -37,6 +38,7 @@ constexpr int kPredelay = 4;
 constexpr int kSpin = 5;
 constexpr int kWander = 6;
 constexpr int kDrive = 7;
+constexpr int kDrip = 10;
 
 constexpr float kSampleRate = 48000.0f;
 
@@ -102,7 +104,9 @@ float MeasureRt60(const std::vector<float>& v) {
 }
 
 void TestParamCountAndInfo() {
-  OPENAXE_EXPECT(SpringReverb::ParamCount() == 10);
+  OPENAXE_EXPECT(SpringReverb::ParamCount() == 11);
+  OPENAXE_EXPECT(std::string(SpringReverb::GetParamInfo(kDrip).symbol) == "drip");
+  OPENAXE_EXPECT(SpringReverb().GetParam(kDrip) == 0.0f);
   OPENAXE_EXPECT(std::string(SpringReverb::GetParamInfo(kDryLevel).symbol) == "dry_level");
   OPENAXE_EXPECT(std::string(SpringReverb::GetParamInfo(kDecay).symbol) == "decay");
   OPENAXE_EXPECT(std::string(SpringReverb::GetParamInfo(kHighCut).symbol) == "high_cut");
@@ -375,9 +379,118 @@ void TestPredelayHasNoStep() {
   }
 }
 
+// A band of `x` around `hz`, two octave-wide band-passes in a row.
+std::vector<double> Band(const std::vector<float>& x, double hz) {
+  std::vector<double> y(x.begin(), x.end());
+  const double w = 6.283185307179586 * hz / 48000.0, alpha = std::sin(w) / 2.8, a0 = 1.0 + alpha;
+  for (int pass = 0; pass < 2; ++pass) {
+    double x1 = 0.0, x2 = 0.0, y1 = 0.0, y2 = 0.0;
+    for (double& v : y) {
+      const double out = (alpha * (v - x2) + 2.0 * std::cos(w) * y1 - (1.0 - alpha) * y2) / a0;
+      x2 = x1; x1 = v; y2 = y1; y1 = out;
+      v = out;
+    }
+  }
+  return y;
+}
+
+// Issue #621: Drip makes the first echo a chirp, with the range just below 4 kHz
+// after the mids. It must not touch how loud the tank is or how long it rings.
+void TestDripIsAChirp() {
+  const auto in = Impulse(48000 * 3);
+  double first_lag = 0.0, last_lag = -1e9, first_level = 0.0, first_decay = 0.0;
+  for (const float drip : {0.0f, 0.25f, 0.5f, 1.0f}) {
+    SpringReverb r;
+    r.SetParam(kDrip, drip);
+    ConfigureWet(r, 2.0f, 0.0f, 0.0f, 0.0f, 100.0f);
+    std::vector<float> l, rr;
+    RenderBlocks(r, in, in, l, rr, 128);
+    double level = 0.0;
+    for (const float v : l) level += static_cast<double>(v) * static_cast<double>(v);
+    level = 10.0 * std::log10(level);
+    // Centre of the energy between the first echo (28 ms) and 88 ms.
+    const auto arrival = [&](double hz) {
+      const auto y = Band(l, hz);
+      double sum = 0.0, at = 0.0;
+      for (size_t i = 1200; i < 4200; ++i) {
+        sum += y[i] * y[i];
+        at += y[i] * y[i] * static_cast<double>(i);
+      }
+      return at / sum / 48.0;
+    };
+    const double lag = arrival(3800.0) - arrival(1000.0);
+    // Time from -5 to -25 dB of what is left to come, times three.
+    const auto y = Band(l, 1000.0);
+    std::vector<double> left(y.size() + 1, 0.0);
+    for (size_t i = y.size(); i-- > 0;) left[i] = left[i + 1] + y[i] * y[i];
+    const auto below = [&](double share) {
+      return static_cast<double>(std::find_if(left.begin(), left.end(), [&](double v) { return v < share * left[0]; }) -
+                                 left.begin());
+    };
+    const double decay = (below(std::pow(10.0, -2.5)) - below(std::pow(10.0, -0.5))) * 3.0 / 48000.0;
+    std::printf("drip %.2f: 3.8 kHz arrives %+.1f ms from 1 kHz, level %.2f dB, decay %.2f s\n",
+                static_cast<double>(drip), lag, level, decay);
+    if (drip == 0.0f) {
+      first_lag = lag;
+      first_level = level;
+      first_decay = decay;
+    }
+    OPENAXE_EXPECT(lag > last_lag);
+    OPENAXE_EXPECT(std::fabs(level - first_level) < 0.2);
+    OPENAXE_EXPECT(std::fabs(decay / first_decay - 1.0) < 0.05);
+    last_lag = lag;
+  }
+  OPENAXE_EXPECT(last_lag > first_lag + 6.0);
+}
+
+// The chain has memory and a knob, so it needs the same care as the rest: any
+// block size, silence after Mute(), and no click while Drip turns.
+void TestDripIsWellBehaved() {
+  const auto in = Tone(24000, 330.0f, 0.4f);
+  const auto render = [&](SpringReverb& r, int block, float from, float to) {
+    r.SetParam(kDrip, from);
+    ConfigureWet(r, 2.0f, 10.0f, 1.0f, 10.0f, 100.0f);
+    std::vector<float> l, rr;
+    const std::vector<float> head(in.begin(), in.begin() + 12288), tail(in.begin() + 12288, in.end());
+    RenderBlocks(r, head, head, l, rr, block);
+    r.SetParam(kDrip, to);
+    std::vector<float> l2, r2;
+    RenderBlocks(r, tail, tail, l2, r2, block);
+    l.insert(l.end(), l2.begin(), l2.end());
+    return l;
+  };
+  SpringReverb a, b;
+  OPENAXE_EXPECT(render(a, 128, 0.2f, 0.9f) == render(b, 512, 0.2f, 0.9f));
+
+  a.Mute();
+  const std::vector<float> silence(4800, 0.0f);
+  std::vector<float> l, r;
+  RenderBlocks(a, silence, silence, l, r, 128);
+  OPENAXE_EXPECT(std::all_of(l.begin(), l.end(), [](float v) { return v == 0.0f; }));
+
+  const auto roughest = [&](float from, float to) {
+    SpringReverb s;
+    const auto out = render(s, 128, from, to);
+    float peak = 0.0f;
+    for (size_t i = 11000; i < out.size(); ++i) {
+      peak = std::max(peak, std::fabs(out[i] - 2.0f * out[i - 1] + out[i - 2]));
+    }
+    return peak;
+  };
+  const float steady = std::max(roughest(0.0f, 0.0f), roughest(1.0f, 1.0f));
+  for (const auto& [from, to] : {std::pair{0.0f, 1.0f}, std::pair{1.0f, 0.0f}}) {
+    const float ratio = roughest(from, to) / steady;
+    std::printf("drip %.0f to %.0f at once: %.2fx the steady curvature\n", static_cast<double>(from),
+                static_cast<double>(to), static_cast<double>(ratio));
+    OPENAXE_EXPECT(ratio < 2.0f);
+  }
+}
+
 }  // namespace
 
 int main() {
+  TestDripIsAChirp();
+  TestDripIsWellBehaved();
   TestParamCountAndInfo();
   TestGetSetEveryParam();
   TestImpulseProducesFiniteDecayingTail();

@@ -32,6 +32,10 @@ namespace openaxe::dsp {
 // transducer/spring-tank has at high levels. An 85 Hz high-pass after it stands in
 // for the transducer's low end and keeps DC out of the loops.
 //
+// `drip` (#621) is off by default. It runs the tank's input through up to 80 more
+// allpasses, stretched so that the range just below 4 kHz comes last, as on a real
+// spring: the transient turns into a chirp. Level and decay time stay put.
+//
 // The pre-delay lines (one per channel), the drive and the LFO advance exactly
 // once per frame, so the output is bit-identical whatever
 // block size the host renders in.
@@ -39,7 +43,7 @@ namespace openaxe::dsp {
 // Parameter surface mirrors the engine's ReverbControl abstraction where it
 // can (decay/high_cut/width/predelay/spin/wander/dry_level), so the UI's
 // roomSize/damping/width/predelay/spin/wander knobs map straight onto it;
-// `drive` is spring-specific (the input saturation) and `early_send` does
+// `drive` (the input saturation) and `drip` are spring-specific, and `early_send` does
 // not exist because a spring tank has no early-reflection stage.
 //
 // Stereo, like every DSP wrapper here. Real-time safe after Reset(); Reset

@@ -263,6 +263,7 @@ export const PARAM_RANGES = Object.freeze({
       drive: { min: 0, max: 1, default: 0.5 },
       wet_level: { min: 0, max: 150, default: 100 },
       duck: { min: 0, max: 100, default: 0 },
+      drip: { min: 0, max: 1, default: 0 },
     }),
   }),
   cab: Object.freeze({
