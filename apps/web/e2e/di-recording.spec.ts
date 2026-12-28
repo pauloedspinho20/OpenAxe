@@ -44,24 +44,32 @@ test('records the live input and plays it back', async ({ page, browserName }) =
     const key = (await read(assets.getAllKeys())).find((k) => String(k).startsWith('di-recording:'))
     const blob = (await read(assets.get(key!))) as Blob
     db.close()
-    const audio = await new OfflineAudioContext(1, 1, 48000).decodeAudioData(
-      await blob.arrayBuffer(),
-    )
-    const samples = audio.getChannelData(0).subarray(4800)
+    const bytes = await blob.arrayBuffer()
+    // Decode at the WAV's own sample rate so decodeAudioData does not resample
+    // (44.1 kHz on Linux CI -> 48 kHz rings at the un-faded end of the take).
+    const sampleRate = new DataView(bytes).getUint32(24, true)
+    const audio = await new OfflineAudioContext(1, 1, sampleRate).decodeAudioData(bytes)
+    const samples = audio.getChannelData(0).subarray(Math.round(sampleRate * 0.1))
     let peak = 0
     let step = 0
     for (let i = 1; i < samples.length; i++) {
       peak = Math.max(peak, Math.abs(samples[i]!))
       step = Math.max(step, Math.abs(samples[i]! - samples[i - 1]!))
     }
-    return { channels: audio.numberOfChannels, seconds: audio.duration, peak, step }
+    return {
+      channels: audio.numberOfChannels,
+      seconds: audio.duration,
+      sampleRate,
+      peak,
+      step,
+    }
   })
   expect(take.channels).toBe(1)
   expect(take.seconds).toBeGreaterThan(2)
   expect(take.peak).toBeGreaterThan(0.4)
   expect(take.peak).toBeLessThan(0.6)
-  // A 220 Hz sine at 0.5 moves by at most 0.0144 from one sample to the next.
-  expect(take.step).toBeLessThan(0.02)
+  // A 220 Hz sine at 0.5 moves by at most (0.5 * 2π * 220) / sampleRate per sample (~0.0157 at 44.1 kHz).
+  expect(take.step).toBeLessThan(((0.5 * 2 * Math.PI * 220) / take.sampleRate) * 1.4)
 
   await dialog.getByRole('button', { name: 'Play', exact: true }).click()
   await expect(dialog.getByText('Playing DI. Live input muted.')).toBeVisible()
