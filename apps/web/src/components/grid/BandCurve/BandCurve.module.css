@@ -1,0 +1,108 @@
+.root {
+  composes: root from '../EqCurve/EqCurve.module.css';
+}
+
+.plot {
+  composes: plot from '../EqCurve/EqCurve.module.css';
+}
+
+.zero,
+.split,
+.threshold,
+.static,
+.live {
+  fill: none;
+  vector-effect: non-scaling-stroke;
+}
+
+.zero {
+  stroke: var(--seam);
+}
+
+svg .split {
+  stroke: var(--ink-3);
+}
+
+svg .threshold {
+  stroke: var(--ink-2);
+  stroke-width: 1.5;
+  stroke-dasharray: 5 4;
+}
+
+.static {
+  stroke: var(--ink-3);
+  stroke-dasharray: 2 3;
+}
+
+.live {
+  stroke: var(--ink-1);
+  stroke-width: 2;
+  stroke-linejoin: round;
+}
+
+/* The same red as the gain-reduction meters. */
+.reduction {
+  fill: var(--led-hot);
+  opacity: 0.35;
+}
+
+.off {
+  opacity: 0.4;
+}
+
+.scale {
+  composes: scale from '../EqCurve/EqCurve.module.css';
+}
+
+.readout {
+  composes: readout from '../EqCurve/EqCurve.module.css';
+}
+
+/* Under the band names. The extra class makes it win over the composed rule in any order. */
+.root .readout {
+  top: 24px;
+}
+
+.band {
+  position: absolute;
+  top: var(--sp-1);
+  overflow: hidden;
+  color: var(--ink-1);
+  font-family: var(--font-display);
+  font-size: 11px;
+  text-align: center;
+  white-space: nowrap;
+  pointer-events: none;
+}
+
+.reading {
+  font-variant-numeric: tabular-nums;
+}
+
+.node {
+  composes: node from '../EqCurve/EqCurve.module.css';
+}
+
+.dot {
+  composes: dot from '../EqCurve/EqCurve.module.css';
+}
+
+button.split {
+  cursor: ew-resize;
+}
+
+button.gain,
+button.threshold {
+  cursor: ns-resize;
+}
+
+.threshold .dot {
+  border-color: var(--ink-2);
+  border-radius: var(--r-sm);
+}
+
+.split .dot {
+  width: 8px;
+  height: 24px;
+  border-radius: var(--r-sm);
+}

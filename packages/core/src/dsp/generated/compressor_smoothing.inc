@@ -11,3 +11,4 @@
     {openaxe::dsp::SmoothingMode::kExponential, 0.03f, 0.0f, 24.0f},
     {openaxe::dsp::SmoothingMode::kNone, 0.0f, 0.0f, 3.0f},
     {openaxe::dsp::SmoothingMode::kExponential, 0.03f, 0.0f, 1.0f},
+    {openaxe::dsp::SmoothingMode::kNone, 0.0f, 20.0f, 500.0f},

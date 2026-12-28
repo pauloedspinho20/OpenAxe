@@ -83,6 +83,10 @@ class DsparkEffect {
     impl_->proc.prepare(dspark::AudioSpec{impl_->sample_rate, kDsparkMaxBlock, kDsparkChannels});
   }
 
+  // For controls that need more than one setter call per change (the compressor's
+  // gliding sidechain filter). Audio thread only.
+  Processor& processor() { return impl_->proc; }
+
   // Drop the processor's audio memory, keeping its params. Real-time safe. Only
   // for processors with a noexcept reset().
   void ClearMemory() { impl_->proc.reset(); }
@@ -128,6 +132,9 @@ class DsparkEffect {
       return 0.0f;
     }
   }
+
+  // For readings only one wrapper needs.
+  const Processor& processor() const { return impl_->proc; }
 
   // Gate openness 0..1 (1 = fully open), if the processor exposes it.
   float GetGateGain() const {

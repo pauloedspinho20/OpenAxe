@@ -8,12 +8,23 @@ import { useGraphStore } from '../state/graphStore'
 import { useSettingsStore } from '../state/settingsStore'
 import { STORE_LIBRARY } from '../storage/db'
 import { kvPut } from '../storage/kv'
+import { TONE2VEC_MIN_SECONDS } from '../tone3000/audioPrep'
+import { useTone3000Browser } from '../tone3000/browserStore'
+import { isTone3000Configured } from '../tone3000/config'
 import { Tone3000Library, type Tone3000LibraryEntry } from '../tone3000/library'
+import type { Gear } from '../tone3000/types'
 import { useCaptureStore } from './captureStore'
 import type { NamGearType, NamToneType } from './trainer/namSerializer'
 import styles from './CaptureView.module.css'
 
 const AMP_FAMILY_KINDS = new Set(['amp', 'amp-cab', 'pedal', 'outboard'])
+
+function captureGearToTone3000Gear(gearType: NamGearType): Gear {
+  if (gearType === 'amp_cab' || gearType === 'amp_pedal_cab') return 'amp-cab'
+  if (gearType === 'pedal') return 'pedal'
+  if (gearType === 'studio') return 'outboard'
+  return 'amp'
+}
 
 function slugifyFilename(name: string): string {
   return (
@@ -31,6 +42,8 @@ export interface AuditionSavePanelProps {
 }
 
 export function AuditionSavePanel({ rig, context, onSwitchToRig }: AuditionSavePanelProps) {
+  const inputWav = useCaptureStore((s) => s.inputWav)
+  const outputWav = useCaptureStore((s) => s.outputWav)
   const trainingStatus = useCaptureStore((s) => s.trainingStatus)
   const namJson = useCaptureStore((s) => s.namJson)
   const validationTarget = useCaptureStore((s) => s.validationTarget)
@@ -233,7 +246,36 @@ export function AuditionSavePanel({ rig, context, onSwitchToRig }: AuditionSaveP
     setTimeout(() => URL.revokeObjectURL(url), 2000)
   }
 
+  const handleFindSimilarOnTone3000 = () => {
+    if (!outputWav || outputWav.durationSec < TONE2VEC_MIN_SECONDS) return
+    const targetGear = captureGearToTone3000Gear(metadata.gearType)
+    const targetBlock = useGraphStore.getState().blocks.find((b) => AMP_FAMILY_KINDS.has(b.kind))
+    const clipName = metadata.name.trim() ? `${slugifyFilename(metadata.name)}.wav` : outputWav.name
+    useTone3000Browser.getState().openAudioSearch(
+      {
+        name: clipName,
+        audio: {
+          samples: outputWav.samples,
+          sampleRate: outputWav.sampleRate,
+          durationSec: outputWav.durationSec,
+        },
+        ...(inputWav
+          ? {
+              di: {
+                samples: inputWav.samples,
+                sampleRate: inputWav.sampleRate,
+                durationSec: inputWav.durationSec,
+              },
+            }
+          : {}),
+      },
+      targetBlock ? { blockId: targetBlock.id, slot: 'model', gear: targetGear } : targetGear,
+    )
+  }
+
   const hasModel = Boolean(namJson)
+  const canMatchSimilar =
+    isTone3000Configured() && Boolean(outputWav && outputWav.durationSec >= TONE2VEC_MIN_SECONDS)
 
   return (
     <section className={styles.card} aria-label="Audition & Export">
@@ -360,6 +402,14 @@ export function AuditionSavePanel({ rig, context, onSwitchToRig }: AuditionSaveP
           disabled={!hasModel}
           onClick={handleDownloadNam}
         />
+        {canMatchSimilar && (
+          <HardwareButton
+            label="Find Similar on TONE3000"
+            size="medium"
+            title="Search TONE3000 for similar NAM A2 captures using your recorded capture audio (and DI track)"
+            onClick={handleFindSimilarOnTone3000}
+          />
+        )}
       </div>
 
       {hasModel && (

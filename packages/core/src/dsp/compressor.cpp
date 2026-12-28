@@ -1,5 +1,8 @@
 #include "openaxe/dsp/compressor.h"
 
+#include <algorithm>
+#include <cmath>
+
 #include "Effects/Compressor.h"
 #include "internal/dspark_wrapper.h"
 
@@ -15,7 +18,8 @@ constexpr int kKneeParam = 4;
 constexpr int kMakeupParam = 5;
 constexpr int kCharacterParam = 6;
 constexpr int kMixParam = 7;
-constexpr int kParamCount = 8;
+constexpr int kSidechainHpfParam = 8;
+constexpr int kParamCount = 9;
 
 // Generated from packages/core/param_schema.json (issue #51) - run
 // scripts/gen-param-schema.mjs after editing the schema.
@@ -35,6 +39,7 @@ constexpr float kDefaults[kParamCount] = {
     0.0f,    // makeup
     0.0f,    // character (Clean)
     1.0f,    // mix (fully wet)
+    20.0f,   // sidechain_hpf: off at range min
 };
 
 using Character = dspark::Compressor<float>::Character;
@@ -43,7 +48,7 @@ using Character = dspark::Compressor<float>::Character;
 // index maps onto the vendored compressor's setters. Threshold/knee/makeup are
 // dB, ratio is :1, attack/release are ms, mix is 0..1.
 struct CompressorTraits {
-  static constexpr int kParamCount = 8;
+  static constexpr int kParamCount = 9;
   static constexpr const DsparkParamInfo* kInfo = kParamInfo;
   static constexpr const float* kDefaults = openaxe::dsp::kDefaults;
 
@@ -74,6 +79,9 @@ struct CompressorTraits {
       case kMixParam:
         proc.setMix(value);
         break;
+      case kSidechainHpfParam:
+        // Compressor::Impl glides to it.
+        break;
       default:
         break;
     }
@@ -84,7 +92,63 @@ struct CompressorTraits {
 
 // Pimpl so the vendored dspark:: types stay out of the public header.
 struct Compressor::Impl {
+  // Where the sidechain high-pass passes everything. It is switched in and out
+  // here, never at the cutoff asked for: DSPark's switch is a hard one and keeps
+  // the filter's old memory, and the jump in detected level would click.
+  static constexpr double kOpenHz = 1.0;
+  static constexpr double kGlideSeconds = 0.02;
+  static constexpr int kGlideFrames = 32;
+  // How long it stays open before it is switched out: at 1 Hz a transient takes
+  // this long to leave the memory it comes back with.
+  static constexpr double kSettleSeconds = 1.0;
+
   DsparkEffect<dspark::Compressor<float>, CompressorTraits> dsp;
+  double sample_rate = 48000.0;
+  double sidechain_hz = kOpenHz;  // what the filter runs at now
+  int settle_frames = 0;          // left before an open filter is switched out
+
+  double SidechainTarget() const {
+    const float hz = dsp.GetParam(kSidechainHpfParam);
+    return hz > kDefaults[kSidechainHpfParam] ? static_cast<double>(hz) : kOpenHz;
+  }
+
+  void SetSidechain(double hz, bool enabled) {
+    sidechain_hz = hz;
+    dsp.processor().setSidechainHPF(enabled, static_cast<float>(hz));
+  }
+
+  // No glide and no memory: for Reset().
+  void SnapSidechain() {
+    settle_frames = 0;
+    SetSidechain(SidechainTarget(), SidechainTarget() != kOpenHz);
+  }
+
+  void Process(const float* const* input, float* const* output, int num_frames) {
+    const double target = SidechainTarget();
+    int done = 0;
+    while (done < num_frames && sidechain_hz != target) {
+      const int n = std::min(num_frames - done, kGlideFrames);
+      const double left = std::log(sidechain_hz / target) * std::exp(-n / (kGlideSeconds * sample_rate));
+      SetSidechain(std::fabs(left) < 0.01 ? target : target * std::exp(left), true);
+      settle_frames = static_cast<int>(kSettleSeconds * sample_rate);
+      ProcessSlice(input, output, done, n);
+      done += n;
+    }
+    if (target == kOpenHz && settle_frames > 0) {
+      const int n = std::min(num_frames - done, settle_frames);
+      ProcessSlice(input, output, done, n);
+      done += n;
+      settle_frames -= n;
+      if (settle_frames == 0) SetSidechain(kOpenHz, false);
+    }
+    ProcessSlice(input, output, done, num_frames - done);
+  }
+
+  void ProcessSlice(const float* const* input, float* const* output, int offset, int n) {
+    const float* in[2] = {input[0] + offset, input[1] + offset};
+    float* out[2] = {output[0] + offset, output[1] + offset};
+    dsp.Process(in, out, n);
+  }
 };
 
 Compressor::Compressor() : impl_(std::make_unique<Impl>()) {}
@@ -92,7 +156,11 @@ Compressor::~Compressor() = default;
 
 // Re-prepare for a new sample rate (the attack/release ballistics are derived
 // from it) and re-seed every param. Allocates; not real-time safe.
-void Compressor::Reset(double sample_rate) { impl_->dsp.Reset(sample_rate); }
+void Compressor::Reset(double sample_rate) {
+  impl_->sample_rate = sample_rate;
+  impl_->SnapSidechain();
+  impl_->dsp.Reset(sample_rate);
+}
 
 // Feed-forward compressor: a level detector drives gain reduction above the
 // threshold at the configured ratio, smoothed by the attack/release times and
@@ -100,11 +168,12 @@ void Compressor::Reset(double sample_rate) { impl_->dsp.Reset(sample_rate); }
 // mix (for parallel compression) are applied. `character` swaps the detector/
 // ballistics model - Clean, Opto, FET, Varimu. Real-time safe.
 void Compressor::Process(const float* const* input, float* const* output, int num_frames) {
-  impl_->dsp.Process(input, output, num_frames);
+  impl_->Process(input, output, num_frames);
 }
 
 // Param surface: threshold (dB), ratio (:1), attack (ms), release (ms), knee
-// (dB), makeup (dB), character (0=Clean, 1=Opto, 2=FET, 3=Varimu), mix (0..1).
+// (dB), makeup (dB), character (0=Clean, 1=Opto, 2=FET, 3=Varimu), mix (0..1),
+// sidechain_hpf (Hz, off at 20).
 int Compressor::ParamCount() {
   return DsparkEffect<dspark::Compressor<float>, CompressorTraits>::ParamCount();
 }

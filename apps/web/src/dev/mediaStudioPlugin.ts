@@ -58,6 +58,28 @@ const MIME_BY_EXT: Record<string, string> = {
   '.mp4': 'video/mp4',
 }
 
+const SAFE_VIDEO_URL_RE = /^\/media\/[A-Za-z0-9._-]+\.(?:webm|mp4)$/
+const ALLOWED_VIDEO_EXTS = new Set(['.webm', '.mp4'])
+
+function isLoopbackOrigin(origin: string): boolean {
+  try {
+    const u = new URL(origin)
+    return (
+      (u.protocol === 'http:' || u.protocol === 'https:') &&
+      (u.hostname === 'localhost' || u.hostname === '127.0.0.1' || u.hostname === '[::1]')
+    )
+  } catch {
+    return false
+  }
+}
+
+function assertSafeVideoUrl(url: string): string {
+  if (!SAFE_VIDEO_URL_RE.test(url)) {
+    throw new Error(`Invalid video URL: ${url}`)
+  }
+  return url
+}
+
 function sendJson(res: ServerResponse, status: number, payload: unknown): void {
   res.statusCode = status
   res.setHeader('Content-Type', 'application/json; charset=utf-8')
@@ -191,7 +213,7 @@ export function applyMediaToHomeAstro(
 ): string {
   if (opts.mediaType === 'video') {
     const replacement = opts.videoUrl
-      ? `const SECTION_VIDEO: string | undefined = '${opts.videoUrl}'`
+      ? `const SECTION_VIDEO: string | undefined = '${assertSafeVideoUrl(opts.videoUrl)}'`
       : 'const SECTION_VIDEO: string | undefined = undefined'
     if (/^const\s+SECTION_VIDEO(?:\s*:\s*[^=]+)?\s*=\s*.+$/m.test(source)) {
       return source.replace(/^const\s+SECTION_VIDEO(?:\s*:\s*[^=]+)?\s*=\s*.+$/m, replacement)
@@ -232,10 +254,11 @@ export function applyMediaToRoomsTs(
   if (!roomBlock) return source
 
   if (opts.mediaType === 'video') {
-    const updatedBlock = opts.videoUrl
+    const safeUrl = opts.videoUrl ? assertSafeVideoUrl(opts.videoUrl) : null
+    const updatedBlock = safeUrl
       ? /\bvideo:\s*['"][^'"]+['"]/.test(roomBlock)
-        ? roomBlock.replace(/\bvideo:\s*['"][^'"]+['"]/, `video: '${opts.videoUrl}'`)
-        : roomBlock.replace(/(image:\s*\w+,)/, `$1\n    video: '${opts.videoUrl}',`)
+        ? roomBlock.replace(/\bvideo:\s*['"][^'"]+['"]/, `video: '${safeUrl}'`)
+        : roomBlock.replace(/(image:\s*\w+,)/, `$1\n    video: '${safeUrl}',`)
       : roomBlock.replace(/\r?\n[ \t]*video:\s*['"][^'"]+['"],?/, '')
     return source.replace(roomBlockRe, updatedBlock)
   }
@@ -483,6 +506,19 @@ export function mediaStudioPlugin(repoRoot: string): Plugin {
             return
           }
 
+          if (req.method === 'POST') {
+            const origin = req.headers.origin
+            if (origin && !isLoopbackOrigin(origin)) {
+              sendJson(res, 403, { error: 'Cross-origin POST rejected' })
+              return
+            }
+            const ct = String(req.headers['content-type'] ?? '').toLowerCase()
+            if (!ct.startsWith('application/json')) {
+              sendJson(res, 415, { error: 'Content-Type must be application/json' })
+              return
+            }
+          }
+
           if (req.method === 'POST' && pathname === '/__media-studio/save-image') {
             const body = await readJsonBody<SaveImageBody>(req)
             if (!body.dataBase64 || !body.targetFile) {
@@ -527,6 +563,11 @@ export function mediaStudioPlugin(repoRoot: string): Plugin {
               return
             }
             const absTarget = assertInside(publicMediaDir, path.join(repoRoot, body.targetFile))
+            const videoExt = path.extname(absTarget).toLowerCase()
+            if (!ALLOWED_VIDEO_EXTS.has(videoExt)) {
+              sendJson(res, 400, { error: `Unsupported video extension: ${videoExt}` })
+              return
+            }
             await mkdir(path.dirname(absTarget), { recursive: true })
             const rawBuffer = Buffer.from(
               body.dataBase64.replace(/^data:.*?;base64,/, ''),

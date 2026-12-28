@@ -242,6 +242,17 @@ void TestRejectsMalformedInput() {
   truncated[truncated.size() - 11] = 0xFF;
   const auto decoded = DecodeWav(truncated.data(), truncated.size());
   if (decoded.has_value()) OPENAXE_EXPECT(decoded->samples.size() <= 8);
+
+  // Near-UINT32_MAX chunk size must not wrap 32-bit size_t into an infinite loop
+  // or out-of-bounds read (issue #799).
+  std::vector<uint8_t> wrap_chunk;
+  PushTag(wrap_chunk, "RIFF");
+  PushU32(wrap_chunk, 36);
+  PushTag(wrap_chunk, "WAVE");
+  PushTag(wrap_chunk, "JUNK");
+  PushU32(wrap_chunk, 0xFFFFFFF8u);
+  wrap_chunk.resize(64, 0);
+  OPENAXE_EXPECT(!DecodeWav(wrap_chunk.data(), wrap_chunk.size()).has_value());
 }
 
 // Resampling: the length scales, a constant stays constant, and a sine keeps its

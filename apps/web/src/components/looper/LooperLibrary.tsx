@@ -1,8 +1,18 @@
 import { useEffect, useRef, useState } from 'react'
 import { HardwareButton, InputField, Select, toast } from '@openaxe/ui'
+import { getCachedAsset } from '../../engine/assetCache'
 import { loopBpm, type LooperRig } from '../../engine/looper'
 import { LoopFileError, type LoopFilesRig } from '../../looper/loopFiles'
-import { loopSeconds, presetsUsingLoop, type SavedLoop } from '../../looper/loopLibrary'
+import {
+  loopAssetId,
+  loopSeconds,
+  presetsUsingLoop,
+  type SavedLoop,
+} from '../../looper/loopLibrary'
+import { decodeAudioToMono, TONE2VEC_MIN_SECONDS } from '../../tone3000/audioPrep'
+import { useTone3000Browser } from '../../tone3000/browserStore'
+import { isTone3000Configured } from '../../tone3000/config'
+import type { Gear } from '../../tone3000/types'
 import {
   deleteLoop,
   exportLoop,
@@ -87,6 +97,25 @@ export function LooperLibrary({
     run(`“${name}” was not exported.`, async () => {
       const path = await exportLoop(rig?.loopFiles ?? null, name, loop)
       toast.success(path ? `Exported to ${path}` : `Exported “${name}”`)
+    })
+  const matchTone = (loop: SavedLoop) =>
+    run(`“${loop.name}” could not be opened for tone matching.`, async () => {
+      const blob = await getCachedAsset(loopAssetId(loop.id))
+      if (!blob) {
+        toast.error(`Saved audio for “${loop.name}” is missing.`)
+        return
+      }
+      const audio = await decodeAudioToMono(blob)
+      const ampKinds = new Set<Gear>(['amp', 'amp-cab', 'pedal', 'outboard'])
+      const targetBlock = useGraphStore.getState().blocks.find((b) => ampKinds.has(b.kind as Gear))
+      useTone3000Browser
+        .getState()
+        .openAudioSearch(
+          { name: `${loop.name}.wav`, audio },
+          targetBlock
+            ? { blockId: targetBlock.id, slot: 'model', gear: targetBlock.kind as Gear }
+            : 'amp',
+        )
     })
   const askToDelete = async (loop: SavedLoop) => {
     const presets = await presetsUsingLoop(loop.id).catch(() => [])
@@ -198,6 +227,16 @@ export function LooperLibrary({
             disabled={busy}
             onClick={() => void exportAs(loop.name, loop)}
           />
+          {isTone3000Configured() && loopSeconds(loop) >= TONE2VEC_MIN_SECONDS && (
+            <HardwareButton
+              size="small"
+              label="Match Tone"
+              ariaLabel={`Find similar tones for ${loop.name}`}
+              title="Search TONE3000 for similar NAM A2 captures using Tone2Vec"
+              disabled={busy}
+              onClick={() => void matchTone(loop)}
+            />
+          )}
           <HardwareButton
             size="small"
             label="Rename"
