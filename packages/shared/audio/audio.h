@@ -244,6 +244,19 @@ struct RtCallbackState {
   std::atomic<bool> di_playing{false};
   std::atomic<bool> di_loop{true};
 
+  // DI recording: a mono take of the live input before TRIM, so playing it back
+  // (which applies TRIM) sounds as it did live. The rig keeps playing. The
+  // callback writes di_rec_buffer up to di_rec_pos and never allocates;
+  // di_rec_busy lets StopDIRecording wait for a callback that is still writing.
+  std::vector<float> di_rec_buffer;
+  std::atomic<size_t> di_rec_pos{0};
+  std::atomic<int> di_rec_mode{0};  // an InputChannelMode
+  std::atomic<int> di_rec_ch_l{0};
+  std::atomic<int> di_rec_ch_r{1};
+  std::atomic<float> di_rec_peak{0.0f};  // since the last status
+  std::atomic<bool> di_rec_active{false};
+  std::atomic<bool> di_rec_busy{false};
+
   // Monitor tap: ring buffers holding the most recent input (pre-graph) and
   // output (post-graph) stereo frames, captured by the audio thread and read
   // by the UI/control thread to drive facade analysers (block/input meters,
@@ -403,6 +416,19 @@ class AudioIO {
   void StopDI();
   bool IsDIPlaying() const;
 
+  // DI recording: `channel` is an input channel mode ("l", "sum", "ch3", ...).
+  // It ends by itself after `max_seconds`.
+  struct DIRecordingStatus {
+    bool active = false;
+    size_t frames = 0;
+    double sample_rate = 48000.0;
+    float peak = 0.0f;  // since the last call
+  };
+  bool StartDIRecording(const std::string& channel, double max_seconds);
+  DIRecordingStatus GetDIRecordingStatus();
+  // Ends the recording and hands over what there is. Empty when there is none.
+  std::vector<float> StopDIRecording(double* sample_rate);
+
   // Hardware duplex capture / re-amping (issue #503).
   struct HardwareCaptureStatus {
     bool active = false;
@@ -540,6 +566,7 @@ class AudioIO {
   double sample_rate_ = 48000.0;
   unsigned int buffer_frames_ = 128;
   std::string last_error_;
+  double di_rec_rate_ = 48000.0;
 
   // Separate from io_mutex_ - HandleStreamError must never risk blocking on
   // a lock an Open()/Close() call already holds while tearing the stream

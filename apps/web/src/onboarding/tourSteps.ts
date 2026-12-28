@@ -791,7 +791,7 @@ function buildAudioIoSteps(ctx: TourRuntimeContext): TourStepSpec[] {
       title: 'Input Device, Channel & DI Audition',
       description: ctx.isPluginShell
         ? 'Pick which incoming channel mode feeds your rig, or loop built-in dry DI guitar/bass samples to dial in tones hands-free.'
-        : 'Choose your audio interface and input channel (Ch 1, Ch 2, Stereo, or Ch 1+2), or play built-in dry DI guitar/bass loops while dialing in tones.',
+        : 'Choose your audio interface and input channel (Ch 1, Ch 2, Stereo, or Ch 1+2), or play built-in dry DI guitar/bass loops while dialing in tones. Press Record to save your own dry playing and loop that instead.',
       side: 'bottom',
       skipIfMissing: true,
     },

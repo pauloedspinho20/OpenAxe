@@ -88,6 +88,8 @@ constexpr int32_t kUnknownBlock = -3;
 // engine. Mirrors the web UI's caps in apps/web/.../assetLimits.ts.
 constexpr size_t kMaxNamModelJsonBytes = 32 * 1024 * 1024;  // 32 MB
 constexpr size_t kMaxIrWavBytes = 8 * 1024 * 1024;          // 8 MB
+constexpr double kMaxDIRecordingSeconds = 120.0;            // MAX_DI_SECONDS in diRecordings.ts
+constexpr size_t kMaxDIWavBytes = 32 * 1024 * 1024;         // a whole recording at 48 kHz float
 
 // Run the graph on silence until no rig switch is pending or in flight. Only
 // for a stopped stream (AudioIO::RunWhileStopped).
@@ -2028,7 +2030,7 @@ std::string StudioBridge::HandleLoadDIWav(const std::string& req) {
     if (encoded.empty()) return JsonError("loadDIWav: no wav data");
     const std::vector<uint8_t> bytes = DecodeBase64(encoded);
     if (bytes.empty()) return JsonError("loadDIWav: could not decode the base64 payload");
-    if (bytes.size() > kMaxIrWavBytes) return JsonError("loadDIWav: file too large (max 8 MB)");
+    if (bytes.size() > kMaxDIWavBytes) return JsonError("loadDIWav: file too large (max 32 MB)");
     if (bytes.size() < 12 || std::memcmp(bytes.data(), "RIFF", 4) != 0 ||
         std::memcmp(bytes.data() + 8, "WAVE", 4) != 0)
       return JsonError("loadDIWav: not a WAV file");
@@ -2609,6 +2611,40 @@ std::string StudioBridge::HandleCapture(const std::string& req) {
                     {"snrDb", analysis.snr_db},
                     {"loudnessDb", analysis.loudness_db}}},
               })
+          .dump();
+    }
+
+    // DI recording for the Input dialog: a take of the live input, the rig still playing.
+    if (op == "diStart") {
+      if (!audio_.StartDIRecording(o.value("channel", "l"), kMaxDIRecordingSeconds)) {
+        return JsonError("capture: " + audio_.LastError());
+      }
+      return (json{{"ok", true}}).dump();
+    }
+
+    if (op == "diStatus") {
+      const auto s = audio_.GetDIRecordingStatus();
+      return (json{{"ok", true},
+                   {"active", s.active},
+                   {"frames", s.frames},
+                   {"sampleRate", s.sample_rate},
+                   {"livePeak", s.peak}})
+          .dump();
+    }
+
+    if (op == "diStop") {
+      constexpr double kTargetRate = 48000.0;
+      double rate = kTargetRate;
+      std::vector<float> take = audio_.StopDIRecording(&rate);
+      if (std::abs(rate - kTargetRate) >= 0.5) {
+        take = openaxe::dsp::ResampleMono(take, rate, kTargetRate);
+      }
+      if (take.empty()) return JsonError("capture: nothing was recorded");
+      const auto wav = openaxe::dsp::EncodeWavF32(take, kTargetRate);
+      return (json{{"ok", true},
+                   {"sampleRate", kTargetRate},
+                   {"frames", take.size()},
+                   {"outputWavBase64", EncodeBase64(wav.data(), wav.size())}})
           .dump();
     }
 

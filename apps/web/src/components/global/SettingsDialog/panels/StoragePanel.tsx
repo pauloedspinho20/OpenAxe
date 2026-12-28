@@ -186,9 +186,9 @@ export function StoragePanel({ cacheVersion }: { cacheVersion: number }) {
         <span className={`label ${styles.sectionLabel}`}>User Data</span>
         <p className={styles.sectionHint}>
           Presets, scenes, MIDI mappings, your Tone3000 library, and cached model/IR files -
-          everything this app stores on this device. Saved loops and media files are not in the
-          exported backup; export the loops you want to keep from the Looper. Importing a backup
-          leaves both as they are.
+          everything this app stores on this device. Saved loops, DI recordings and media files are
+          not in the exported backup; export the loops you want to keep from the Looper. Importing a
+          backup leaves them as they are.
         </p>
 
         <div className={styles.actions}>
@@ -251,8 +251,8 @@ export function StoragePanel({ cacheVersion }: { cacheVersion: number }) {
           <div className={styles.confirmBox}>
             <p className={styles.confirmText}>
               This permanently deletes every preset, scene, MIDI mapping, library entry, saved loop,
-              media file and cached file on this device, then reloads the app. This cannot be
-              undone.
+              DI recording, media file and cached file on this device, then reloads the app. This
+              cannot be undone.
             </p>
             <HardwareSwitch
               label="Also sign out of Tone3000"

@@ -369,6 +369,17 @@ remove_shared_mem`, then `Trace/breakpoint trap`) as soon as GTK draws.
   calls in try/catch so a player failure can't take the rig down
   (`apps/web/public/wasm-core/openAxeRigWorklet.js`).
 
+### An `AudioWorklet` from a blob URL works in dev and fails in production
+
+- **Symptom:** CAPTURE's hardware probe and sweep did nothing in the browser, but
+  worked under `pnpm dev`. The production Content-Security-Policy
+  (`apps/web/index.html`) allows scripts from `'self'` only, which excludes
+  `blob:`, and the dev server strips the policy. `addModule()` rejected with an
+  `AbortError`, which the panel took for the user pressing Abort.
+- **Workaround:** worklet processors are static files in `apps/web/public/`,
+  loaded by path. `runWebHardwareCapture` rethrows a load failure as a plain error,
+  and `apps/web/e2e/capture-csp.spec.ts` runs a capture with the policy in force.
+
 ### WGSL `tanh()` returns NaN for large inputs on Apple GPUs
 
 - **Symptom:** WebGPU capture training on a Mac stopped after a few epochs

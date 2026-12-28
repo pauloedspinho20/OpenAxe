@@ -11,7 +11,8 @@ import { NativeGraphRig } from '../native/NativeGraphRig'
 import { NativeAnalyser } from '../native/NativeAnalyser'
 import { NativeAudioContext } from '../native/NativeAudioContext'
 import { getOpenAxe, shellOwnsAudioDevice, type OpenAxeBridge } from '../native/openaxe'
-import { getDISample } from '../diSamples'
+import { loadDIWav } from '../diRecordings'
+import { recordNativeDI, type DIRecorder, type DIRecordingProgress } from '../audio/diRecorder'
 
 export interface NativeAudioEngineState {
   status: EngineStatus
@@ -210,11 +211,6 @@ export function useNativeAudioEngine() {
 
   const playDI = useCallback(
     async (sampleId: string) => {
-      const sample = getDISample(sampleId)
-      if (!sample) {
-        setState((s) => ({ ...s, diError: `Unknown DI sample: ${sampleId}` }))
-        return
-      }
       const bridge = bridgeRef.current
       if (!bridge || state.status !== 'ready') {
         setState((s) => ({ ...s, diError: 'Audio engine not ready' }))
@@ -227,10 +223,7 @@ export function useNativeAudioEngine() {
         } catch {}
       }
       try {
-        const response = await fetch(encodeURI(sample.url))
-        if (!response.ok) throw new Error(`Failed to fetch ${sample.url}: ${response.status}`)
-        const arrayBuffer = await response.arrayBuffer()
-        const bytes = new Uint8Array(arrayBuffer)
+        const bytes = new Uint8Array(await loadDIWav(sampleId))
         let binary = ''
         const chunk = 0x8000
         for (let i = 0; i < bytes.length; i += chunk) {
@@ -252,11 +245,33 @@ export function useNativeAudioEngine() {
     [state.status],
   )
 
+  const diRecorderRef = useRef<DIRecorder | null>(null)
+  const recordDI = useCallback(
+    async (onProgress: (progress: DIRecordingProgress) => void) => {
+      const bridge = bridgeRef.current
+      if (!bridge) throw new Error('Audio engine not ready')
+      if (diRecorderRef.current) throw new Error('A recording is already running.')
+      if (diPlayingRef.current) stopDI()
+      const io = useIOStore.getState()
+      const port = io.railInputs.find((p) => p.port === io.tunerInputPort)
+      const recorder = recordNativeDI(bridge, port?.channel ?? io.inputChannel, onProgress)
+      diRecorderRef.current = recorder
+      try {
+        return await recorder.done
+      } finally {
+        diRecorderRef.current = null
+      }
+    },
+    [stopDI],
+  )
+  const stopDIRecording = useCallback(() => diRecorderRef.current?.stop(), [])
+
   // Auto-stop DI when live input changes (all-triggers).
   useEffect(() => {
     if (diPlayingRef.current) stopDI()
+    stopDIRecording()
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [inputDeviceId, inputChannel])
+  }, [inputDeviceId, inputChannel, state.noSound])
 
   // Push input-channel changes down to the native shell. Both shells honor
   // the same ioStore strings: the plugin routes per instance in the graph
@@ -635,6 +650,7 @@ export function useNativeAudioEngine() {
       await bridgeRef.current?.stopDI().catch(() => {})
     } catch {}
     diPlayingRef.current = false
+    stopDIRecording()
     unbindRef.current?.()
     unbindRef.current = null
     inputTapRef.current = new Float32Array(0)
@@ -653,7 +669,7 @@ export function useNativeAudioEngine() {
     await rigRef.current?.dispose()
     rigRef.current = null
     setState(IDLE)
-  }, [runExclusive])
+  }, [runExclusive, stopDIRecording])
 
   // Android's notification has a Stop button, which stops the engine without the page.
   useEffect(() => {
@@ -677,5 +693,7 @@ export function useNativeAudioEngine() {
     powerOff,
     playDI,
     stopDI,
+    recordDI,
+    stopDIRecording,
   }
 }

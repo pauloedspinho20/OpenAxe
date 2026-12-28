@@ -457,7 +457,23 @@ void TestOpenStartStop() {
   CHECK(io.CallbackCount() > 0);
   CHECK(io.FramesProcessed() >= io.CallbackCount());
 
+  // A DI recording: stopped by hand, then one that reaches its limit.
+  double rate = 0.0;
+  CHECK(io.StartDIRecording("sum", 10.0));
+  CHECK(!io.StartDIRecording("l", 10.0));
+  std::this_thread::sleep_for(std::chrono::milliseconds(200));
+  CHECK(io.GetDIRecordingStatus().active);
+  const size_t recorded = io.StopDIRecording(&rate).size();
+  CHECK(recorded > 0 && recorded < static_cast<size_t>(rate));
+  CHECK(rate == io.SampleRate());
+  CHECK(io.StopDIRecording(&rate).empty());
+  CHECK(io.StartDIRecording("l", 0.05));
+  std::this_thread::sleep_for(std::chrono::milliseconds(300));
+  CHECK(!io.GetDIRecordingStatus().active);
+  CHECK(io.StopDIRecording(&rate).size() == static_cast<size_t>(rate * 0.05));
+
   CHECK(io.Stop());
+  CHECK(!io.StartDIRecording("l", 1.0));
   CHECK(!io.IsRunning());
   io.Close();
   CHECK(!io.IsOpen());
@@ -851,6 +867,52 @@ void TestMultiChannelRoutingAndCapture() {
 
 }  // namespace
 
+// A DI recording takes the raw input whatever TRIM or a playing sample do to
+// the rig, mixes a pair to mono and stops by itself when it is full.
+void TestCallbackRecordsDI() {
+  constexpr int kFrames = 32;
+  OpenAxeGraph* graph = MakePassthroughGraph(48000.0, 512);
+  openaxe_desktop::RtCallbackState state;
+  state.graph = graph;
+  state.graph_ready.store(true, std::memory_order_release);
+  for (auto& scratch : state.in_scratch) scratch.assign(kFrames, 0.0f);
+  state.input_gain.store(0.25f);
+
+  float in0[kFrames], in1[kFrames], out0[kFrames], out1[kFrames];
+  for (int i = 0; i < kFrames; ++i) {
+    in0[i] = 0.01f * static_cast<float>(i);
+    in1[i] = -0.5f;
+  }
+  float* in_ptrs[2] = {in0, in1};
+  float* out_ptrs[2] = {out0, out1};
+  const auto run = [&] { openaxe_desktop::RtProcessCallback(out_ptrs, in_ptrs, kFrames, &state); };
+
+  run();
+  CHECK(state.di_rec_pos.load() == 0);
+
+  state.di_rec_buffer.assign(48, 9.0f);
+  state.di_rec_mode.store(static_cast<int>(openaxe_desktop::InputChannelMode::kLeft));
+  state.di_rec_active.store(true);
+  run();
+  CHECK(state.di_rec_active.load());
+  CHECK(state.di_rec_pos.load() == 32);
+  CHECK(std::fabs(out0[10] - in0[10] * 0.25f) < 1e-6f);  // the rig keeps playing
+  run();
+  CHECK(!state.di_rec_active.load());
+  CHECK(state.di_rec_pos.load() == 48);
+  for (int i = 0; i < 48; ++i) CHECK(state.di_rec_buffer[i] == in0[i % kFrames]);
+  CHECK(state.di_rec_peak.load() == in0[kFrames - 1]);
+
+  state.di_rec_pos.store(0);
+  state.di_rec_mode.store(static_cast<int>(openaxe_desktop::InputChannelMode::kSum));
+  state.di_rec_active.store(true);
+  run();
+  for (int i = 0; i < kFrames; ++i) {
+    CHECK(std::fabs(state.di_rec_buffer[i] - (in0[i] + in1[i]) * 0.5f) < 1e-6f);
+  }
+  openaxe_graph_destroy(graph);
+}
+
 int main() {
   openaxe::engine::AudioEngine::blocks_dc = false;  // it sends constants, and compares bit by bit
   TestCallbackPassthrough();
@@ -870,6 +932,7 @@ int main() {
   TestAudioIOInputChannelMode();
   TestCallbackHardwareCapture();
   TestMultiChannelRoutingAndCapture();
+  TestCallbackRecordsDI();
 
   if (g_failures > 0) {
     std::fprintf(stderr, "%d failure(s)\n", g_failures);
