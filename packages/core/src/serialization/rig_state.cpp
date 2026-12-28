@@ -940,6 +940,15 @@ void ApplySettings(AudioEngine& engine, BlockId id, graph::BlockKind kind, const
       }
       continue;
     }
+    if (kind == graph::BlockKind::kDelay && key == "tape_type" && value.IsString()) {
+      const std::string& name = *value.AsString();
+      if (name == "classic" || name == "machine") {
+        SetParamBySymbol(engine, id, key, name == "machine" ? 1.0f : 0.0f);
+      } else {
+        ++outcome.stats.params_skipped;
+      }
+      continue;
+    }
     if (!value.IsNumber()) {
       ++outcome.stats.params_skipped;  // booleans/strings have no core slot
       continue;
