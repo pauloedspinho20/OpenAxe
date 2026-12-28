@@ -7,6 +7,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
+#include <random>
 #include <string>
 #include <vector>
 
@@ -102,6 +103,72 @@ void TestSidechainHpfOffIsBitIdentical() {
     off.SetParam(kSidechainHpf, 200.0f);
     off.SetParam(kSidechainHpf, 20.0f);
     OPENAXE_EXPECT(Render(untouched, chord).out == Render(off, chord).out);
+  }
+}
+
+// Changing Character under a held note, as a scene does, must not click. Each
+// character keeps its gain differently, so the gain used to jump in one sample, but
+// only with some settings: hence many random ones.
+void TestCharacterSwitchIsSmooth() {
+  constexpr int kBlock = 64;
+  std::mt19937 rng(3);
+  const auto pick = [&](float low, float high) {
+    return low + (high - low) * static_cast<float>(rng() % 10001) / 10000.0f;
+  };
+  float worst[4][4] = {};
+  for (int setup = 0; setup < 60; ++setup) {
+    const float values[] = {pick(-50.0f, -6.0f), pick(1.5f, 20.0f), pick(0.1f, 100.0f),
+                            pick(5.0f, 1500.0f), pick(0.0f, 20.0f), pick(0.0f, 12.0f)};
+    const float amplitude = pick(0.05f, 0.8f);
+    struct Player {
+      Compressor comp;
+      float amplitude, last = 0.0f, before = 0.0f;
+      int n = 0;
+      // Plays on and returns the peak curvature.
+      float Run(int character, int blocks) {
+        comp.SetParam(kCharacter, static_cast<float>(character));
+        float in[kBlock], left[kBlock], right[kBlock], peak = 0.0f;
+        const float* ip[2] = {in, in};
+        float* op[2] = {left, right};
+        for (int b = 0; b < blocks; ++b) {
+          for (float& x : in) x = amplitude * static_cast<float>(std::sin(2.0 * M_PI * 220.0 * n++ / kRate));
+          comp.Process(ip, op, kBlock);
+          for (const float y : left) {
+            peak = std::max(peak, std::fabs(y - 2.0f * last + before));
+            before = last;
+            last = y;
+          }
+        }
+        return peak;
+      }
+      Player(const float* settings, float level) : amplitude(level) {
+        comp.Reset(kRate);
+        for (int i = 0; i < 6; ++i) comp.SetParam(i, settings[i]);
+      }
+    };
+    float steady[4];
+    for (int c = 0; c < 4; ++c) {
+      Player p(values, amplitude);
+      p.Run(c, 1300);
+      steady[c] = p.Run(c, 150);
+    }
+    Player p(values, amplitude);
+    int from = static_cast<int>(rng() % 4);
+    p.Run(from, 400);
+    for (int i = 0; i < 24; ++i) {
+      const int to = (from + 1 + static_cast<int>(rng() % 3)) % 4;
+      const float peak = p.Run(to, 30 + static_cast<int>(rng() % 200));
+      worst[from][to] = std::max(worst[from][to], peak / std::max(steady[from], steady[to]));
+      from = to;
+    }
+  }
+  for (int from = 0; from < 4; ++from) {
+    for (int to = 0; to < 4; ++to) {
+      if (from == to) continue;
+      std::printf("%s to %s: %.2fx the steady curvature\n", kCharacterNames[from], kCharacterNames[to],
+                  static_cast<double>(worst[from][to]));
+      OPENAXE_EXPECT(worst[from][to] < 2.0f);
+    }
   }
 }
 
@@ -201,6 +268,7 @@ void TestQuietSignalIsNotCompressed() {
 }  // namespace
 
 int main() {
+  TestCharacterSwitchIsSmooth();
   TestParamCountAndInfo();
   TestGetSetEveryParam();
   TestLoudSineIsCompressed();
