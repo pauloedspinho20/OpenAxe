@@ -118,6 +118,49 @@ export function sanitizeBlockParams(
   return params
 }
 
+/** A new preset id, so saving never writes over a preset that is already there. */
+export function createAiPresetId(now = Date.now()): string {
+  return `ai-${now}-${Math.random().toString(36).slice(2, 7)}`
+}
+
+function sameParams(a: EffectParams, b: EffectParams): boolean {
+  const keys = new Set([...Object.keys(a), ...Object.keys(b)])
+  return [...keys].every((key) => a[key] === b[key])
+}
+
+/**
+ * The channel a scene uses on an amp, pedal or cab. These blocks keep their
+ * settings on channels, so a scene with settings of its own gets a channel
+ * with the same capture and those settings, while one is free.
+ */
+function channelForScene(
+  block: PresetBlockData,
+  letter: ChannelLetter | undefined,
+  overrides: Record<string, number | string | boolean> | undefined,
+  sceneName: string,
+  warnings: string[],
+): number {
+  const channels = block.channels!
+  const wanted = channelIndexOf(letter)
+  const base = channels[wanted] ? wanted : 0
+  if (!overrides) return base
+
+  const source = channels[base]!
+  const params = sanitizeBlockParams(block.kind, { ...source.params, ...overrides }, warnings)
+  const existing = channels.findIndex(
+    (c) =>
+      c && c.modelId === source.modelId && c.irId === source.irId && sameParams(c.params, params),
+  )
+  if (existing >= 0) return existing
+  const free = channels.indexOf(null)
+  if (free < 0) {
+    warnings.push(`No free channel on ${block.id} for its settings in "${sceneName}"`)
+    return base
+  }
+  channels[free] = { ...source, params }
+  return free
+}
+
 function dbToLinear(db: number): number {
   const linear = 10 ** (db / 20)
   return Math.max(0.1, Math.min(MAX_SCENE_LEVEL, linear))
@@ -281,8 +324,21 @@ export function compileBlueprintToPreset(
 
   // Build 8 scenes (unused scenes mirror Scene 1, matching factoryRigs.ts convention)
   const bpScenes = blueprint.scenes
+  // Channels are given out before the scenes are built, once per blueprint scene.
+  const sceneChannels = bpScenes.map(
+    (src) =>
+      new Map(
+        blocks
+          .filter((b) => b.channels)
+          .map((b) => [
+            b.id,
+            channelForScene(b, src.channels?.[b.id], src.params?.[b.id], src.name, warnings),
+          ]),
+      ),
+  )
   const scenes = createScenes(blocks).map((empty, i) => {
-    const src = bpScenes[i] ?? bpScenes[0]!
+    const from = bpScenes[i] ? i : 0
+    const src = bpScenes[from]!
     const onSet = new Set(src.on)
     return {
       ...empty,
@@ -290,19 +346,17 @@ export function compileBlueprintToPreset(
       level: src.levelDb !== undefined ? dbToLinear(src.levelDb) : 1,
       blocks: Object.fromEntries(
         blocks.map((b) => {
-          const overrideParams = src.params?.[b.id]
+          const channel = sceneChannels[from]!.get(b.id)
+          const overrideParams = channel === undefined ? src.params?.[b.id] : undefined
           const params = overrideParams
             ? sanitizeBlockParams(b.kind, { ...b.params, ...overrideParams }, warnings)
             : b.params
-          const chIdx = b.channels ? channelIndexOf(src.channels?.[b.id]) : undefined
-          const usableCh =
-            chIdx !== undefined && b.channels?.[chIdx] ? chIdx : b.channels ? 0 : undefined
           return [
             b.id,
             {
               params: b.channels ? {} : params,
               bypass: !onSet.has(b.id),
-              ...(usableCh !== undefined && { channel: usableCh }),
+              ...(channel !== undefined && { channel }),
             },
           ]
         }),
@@ -311,7 +365,7 @@ export function compileBlueprintToPreset(
   })
 
   const now = options?.now ?? Date.now()
-  const id = options?.id ?? `ai-${now}-${Math.random().toString(36).slice(2, 7)}`
+  const id = options?.id ?? createAiPresetId(now)
   const tags = Array.from(new Set(['ai', ...(blueprint.tags ?? [])])).slice(0, 6)
 
   const preset = expandPreset({

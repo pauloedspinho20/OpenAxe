@@ -20,6 +20,8 @@ export class WebLlmRigBackend implements RigAiBackend {
   private worker: Worker | null = null
   private loadedModelId: string | null = null
   private idleTimer: ReturnType<typeof setTimeout> | null = null
+  /** Generations running or waiting; the model is only idle at zero. */
+  private running = 0
 
   private clearIdleTimer(): void {
     if (this.idleTimer !== null) {
@@ -58,26 +60,30 @@ export class WebLlmRigBackend implements RigAiBackend {
     })
     this.worker = worker
 
-    const onAbort = () => {
-      void this.unload()
-    }
+    // Stopping the worker leaves WebLLM's promise unsettled, so cancelling rejects here.
+    let onAbort = () => {}
+    const aborted = new Promise<never>((_, reject) => {
+      onAbort = () => {
+        void this.unload()
+        reject(new DOMException('Aborted', 'AbortError'))
+      }
+    })
     signal?.addEventListener('abort', onAbort, { once: true })
 
     try {
-      const engine = await webllm.CreateWebWorkerMLCEngine(worker, modelId, {
-        initProgressCallback: (report) => {
-          onProgress?.({ progress: report.progress, text: report.text })
-        },
-      })
-      if (signal?.aborted) {
-        await engine.unload().catch(() => undefined)
-        worker.terminate()
-        throw new DOMException('Aborted', 'AbortError')
-      }
+      const engine = await Promise.race([
+        webllm.CreateWebWorkerMLCEngine(worker, modelId, {
+          initProgressCallback: (report) => {
+            onProgress?.({ progress: report.progress, text: report.text })
+          },
+        }),
+        aborted,
+      ])
       this.engine = engine
       this.loadedModelId = modelId
     } catch (err) {
-      await this.unload()
+      // A newer load may already have replaced this worker.
+      if (this.worker === worker) await this.unload()
       throw err
     } finally {
       signal?.removeEventListener('abort', onAbort)
@@ -86,7 +92,8 @@ export class WebLlmRigBackend implements RigAiBackend {
 
   async generate(modelId: string, params: GenerateRigParams): Promise<GenerateRigResult> {
     await this.ensureLoaded(modelId, params.onProgress, params.signal)
-    if (!this.engine) throw new Error('WebLLM engine is not initialized')
+    const engine = this.engine
+    if (!engine) throw new Error('WebLLM engine is not initialized')
 
     this.clearIdleTimer()
     const systemPrompt = buildRigSystemPrompt(params.library)
@@ -105,7 +112,7 @@ export class WebLlmRigBackend implements RigAiBackend {
           content: extraRepairNote ? `${userPrompt}\n\n${extraRepairNote}` : userPrompt,
         },
       ]
-      const completion = await this.engine!.chat.completions.create({
+      const completion = await engine.chat.completions.create({
         messages,
         temperature: 0.35,
         max_tokens: 768,
@@ -114,9 +121,14 @@ export class WebLlmRigBackend implements RigAiBackend {
           schema: schemaStr,
         },
       })
+      // An interrupted generation still resolves, with the text it had so far.
+      if (params.signal?.aborted) throw new DOMException('Aborted', 'AbortError')
       return completion.choices[0]?.message?.content ?? ''
     }
 
+    const interrupt = () => void engine.interruptGenerate()
+    params.signal?.addEventListener('abort', interrupt, { once: true })
+    this.running++
     try {
       const firstRaw = await runOnce()
       try {
@@ -129,7 +141,9 @@ export class WebLlmRigBackend implements RigAiBackend {
         return parseRigBlueprint(retryRaw)
       }
     } finally {
-      this.scheduleIdleUnload()
+      params.signal?.removeEventListener('abort', interrupt)
+      this.running--
+      if (this.running === 0) this.scheduleIdleUnload()
     }
   }
 

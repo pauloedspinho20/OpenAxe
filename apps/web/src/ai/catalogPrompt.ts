@@ -4,7 +4,15 @@ import type { Tone3000LibraryEntry } from '../tone3000/library'
 import { AI_ALLOWED_BLOCK_KINDS, type RigBlueprint } from './blueprint'
 
 function summarizePrimaryOptions(): string {
-  const interesting = ['delay', 'reverb', 'filter', 'compressor', 'tremolo', 'chorus'] as const
+  const interesting = [
+    'amp-cab',
+    'delay',
+    'reverb',
+    'filter',
+    'compressor',
+    'tremolo',
+    'chorus',
+  ] as const
   const lines: string[] = []
   for (const kind of interesting) {
     const schema = getParamSchema(kind)
@@ -56,6 +64,7 @@ export function buildRigSystemPrompt(library: readonly Tone3000LibraryEntry[]): 
     '- If a scene switches between different amps or pedals, use "channelQueries": {"A": "...", "B": "..."} on one block and set scene.channels.',
     '- Put blocks in logical signal order (noise-gate -> compressor/filter/pitch -> pedal -> amp/amp-cab -> cab -> eq -> modulation -> delay -> reverb). Maximum 10 blocks.',
     '- Scenes: up to 8 scenes. Each scene lists "on": [block ids that are active]. Blocks omitted from "on" are bypassed in that scene.',
+    '- To change a block\'s settings in one scene, use scene.params: {"amp": {"input_level": 1.5}}. For more or less gain, change input_level on the amp.',
     '- Usually keep amps, cabs, and noise gates active across scenes unless the user asks for a dry/bypassed scene.',
     '',
     'Key built-in effect params:',

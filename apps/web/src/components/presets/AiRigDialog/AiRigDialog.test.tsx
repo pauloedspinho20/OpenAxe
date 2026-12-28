@@ -3,7 +3,16 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { setAiBackendsForTest, useAiRigStore } from '../../../ai/aiStore'
 import type { RigAiBackend } from '../../../ai/backend'
 import { useCaptureActivity } from '../../../capture/captureActivity'
+import { applyPreset } from '../../../presets/apply'
+import { listPresets, savePreset } from '../../../presets/presetStore'
+import type { Preset } from '../../../presets/types'
+import { useCurrentPresetStore } from '../../../state/currentPresetStore'
 import { AiRigDialog } from './AiRigDialog'
+
+vi.mock('../../../presets/unsavedChanges', () => ({ hasUnsavedChanges: () => false }))
+vi.mock('../../../presets/apply', () => ({
+  applyPreset: vi.fn(async () => ({ missingAssets: [] })),
+}))
 
 function createMockBackend(): RigAiBackend {
   return {
@@ -111,5 +120,32 @@ describe('AiRigDialog', () => {
 
     expect(screen.getByRole('alert')).toHaveTextContent(/CAPTURE training is using WebGPU/i)
     expect(screen.getByRole('button', { name: 'GENERATE RIG' })).toBeDisabled()
+  })
+
+  it('saves a new preset each time, keeping edits made to the first', async () => {
+    await useAiRigStore.getState().generate('Peavey 5150')
+    render(<AiRigDialog rig={null} context={null} />)
+    fireEvent.click(screen.getByRole('button', { name: 'SAVE AS NEW PRESET' }))
+    await waitFor(async () => expect(await listPresets()).toHaveLength(1))
+    const [first] = await listPresets()
+    await savePreset({ ...first!, name: 'Edited' })
+
+    act(() => useAiRigStore.setState({ open: true }))
+    fireEvent.click(await screen.findByRole('button', { name: 'SAVE AS NEW PRESET' }))
+    await waitFor(async () => expect(await listPresets()).toHaveLength(2))
+    expect((await listPresets()).map((p) => p.name).sort()).toEqual([
+      '5150 Rhythm & Lead',
+      'Edited',
+    ])
+  })
+
+  it('applying without saving leaves the loaded preset out of the next save', async () => {
+    useCurrentPresetStore.setState({ saved: { id: 'mine', name: 'Mine' } as Preset })
+    await useAiRigStore.getState().generate('Peavey 5150')
+    const rig = {} as Parameters<typeof AiRigDialog>[0]['rig']
+    render(<AiRigDialog rig={rig} context={{} as AudioContext} />)
+    fireEvent.click(screen.getByRole('button', { name: 'APPLY TO RIG' }))
+    await waitFor(() => expect(applyPreset).toHaveBeenCalled())
+    await waitFor(() => expect(useCurrentPresetStore.getState().saved).toBeNull())
   })
 })

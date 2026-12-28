@@ -12,15 +12,14 @@ import {
 import type { RigBlueprint } from './blueprint'
 import { compileBlueprintToPreset, type CompileBlueprintResult } from './blueprintToPreset'
 import { BuiltinAiRigBackend } from './builtinAiBackend'
+import { AI_TIER_STORAGE_KEY } from './modelCache'
 import { WebLlmRigBackend } from './webllmBackend'
 
 export type AiStatus = 'idle' | 'loading-model' | 'generating' | 'ready' | 'error'
 
-const STORAGE_TIER_KEY = 'openaxe:ai:modelTier'
-
 function readSavedTier(): AiModelTier {
   try {
-    const raw = localStorage.getItem(STORAGE_TIER_KEY)
+    const raw = localStorage.getItem(AI_TIER_STORAGE_KEY)
     if (raw === 'compact' || raw === 'quality' || raw === 'builtin') return raw
   } catch {
     // ignore storage errors
@@ -30,7 +29,7 @@ function readSavedTier(): AiModelTier {
 
 function saveTier(tier: AiModelTier): void {
   try {
-    localStorage.setItem(STORAGE_TIER_KEY, tier)
+    localStorage.setItem(AI_TIER_STORAGE_KEY, tier)
   } catch {
     // ignore storage errors
   }
@@ -165,7 +164,7 @@ export const useAiRigStore = create<AiRigState>((set, get) => ({
     set({
       status: 'loading-model',
       error: null,
-      progress: { progress: 0, text: 'Preparing local AI model…' },
+      progress: { progress: 0, text: 'Preparing local AI model' },
       ...(!isRefine && { prompt: trimmed, assetOverrides: {} }),
     })
 
@@ -184,7 +183,7 @@ export const useAiRigStore = create<AiRigState>((set, get) => ({
       if (controller.signal.aborted) return
       set({
         status: 'generating',
-        progress: { progress: 1, text: isRefine ? 'Refining rig…' : 'Designing rig & scenes…' },
+        progress: { progress: 1, text: isRefine ? 'Refining rig' : 'Designing rig & scenes' },
       })
 
       const res = await backend.generate(modelId, {
@@ -209,7 +208,9 @@ export const useAiRigStore = create<AiRigState>((set, get) => ({
         cachedByTier: { ...get().cachedByTier, [tier]: true },
       })
     } catch (err) {
-      if (controller.signal.aborted || (err instanceof DOMException && err.name === 'AbortError')) {
+      // cancel(), or the generation that replaced this one, has already set the state.
+      if (controller.signal.aborted) return
+      if (err instanceof DOMException && err.name === 'AbortError') {
         set({ status: get().blueprint ? 'ready' : 'idle', progress: null })
         return
       }

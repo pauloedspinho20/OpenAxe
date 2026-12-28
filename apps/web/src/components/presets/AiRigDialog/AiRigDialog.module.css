@@ -45,15 +45,6 @@
   color: var(--text-secondary, #a8b0bd);
 }
 
-.select {
-  background: var(--surface-elevated, #1d2027);
-  color: var(--text-primary, #f3f5f8);
-  border: 1px solid var(--border-default, #343842);
-  border-radius: var(--radius-sm, 6px);
-  padding: 5px 8px;
-  font-size: var(--text-xs, 12px);
-}
-
 .modelMeta {
   font-size: var(--text-xs, 11px);
   color: var(--text-muted, #7f8794);
@@ -183,6 +174,13 @@
   margin: 0;
   font-size: var(--text-xs, 12px);
   color: var(--text-secondary, #a8b0bd);
+}
+
+.warnings {
+  margin: 0;
+  padding-inline-start: var(--space-4, 16px);
+  font-size: var(--text-xs, 12px);
+  color: var(--text-muted, #7f8794);
 }
 
 .sceneTabs {

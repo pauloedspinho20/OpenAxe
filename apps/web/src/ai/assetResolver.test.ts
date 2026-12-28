@@ -77,4 +77,26 @@ describe('resolveBlueprintAsset', () => {
     expect(match.source).toBe('unmatched')
     expect(match.query).toBe('Unobtainium Boutique Overdrive XYZ')
   })
+
+  it.each([
+    ['Peavey 5150', 'Peavey Classic 30'],
+    ['Marshall JCM800', 'Marshall Plexi 1959'],
+    ['Marshall JCM 800', 'Marshall JCM 900'],
+    ['Fender Twin', 'Fender Bassman'],
+    ['constructor', 'Fender Bassman'],
+  ])('does not take %s for %s', (query, name) => {
+    const match = resolveBlueprintAsset('amp-cab', query, [entry('x', name, 'amp-cab')])
+    expect(match.source).not.toBe('local')
+  })
+
+  it.each([
+    ['Peavey 5150', 'EVH 5150III'],
+    ['Marshall JCM800', 'Marshall JCM 800 2203'],
+    ['Marshall JCM 800', 'Marshall JCM800 crunch'],
+    ['Vox AC30 Top Boost', 'VOX AC30 CH'],
+    ['Fender', 'Fender Bassman'],
+  ])('takes %s for %s', (query, name) => {
+    const match = resolveBlueprintAsset('amp-cab', query, [entry('x', name, 'amp-cab')])
+    expect(match.source).toBe('local')
+  })
 })

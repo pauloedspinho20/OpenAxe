@@ -46,76 +46,87 @@ const STOP_WORDS = new Set([
   'sound',
 ])
 
-/** Common guitar-gear synonyms so "tubescreamer" matches "TS9 Tube Screamer", etc. */
-const SYNONYMS: Record<string, readonly string[]> = {
-  tubescreamer: ['ts9', 'ts808', 'tube', 'screamer', 'ibanez'],
-  'tube-screamer': ['ts9', 'ts808', 'tube', 'screamer', 'ibanez'],
-  ts9: ['tube', 'screamer', 'tubescreamer', 'ibanez'],
-  ts808: ['tube', 'screamer', 'tubescreamer', 'ibanez'],
-  '5150': ['5150', '5150iii', '6505', 'peavey', 'evh'],
-  '6505': ['5150', 'peavey', '6505'],
-  jcm800: ['jcm', '800', '2203', 'marshall'],
-  sd1: ['sd-1', 'super', 'overdrive', 'boss'],
-  ac30: ['ac30', 'vox'],
-  deluxe: ['deluxe', 'reverb', 'fender'],
-  super: ['super', 'reverb', 'fender'],
-  mesa: ['mesa', 'boogie', 'rectifier', 'v30'],
-  rectifier: ['rectifier', 'mesa', 'dual', 'triple'],
-  v30: ['v30', 'vintage', '30', '4x12'],
+/** Makers. Sharing only the maker doesn't make two pieces of gear a match. */
+const BRANDS = new Set([
+  'ampeg',
+  'bogner',
+  'boogie',
+  'boss',
+  'darkglass',
+  'diezel',
+  'ehx',
+  'engl',
+  'evh',
+  'fender',
+  'friedman',
+  'hiwatt',
+  'ibanez',
+  'laney',
+  'marshall',
+  'mesa',
+  'mxr',
+  'orange',
+  'peavey',
+  'soldano',
+  'vox',
+])
+
+/** Other names for the same gear, so "tubescreamer" matches "TS9". */
+const SYNONYMS = new Map<string, readonly string[]>([
+  ['tubescreamer', ['ts9', 'ts808', 'tube screamer']],
+  ['ts9', ['ts808', 'tubescreamer', 'tube screamer']],
+  ['ts808', ['ts9', 'tubescreamer', 'tube screamer']],
+  ['5150', ['5150iii', '6505']],
+  ['6505', ['5150', '5150iii']],
+  ['jcm800', ['jcm 800', '2203']],
+  ['sd1', ['sd 1']],
+  ['ac30', ['ac 30']],
+  ['v30', ['vintage 30']],
+])
+
+function words(text: string): string[] {
+  return text
+    .toLowerCase()
+    .split(/[^a-z0-9]+/)
+    .filter(Boolean)
 }
 
 function tokenize(text: string): string[] {
-  return text
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, ' ')
-    .trim()
-    .split(/\s+/)
-    .filter((t) => t.length > 0 && !STOP_WORDS.has(t))
+  return words(text).filter((t) => !STOP_WORDS.has(t))
 }
 
-function expandQueryTokens(query: string): Set<string> {
-  const base = tokenize(query)
-  const expanded = new Set<string>(base)
-  // Also check concatenated bigrams like "tube screamer" -> "tubescreamer"
-  for (let i = 0; i + 1 < base.length; i++) {
-    const joined = `${base[i]}${base[i + 1]}`
-    if (SYNONYMS[joined]) {
-      for (const s of SYNONYMS[joined]!) expanded.add(s)
-    }
-  }
-  for (const token of base) {
-    const syns = SYNONYMS[token]
-    if (syns) {
-      for (const s of syns) expanded.add(s)
-    }
-  }
-  return expanded
-}
+/** A model number such as 5150 or JCM800, but not a cab size such as 4x12. */
+const isModelNumber = (token: string): boolean =>
+  token.length > 1 && /\d/.test(token) && !/^\d+x\d+$/.test(token)
 
+/** How well a capture's text names the gear asked for, from 0 to 1. */
 function scoreTextMatch(query: string, candidateText: string): number {
-  const qNorm = query.toLowerCase().trim()
-  const cNorm = candidateText.toLowerCase().trim()
-  if (!qNorm || !cNorm) return 0
-  if (cNorm.includes(qNorm)) return 1.0
+  const text = ` ${words(candidateText).join(' ')} `
+  const asked = words(query).join(' ')
+  if (!asked) return 0
+  if (text.includes(` ${asked} `)) return 1
 
-  const baseTokens = tokenize(query)
-  if (baseTokens.length === 0) return 0
-  const expanded = expandQueryTokens(query)
-  const candTokens = new Set(tokenize(candidateText))
-  if (candTokens.size === 0) return 0
+  const tokens = tokenize(query)
+  const brands = tokens.filter((t) => BRANDS.has(t))
+  const models = tokens.filter((t) => !BRANDS.has(t))
+  const names = (phrase: string) => text.includes(` ${phrase} `)
+  if (models.length === 0) return brands.some(names) ? 0.8 : 0
 
-  let directHits = 0
-  for (const t of baseTokens) {
-    if (candTokens.has(t) || cNorm.includes(t)) directHits++
-  }
-  let synHits = 0
-  for (const t of expanded) {
-    if (candTokens.has(t)) synHits++
-  }
+  const isNamed = (token: string) => names(token) || (SYNONYMS.get(token)?.some(names) ?? false)
+  const hits = models.map(
+    (token, i) =>
+      isNamed(token) ||
+      // "Tube Screamer" and "JCM 800" are one name written as two words.
+      [models[i - 1] + token, token + models[i + 1]].some(
+        (joined) => SYNONYMS.has(joined) && isNamed(joined),
+      ),
+  )
+  const numbers = models.flatMap((token, i) => (isModelNumber(token) ? [hits[i]!] : []))
+  if (numbers.length > 0 && !numbers.includes(true)) return 0
 
-  const directScore = directHits / baseTokens.length
-  const synScore = Math.min(1, synHits / Math.max(1, baseTokens.length))
-  return Math.max(directScore, synScore * 0.85)
+  let score = hits.filter(Boolean).length / models.length
+  if (numbers.includes(true)) score = Math.max(score, 0.75)
+  return brands.length > 0 && !brands.some(names) ? score * 0.9 : score
 }
 
 function compatibleGearsFor(kind: BlockKind): ReadonlySet<Gear> {
@@ -139,7 +150,7 @@ function entrySearchableText(entry: Tone3000LibraryEntry): string {
   return parts.join(' ')
 }
 
-const MIN_MATCH_SCORE = 0.45
+const MIN_MATCH_SCORE = 0.6
 
 /**
  * Resolves a natural-language gear query against the user's local library first,

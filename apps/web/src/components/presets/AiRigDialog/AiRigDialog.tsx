@@ -1,8 +1,9 @@
 import { useEffect, useMemo, useState } from 'react'
-import { Dialog, HardwareButton, toast } from '@openaxe/ui'
+import { Dialog, HardwareButton, Select, toast } from '@openaxe/ui'
 import { AI_MODEL_OPTIONS, BUILTIN_AI_OPTION, type AiModelTier } from '../../../ai/backend'
 import { importTone3000Hit, searchTone3000ForQuery } from '../../../ai/assetResolver'
 import { useAiRigStore } from '../../../ai/aiStore'
+import { createAiPresetId } from '../../../ai/blueprintToPreset'
 import { useCaptureActivity } from '../../../capture/captureActivity'
 import type { GraphRig } from '../../../engine/GraphRig'
 import { applyPreset } from '../../../presets/apply'
@@ -41,6 +42,7 @@ export function AiRigDialog({ rig, context }: AiRigDialogProps) {
   const setPrompt = useAiRigStore((s) => s.setPrompt)
   const blueprint = useAiRigStore((s) => s.blueprint)
   const compiled = useAiRigStore((s) => s.compiled)
+  const warnings = useAiRigStore((s) => s.warnings)
   const generate = useAiRigStore((s) => s.generate)
   const cancel = useAiRigStore((s) => s.cancel)
   const setAssetOverride = useAiRigStore((s) => s.setAssetOverride)
@@ -127,7 +129,11 @@ export function AiRigDialog({ rig, context }: AiRigDialogProps) {
     if (!compiled) return
     setApplying(true)
     try {
-      const preset = compiled.preset
+      // The dialog keeps its result, so each save needs an id of its own.
+      const now = Date.now()
+      const preset = saveToBank
+        ? { ...compiled.preset, id: createAiPresetId(now), createdAt: now, updatedAt: now }
+        : compiled.preset
       if (saveToBank) {
         await savePreset(preset)
         const bank = usePresetBankStore.getState()
@@ -140,9 +146,9 @@ export function AiRigDialog({ rig, context }: AiRigDialogProps) {
 
       if (rig && context) {
         const result = await applyPreset(context, preset, rig, useGraphStore)
-        if (saveToBank) {
-          useCurrentPresetStore.getState().setSaved(preset)
-        }
+        // Unsaved, it belongs to no preset: Save then asks for a name instead of
+        // writing over the preset that was loaded before.
+        useCurrentPresetStore.getState().setSaved(saveToBank ? preset : null)
         const missingNote =
           result.missingAssets.length > 0
             ? `${result.missingAssets.length} capture(s) not downloaded yet — click a block to pick one.`
@@ -250,10 +256,8 @@ export function AiRigDialog({ rig, context }: AiRigDialogProps) {
           <>
             <div className={styles.modelBar}>
               <div className={styles.modelSelectGroup}>
-                <label htmlFor="ai-rig-model-select">Local model:</label>
-                <select
-                  id="ai-rig-model-select"
-                  className={styles.select}
+                <Select
+                  label="Local model"
                   value={tier}
                   disabled={busy}
                   onChange={(e) => setTier(e.target.value as AiModelTier)}
@@ -263,7 +267,7 @@ export function AiRigDialog({ rig, context }: AiRigDialogProps) {
                       {opt.label} ({opt.sizeLabel})
                     </option>
                   ))}
-                </select>
+                </Select>
                 <span className={styles.modelMeta}>
                   {selectedOption.license} · {selectedOption.vramHint} ·{' '}
                   {cachedByTier[tier] ? 'Cached offline' : 'Downloads once on first run'}
@@ -365,6 +369,13 @@ export function AiRigDialog({ rig, context }: AiRigDialogProps) {
                   </span>
                 </div>
                 {blueprint.notes && <p className={styles.presetNotes}>{blueprint.notes}</p>}
+                {warnings.length > 0 && (
+                  <ul className={styles.warnings} aria-label="Changes made to fit the rig">
+                    {[...new Set(warnings)].map((warning) => (
+                      <li key={warning}>{warning}</li>
+                    ))}
+                  </ul>
+                )}
 
                 <div className={styles.sceneTabs} role="tablist" aria-label="Preview scenes">
                   {previewScenes.map((scene, idx) => {
@@ -449,8 +460,7 @@ export function AiRigDialog({ rig, context }: AiRigDialogProps) {
                           </div>
                           <div className={styles.resControls}>
                             {locals.length > 0 && (
-                              <select
-                                className={styles.select}
+                              <Select
                                 aria-label={`Choose local capture for ${res.blockId}`}
                                 value={res.match.assetId ?? ''}
                                 onChange={(e) => {
@@ -463,23 +473,21 @@ export function AiRigDialog({ rig, context }: AiRigDialogProps) {
                                   }
                                 }}
                               >
-                                <option value="">Swap local capture…</option>
+                                <option value="">Swap local capture</option>
                                 {locals.map((entry) => (
                                   <option key={entry.id} value={entry.id}>
                                     {entry.toneTitle ?? entry.name}
                                   </option>
                                 ))}
-                              </select>
+                              </Select>
                             )}
-                            {res.match.source !== 'local' && (
-                              <HardwareButton
-                                size="small"
-                                label={t3kSearching === key ? 'Searching…' : 'Search T3K'}
-                                disabled={t3kSearching === key}
-                                title="Search TONE3000 for this gear capture"
-                                onClick={() => void handleSearchT3k(key, res.kind, res.match.query)}
-                              />
-                            )}
+                            <HardwareButton
+                              size="small"
+                              label={t3kSearching === key ? 'Searching' : 'Search T3K'}
+                              disabled={t3kSearching === key}
+                              title="Search TONE3000 for this gear capture"
+                              onClick={() => void handleSearchT3k(key, res.kind, res.match.query)}
+                            />
                             {hits && hits.length > 0 && (
                               <div className={styles.t3kHits}>
                                 {hits.map((tone) => {
@@ -500,7 +508,7 @@ export function AiRigDialog({ rig, context }: AiRigDialogProps) {
                                       </span>
                                       <HardwareButton
                                         size="small"
-                                        label={t3kImporting === importKey ? 'Importing…' : 'Import'}
+                                        label={t3kImporting === importKey ? 'Importing' : 'Import'}
                                         disabled={t3kImporting !== null}
                                         onClick={() => void handleImportT3kHit(key, res.kind, tone)}
                                       />
@@ -520,7 +528,7 @@ export function AiRigDialog({ rig, context }: AiRigDialogProps) {
                   <input
                     type="text"
                     className={styles.refineInput}
-                    placeholder='Refine this rig… e.g. "add a noise gate and make scene 2 +3 dB louder"'
+                    placeholder='Refine this rig, e.g. "add a noise gate and make scene 2 +3 dB louder"'
                     value={refineText}
                     disabled={busy}
                     onChange={(e) => setRefineText(e.target.value)}

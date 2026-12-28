@@ -210,4 +210,35 @@ describe('parseRigBlueprint & compileBlueprintToPreset', () => {
     expect(prompt).toContain('amp-cab')
     expect(prompt).toContain('Peavey 5150')
   })
+
+  it('gives a scene with its own amp settings a channel, and warns when none is free', () => {
+    const scene = (name: string, input?: number) => ({
+      name,
+      on: ['amp'],
+      ...(input !== undefined && { params: { amp: { input_level: input } } }),
+    })
+    const { blueprint } = parseRigBlueprint(
+      JSON.stringify({
+        name: 'Gain stages',
+        blocks: [{ id: 'amp', kind: 'amp-cab', assetQuery: 'Peavey 5150' }],
+        scenes: [
+          scene('Rhythm'),
+          scene('Lead', 1.5),
+          scene('Lead again', 1.5),
+          scene('Low', 0.5),
+          scene('Lower', 0.4),
+          scene('Lowest', 0.3),
+        ],
+      }),
+    )
+    const { preset, warnings } = compileBlueprintToPreset(blueprint, sampleLibrary)
+    const amp = preset.blocks[0]!
+    const saved = presetFromJson(presetToJson(preset))
+    const channels = saved.scenes!.map((s) => s.blocks['amp']?.channel)
+    // Unused scenes 7 and 8 mirror scene 1.
+    expect(channels).toEqual([0, 1, 1, 2, 3, 0, 0, 0])
+    expect(amp.channels?.map((c) => c?.params.input_level)).toEqual([1, 1.5, 0.5, 0.4])
+    expect(amp.channels?.every((c) => c?.modelId === 'lib-5150')).toBe(true)
+    expect(warnings).toEqual(['No free channel on amp for its settings in "Lowest"'])
+  })
 })
