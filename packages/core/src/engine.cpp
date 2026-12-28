@@ -363,12 +363,19 @@ bool IsAmpFamily(graph::BlockKind kind) {
   }
 }
 
-// How many independent input ports a kind exposes. Only the mixer has more
-// than one; several *outputs* are edges from a block's single output, so
-// it needs no extra buffers.
+// Where a key arrives (graph::HasKeyInput), after the one input jack.
+constexpr int kKeyPort = 1;
+
+// How many input buffers a kind needs. Only the mixer has more than one jack; a
+// key is a second buffer without one. Several *outputs* are edges from a block's
+// single output, so they need no extra buffers.
 int PortCountFor(graph::BlockKind kind) {
-  return kind == graph::BlockKind::kMixer ? graph::kMixerInputCount : 1;
+  if (kind == graph::BlockKind::kMixer) return graph::kMixerInputCount;
+  return graph::HasKeyInput(kind) ? kKeyPort + 1 : 1;
 }
+
+// Kinds whose relay_link names a Send's bus.
+bool ReadsBus(graph::BlockKind kind) { return graph::IsReturnKind(kind) || graph::HasKeyInput(kind); }
 
 // Send/Return relays (issue #274, #566). A Send relays its single input
 // straight through into the implicit link; a Return relays that link's signal
@@ -1111,6 +1118,9 @@ struct AudioEngine::BlockState {
   // average of both (1). Negative until the first buffer sets it.
   float amp_sum = -1.0f;
 
+  // Whether a Send's signal arrives at kKeyPort. Set by RecomputeRouting.
+  bool keyed = false;
+
   // input_l/input_r[port][frame]; most kinds use only port 0. kMixer uses
   // kMixerInputCount independent ports, summed together into port 0 right
   // before RunDsp (see AudioEngine::Process) - the block's single logical
@@ -1559,6 +1569,21 @@ void AudioEngine::RecomputeRouting() {
     }
   }
 
+  // Keys (issue #723), after the Returns so that a key never costs a Return its
+  // link: one that would close a loop is left out, and the block listens to its
+  // own input.
+  for (const auto& [id, state] : block_states_) {
+    state->keyed = false;
+    const int bus = state->relay_link.load(std::memory_order_relaxed);
+    if (!graph::HasKeyInput(state->kind) || bus == 0) continue;
+    for (const auto& [send_id, send] : block_states_) {
+      if (!IsSendKind(send->kind) || send->relay_link.load(std::memory_order_relaxed) != bus) continue;
+      if (Reaches(id, send_id)) continue;
+      routing_.push_back(RoutingEdge{send_id, 0, id, kKeyPort, true});
+      state->keyed = true;
+    }
+  }
+
   RebuildExecOrder();
 
   // Group edges by destination block so Process() only walks the edges that
@@ -1819,6 +1844,19 @@ std::vector<BlockId> AudioEngine::TopologicalOrder() const {
     for (size_t v : adj[static_cast<size_t>(best)]) --indeg[v];
   }
   return ordered;
+}
+
+bool AudioEngine::Reaches(BlockId from, BlockId to) const {
+  std::vector<BlockId> found{from};
+  for (size_t i = 0; i < found.size(); ++i) {
+    if (found[i] == to) return true;
+    for (const RoutingEdge& edge : routing_) {
+      if (edge.from == found[i] && std::find(found.begin(), found.end(), edge.to) == found.end()) {
+        found.push_back(edge.to);
+      }
+    }
+  }
+  return false;
 }
 
 // Set exec_order_ to the topological order of the current routing_. If a user
@@ -2138,12 +2176,12 @@ void AudioEngine::RemoveBlock(BlockId id) {
   if (const BlockState* removed = FindBlock(id); removed && removed->kind == graph::BlockKind::kLooper) {
     has_looper_.store(false, std::memory_order_relaxed);
   }
-  // Removing a Send unlinks every Return that read its bus, so a later Send
-  // that reuses the number never silently re-attaches an old Return (#566).
+  // Removing a Send unlinks every Return and key that read its bus, so a later
+  // Send that reuses the number never silently re-attaches an old one (#566).
   if (const BlockState* removed = FindBlock(id); removed && graph::IsSendKind(removed->kind)) {
     for (auto& [other_id, other] : block_states_) {
-      if (graph::IsReturnKind(other->kind) && other->relay_link.load(std::memory_order_relaxed) ==
-                                                 removed->relay_link.load(std::memory_order_relaxed)) {
+      if (ReadsBus(other->kind) && other->relay_link.load(std::memory_order_relaxed) ==
+                                       removed->relay_link.load(std::memory_order_relaxed)) {
         other->relay_link.store(0, std::memory_order_relaxed);
       }
     }
@@ -2171,7 +2209,7 @@ bool AudioEngine::SetRelayLink(BlockId id, int link) {
         other->relay_link.store(previous, std::memory_order_relaxed);
       }
     }
-  } else if (graph::IsReturnKind(state->kind)) {
+  } else if (ReadsBus(state->kind)) {
     if (link < 0) return false;
     if (link == state->relay_link.load(std::memory_order_relaxed)) return true;
     // A Return reads a bus or the hardware, never both.
@@ -2315,7 +2353,7 @@ int AudioEngine::GetRelayHardware(BlockId id) const {
 
 int AudioEngine::GetRelayLink(BlockId id) const {
   const BlockState* state = FindBlockThreadSafe(id);
-  if (!state || !graph::IsRelayKind(state->kind)) return 0;
+  if (!state) return 0;
   return state->relay_link.load(std::memory_order_relaxed);
 }
 
@@ -2847,6 +2885,14 @@ void AudioEngine::RunDsp(BlockState& state, int start, int num_frames) {
                                      &state.input_r[0][static_cast<size_t>(start)]};
           float* out_ptrs[2] = {&state.output_l[static_cast<size_t>(start)],
                                 &state.output_r[static_cast<size_t>(start)]};
+          if constexpr (requires { d.Process(in_ptrs, in_ptrs, out_ptrs, num_frames); }) {
+            if (state.keyed) {
+              const float* key_ptrs[2] = {&state.input_l[kKeyPort][static_cast<size_t>(start)],
+                                          &state.input_r[kKeyPort][static_cast<size_t>(start)]};
+              d.Process(in_ptrs, key_ptrs, out_ptrs, num_frames);
+              return;
+            }
+          }
           d.Process(in_ptrs, out_ptrs, num_frames);
         }
       },
@@ -3224,7 +3270,9 @@ void AudioEngine::Process(const float* const* input, int input_channels, float* 
         if (!source || static_cast<int>(source->output_l.size()) < num_frames) continue;
         src_l = source->output_l.data();
         src_r = source->output_r.data();
-        stereo_in |= source->stereo_out;
+        // A key is only listened to.
+        const bool key = edge.to_port == kKeyPort && graph::HasKeyInput(state.kind);
+        stereo_in |= source->stereo_out && !key;
       }
       const int port = std::clamp(edge.to_port, 0, ports - 1);
       wired_ports |= 1u << port;

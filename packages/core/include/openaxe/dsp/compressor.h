@@ -44,6 +44,8 @@ class Compressor {
 
   void Reset(double sample_rate);
   void Process(const float* const* input, float* const* output, int num_frames);
+  // The same, listening to `key` instead of the input. The key itself is not heard.
+  void Process(const float* const* input, const float* const* key, float* const* output, int num_frames);
 
   static int ParamCount();
   static const ParamInfo& GetParamInfo(int index);

@@ -8,6 +8,7 @@ import {
   channelsUsedBy,
   isRelayKind,
   isSendKind,
+  keyedBy,
   parseRelayHardwareValue,
   relayLinkChoices,
   type RelayHardwareContext,
@@ -16,6 +17,7 @@ import { isWebKitEngine } from '../../../hooks/destinationChannels'
 import { getShellKind, shellOwnsAudioDevice } from '../../../native/openaxe'
 import { useGraphStore } from '../../../state/graphStore'
 import { useIOStore } from '../../../state/ioStore'
+import { blockInstanceLabel } from '../blockOptions'
 import styles from './RelayLinkSelect.module.css'
 import { browserChannelHint } from './browserChannelHint'
 
@@ -70,6 +72,15 @@ export function RelayLinkSelect({ blockId }: { blockId: string }) {
   const send = block ? isSendKind(block.kind) : false
   const hardware = useRelayHardware(send)
   const hint = useBrowserChannelHint(send)
+  // The gates and compressors that listen to this Send don't show in its select.
+  const keys = useGraphStore((s) => {
+    const self = s.blocks.find((b) => b.id === blockId)
+    return self
+      ? keyedBy(s.blocks, self)
+          .map((b) => blockInstanceLabel(b, s.blocks))
+          .join(', ')
+      : ''
+  })
   if (!block) return null
   const { value, options } = relayLinkChoices(block, relays, hardware)
 
@@ -99,6 +110,7 @@ export function RelayLinkSelect({ blockId }: { blockId: string }) {
         ))}
       </Select>
       <AllScenesLabel />
+      {keys && <p className={styles.hint}>Key for {keys}</p>}
       {hint && <p className={styles.hint}>{hint}</p>}
     </div>
   )

@@ -18,6 +18,8 @@ import {
   isSendKind,
   normalizeRelays,
   relayHardwareOf,
+  hasKeyInput,
+  keyedBy,
   relayLinkOf,
   returnsReading,
 } from '../engine/blocks/relays'
@@ -122,6 +124,8 @@ export interface GraphState {
   setSendDestination: (sendId: string, returnId: string | null) => void
   /** Point a Return at a Send, or `null` to unlink it. */
   setReturnSource: (returnId: string, sendId: string | null) => void
+  /** Make a gate or compressor listen to a Send, or to its own input (null). Issue #723. */
+  setKeySource: (blockId: string, sendId: string | null) => void
   /**
    * Put a relay on an audio-interface channel (a RELAY_HARDWARE_KEY code, 0 =
    * none) - issue #566. One destination per select: a Send's Returns are
@@ -496,11 +500,15 @@ export const useGraphStore = create<GraphState>()((set, get) => ({
   removeBlock: (id) => {
     const state = get()
     if (!state.blocks.some((b) => b.id === id)) return
-    // Removing a Send unlinks the Returns that read it, so a later Send that
+    // Removing a Send unlinks the Returns and keys that read it, so a later Send that
     // takes the same bus never silently re-attaches them (the core does the
     // same on its side - issue #566).
     const removed = state.blocks.find((b) => b.id === id)!
-    const orphans = new Set(returnsReading(state.blocks, removed).map((b) => b.id))
+    const orphans = new Set(
+      [...returnsReading(state.blocks, removed), ...keyedBy(state.blocks, removed)].map(
+        (b) => b.id,
+      ),
+    )
     const blocks = state.blocks
       .filter((b) => b.id !== id)
       .map((b) => (orphans.has(b.id) ? { ...b, params: { ...b.params, [RELAY_LINK_KEY]: 0 } } : b))
@@ -648,6 +656,15 @@ export const useGraphStore = create<GraphState>()((set, get) => ({
       // Reading a bus can't feed back through outboard gear, nor lag it.
       ...(relayHardwareOf(ret) !== 0 ? { [RELAY_MUTED_KEY]: 0, [RELAY_COMPENSATION_KEY]: 0 } : {}),
     })
+  },
+
+  setKeySource: (blockId, sendId) => {
+    const state = get()
+    const block = state.blocks.find((b) => b.id === blockId)
+    if (!block || !hasKeyInput(block.kind)) return
+    const send = sendId === null ? undefined : state.blocks.find((b) => b.id === sendId)
+    if (sendId !== null && (!send || !isSendKind(send.kind))) return
+    get().setBlockParams(blockId, { [RELAY_LINK_KEY]: send ? relayLinkOf(send) : 0 })
   },
 
   setRelayHardware: (relayId, code) => {
