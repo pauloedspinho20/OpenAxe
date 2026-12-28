@@ -202,7 +202,7 @@ void TestDsparkKindsDefaultParamsAndProcessRealAudio() {
 #if OPENAXE_BLOCK_GRANULAR_DELAY_COMPILED
   OPENAXE_EXPECT(engine.ParamCount(granular) == openaxe::dsp::GranularDelay::ParamCount() + 1);
 #endif
-  OPENAXE_EXPECT(engine.ParamCount(rotary) == openaxe::dsp::Rotary::ParamCount() + 1);
+  OPENAXE_EXPECT(engine.ParamCount(rotary) == openaxe::dsp::Rotary::ParamCount());  // its table holds the mix
 
   // Assembled from whatever kinds this build actually has, in placement
   // order, so a config that compiles one out (#313) still exercises the rest

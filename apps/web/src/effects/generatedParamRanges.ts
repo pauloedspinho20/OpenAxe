@@ -158,6 +158,8 @@ export const PARAM_RANGES = Object.freeze({
     mic_distance: { min: 0, max: 1 },
     crossover: { min: 400, max: 1200 },
     velocity: { min: 0, max: 1 },
+    mix: { min: 0, max: 1 },
+    spread: { min: 0, max: 180 },
   }),
   delay: Object.freeze({
     time: { min: 10, max: 1000 },

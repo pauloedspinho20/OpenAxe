@@ -1071,7 +1071,7 @@
       "group": "effects",
       "selector": "[role=\"dialog\"][aria-label=\"Rotary Details\"]",
       "padding": 16,
-      "alt": "Rotary Details console showing horn/drum speed, ramp and stereo spread",
+      "alt": "Rotary Details console showing horn and drum levels, mic distance, mic spread and drive",
       "spots": [
         {
           "file": "apps/landing/src/content/docs/effects/rotary.mdx",

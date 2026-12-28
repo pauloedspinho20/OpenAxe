@@ -264,6 +264,9 @@ inline int EngineMixIndexFor(graph::BlockKind kind) {
 #if OPENAXE_BLOCK_TREMOLO_COMPILED
   if (kind == graph::BlockKind::kTremolo) return dsp::Tremolo::kMixParam;
 #endif
+#if OPENAXE_BLOCK_ROTARY_COMPILED
+  if (kind == graph::BlockKind::kRotary) return dsp::Rotary::kMixParam;
+#endif
   return DspParamCountFor(kind);  // mix is appended after the DSP's table
 }
 // Per-family blend law for the engine mix (issue #383): the law is a property
