@@ -220,7 +220,12 @@ export async function runWebHardwareCapture(
     sourceNode.channelInterpretation = 'discrete'
 
     if (ctx.audioWorklet && typeof AudioWorkletNode === 'function') {
-      await ctx.audioWorklet.addModule(DUPLEX_WORKLET_URL)
+      try {
+        await ctx.audioWorklet.addModule(DUPLEX_WORKLET_URL)
+      } catch {
+        // The browser rejects with an AbortError, which the panel takes for the user's Abort.
+        throw new Error('The capture recorder could not be loaded. Reload the page and try again.')
+      }
 
       const workletNode = new AudioWorkletNode(ctx, 'openaxe-duplex-capture', {
         numberOfInputs: 1,
