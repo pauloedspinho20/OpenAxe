@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { usePresetManager } from '../../../state/presetManager'
+import { useAiRigStore } from '../../../ai/aiStore'
 import { useGraphStore } from '../../../state/graphStore'
 import { useCurrentPresetStore } from '../../../state/currentPresetStore'
 import { usePresetBankStore } from '../../../state/presetBankStore'
@@ -660,14 +661,25 @@ export function PresetManager({ rig, context }: PresetManagerProps) {
         zIndex={300}
         mobilePresentation="fullscreen"
         headerActions={
-          <HardwareButton
-            size="small"
-            icon={<HelpIcon size={14} />}
-            iconOnly
-            label="Tour this dialog"
-            title="Tour presets & scenes"
-            onClick={() => void startTour('scenes-presets')}
-          />
+          <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+            <HardwareButton
+              size="small"
+              label="AI BUILDER"
+              title="Generate a rig preset from text using free local WebGPU AI"
+              onClick={() => {
+                closeManager()
+                useAiRigStore.getState().openDialog()
+              }}
+            />
+            <HardwareButton
+              size="small"
+              icon={<HelpIcon size={14} />}
+              iconOnly
+              label="Tour this dialog"
+              title="Tour presets & scenes"
+              onClick={() => void startTour('scenes-presets')}
+            />
+          </div>
         }
       >
         <div className={styles.saveRow} data-tour="presets-io">

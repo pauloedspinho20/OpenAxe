@@ -70,6 +70,15 @@ A preset stores which models and IRs each block uses, up to 4 for each amp or ca
 
 On first launch, **GET STARTED** offers a starter rig of TONE3000 captures (3 presets with 14 scenes), an empty rig, or importing a backup. Under **More options** there are two effects-only presets, **Effects Rig** and **Tone Shaper**, that work offline.
 
+## Build a rig with local AI
+
+Click **AI RIG** in the preset bar (or **AI BUILDER** inside **PRESETS**) to generate a multi-scene preset from a text description — for example, _"Peavey 5150 with a tubescreamer for scene 1, and a delay and reverb for scene 2"_.
+
+- **Free & local:** Runs directly on your GPU via WebGPU using an open-source local model (downloaded once on first use and cached offline) — no API key or account needed.
+- **Smart capture matching:** Amp, pedal, and cab requests automatically match captures in your local library first, highlight Starter Pack matches, and offer an optional **Search T3K** + one-click **Import** for missing gear.
+- **Preview & refine:** Inspect each generated scene's active/bypassed blocks, swap captures, type follow-up tweaks in **Refine**, then **Apply to Rig** or **Save as New Preset**.
+- **Storage control:** Reclaim cached AI model space anytime under **Settings → Storage → Local AI Model Cache**.
+
 ## Set lists
 
 To play songs in order with a tone per song, use [set lists](/docs/practice/player#set-lists) in PLAYER and TABS, with [ToneLink](/docs/practice/player#tonelink) switching presets and scenes.
