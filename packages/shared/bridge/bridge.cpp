@@ -2245,7 +2245,9 @@ std::string StudioBridge::HandleMeters(const std::string&) {
     for (const auto& [js_id, rec] : blocks_) {
       json meter = {{"id", js_id},
                     {"value", openaxe_get_meter(graph_, rec.core_id)},
-                    {"input", openaxe_get_input_meter(graph_, rec.core_id)}};
+                    {"input", openaxe_get_input_meter(graph_, rec.core_id)},
+                    {"gainReduction", openaxe_get_gain_reduction(graph_, rec.core_id)},
+                    {"gateGain", openaxe_get_gate_gain(graph_, rec.core_id)}};
       // Mixers also report each input; the core answers -1 for anything else.
       for (int32_t i = 0;; ++i) {
         const float peak = openaxe_get_mixer_input_meter(graph_, rec.core_id, i);
