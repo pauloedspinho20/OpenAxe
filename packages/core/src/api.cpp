@@ -1068,7 +1068,10 @@ int32_t AssetStatus(openaxe::engine::AudioEngine::PreparedAsset::Status status) 
 
 OpenAxeAsset* openaxe_asset_begin_model(const char* json, int32_t size, double sample_rate, int32_t max_block_size,
                                         double slim_size) {
-  if (size < 0 || (size > 0 && !json)) return nullptr;
+  if (size < 0 || static_cast<size_t>(size) > openaxe::engine::kMaxModelBytes ||
+      (size > 0 && !json)) {
+    return nullptr;
+  }
   return WrapAsset(openaxe::engine::AudioEngine::PreparedAsset::Model(
       size > 0 ? std::string(json, static_cast<size_t>(size)) : std::string(), sample_rate, max_block_size,
       slim_size));
@@ -1076,14 +1079,21 @@ OpenAxeAsset* openaxe_asset_begin_model(const char* json, int32_t size, double s
 
 OpenAxeAsset* openaxe_asset_begin_ir_wav(const uint8_t* bytes, int32_t size, double sample_rate,
                                          int32_t max_block_size) {
-  if (size < 0 || (size > 0 && !bytes)) return nullptr;
+  if (size < 0 || static_cast<size_t>(size) > openaxe::engine::kMaxIrBytes ||
+      (size > 0 && !bytes)) {
+    return nullptr;
+  }
   return WrapAsset(openaxe::engine::AudioEngine::PreparedAsset::IrWav(std::vector<uint8_t>(bytes, bytes + size),
                                                                       sample_rate, max_block_size));
 }
 
 OpenAxeAsset* openaxe_asset_begin_ir(const float* samples, int32_t length, double sample_rate,
                                      int32_t max_block_size) {
-  if (length < 0 || (length > 0 && !samples)) return nullptr;
+  constexpr size_t kMaxIrSamples = openaxe::engine::kMaxIrBytes / sizeof(float);
+  if (length < 0 || static_cast<size_t>(length) > kMaxIrSamples ||
+      (length > 0 && !samples)) {
+    return nullptr;
+  }
   return WrapAsset(openaxe::engine::AudioEngine::PreparedAsset::Ir(std::vector<float>(samples, samples + length),
                                                                    sample_rate, max_block_size));
 }
@@ -1131,8 +1141,10 @@ int32_t openaxe_serialize_state(OpenAxeGraph* graph, char* out_json, int32_t cap
 // the state layer's document (embedding assets when asked - see api.h).
 int32_t openaxe_serialize_state_ex(OpenAxeGraph* graph, int32_t embed_assets,
                                       char* out_json, int32_t capacity) {
+  if (!graph) return -1;
   const std::string document =
       openaxe::state::SerializeState(*LiveEngine(graph), embed_assets != 0);
+  if (document.size() >= static_cast<size_t>(std::numeric_limits<int32_t>::max())) return -1;
   const int32_t required = static_cast<int32_t>(document.size()) + 1;  // + NUL
   if (out_json == nullptr) return required;
   if (capacity < required) return -1;

@@ -22,6 +22,7 @@ export const PARAM_RANGES = Object.freeze({
     makeup_gain: { min: 0, max: 24 },
     character: { min: 0, max: 3 },
     mix: { min: 0, max: 1 },
+    sidechain_hpf: { min: 20, max: 500 },
   }),
   'multiband-compressor': Object.freeze({
     low_split: { min: 60, max: 800 },

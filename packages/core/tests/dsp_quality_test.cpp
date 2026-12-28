@@ -101,6 +101,33 @@ void StageSwitch(const Subject& s, const char* symbol, float on, const char* kno
   Report("stage switch", s.name, ratio, kLimit, ratio < kLimit, known);
 }
 
+// Moving the compressor's sidechain filter, on or off, must not kink a low note
+// either. The input jumps in phase before each move, to leave the filter a
+// transient to remember.
+void SidechainMoves(const char* name, float character, float to, const char* known = kFixed) {
+  const Subject s{name, BlockKind::kCompressor, {{"mix", 1.0f}, {"character", character}}};
+  if (!Compiled(s)) return;
+  const auto tone = QualitySine(41.0, 0.3, 48000);  // whole periods: runs join up
+  BlockRig rig(s.kind, s.params);
+  OPENAXE_EXPECT(rig.ok());
+  double steady = 0.0, worst = 0.0;
+  for (int i = 0; i < 8; ++i) {
+    const bool on = i % 2 == 0;
+    rig.Run(QualitySine(41.0, 0.3, 128 * (5 * i + 7)));
+    rig.Run(tone);
+    rig.Run(tone);
+    steady = std::max(steady, PeakCurvature(rig.Run(tone)));
+    const auto cut = tone.begin() + 128 * (29 * i + 3);
+    auto across = rig.Run({tone.begin(), cut});
+    OPENAXE_EXPECT(rig.Set("sidechain_hpf", on ? to : 20.0f));
+    const auto after = rig.Run({cut, tone.end()});
+    across.insert(across.end(), after.begin(), after.end());
+    worst = std::max(worst, PeakCurvature(across));
+  }
+  constexpr double kLimit = 3.0;
+  Report("sidechain move", s.name, worst / steady, kLimit, worst / steady < kLimit, known);
+}
+
 // A stopped rotary must sound the same wherever its rotors came to rest.
 void RotaryStop(const char* known = kFixed) {
   const Subject s{"rotary/stopped",
@@ -153,6 +180,12 @@ int main() {
   StageSwitch(rotary, "drive", 0.01f);
   StageSwitch(spring, "drive", 0.01f);
   RotaryStop();
+  for (const float to : {40.0f, 200.0f}) {
+    SidechainMoves("compressor/clean", 0.0f, to);
+    SidechainMoves("compressor/opto", 1.0f, to);
+    SidechainMoves("compressor/fet", 2.0f, to);
+    SidechainMoves("compressor/varimu", 3.0f, to);
+  }
 
   return openaxe::test::g_failures == 0 ? 0 : 1;
 }

@@ -91,6 +91,17 @@
             "mode": "exponential",
             "timeConstant": 0.03
           }
+        },
+        {
+          "symbol": "sidechain_hpf",
+          "label": "Sidechain HPF",
+          "min": 20,
+          "max": 500,
+          "unit": "Hz",
+          "smoothing": {
+            "mode": "none",
+            "timeConstant": 0
+          }
         }
       ]
     },

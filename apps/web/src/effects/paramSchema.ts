@@ -157,6 +157,8 @@ export const gainDb = (value: number) => {
 const percent = (value: number) => `${Math.round(value * 100)}%`
 const hz = (value: number) =>
   value >= 1000 ? `${(value / 1000).toFixed(1)}kHz` : `${Math.round(value)}Hz`
+/** A cut that does nothing at the bottom of its range. */
+const hzOrOff = (value: number) => (value <= 20 ? 'Off' : hz(value))
 const ratio = (value: number) => `${value.toFixed(1)}:1`
 const plain = (value: number) => value.toFixed(2)
 // The reverb's width/predelay/spin/wander/earlySend params (see
@@ -564,7 +566,17 @@ export const EFFECT_PARAM_SCHEMAS: Record<EffectKind, ParamFieldSchema[]> = {
       formatValue: dB,
       description: 'Output gain to make up for level lost to compression.',
     },
-
+    {
+      key: 'sidechain_hpf',
+      label: 'Sidechain HPF',
+      control: 'knob',
+      ...range('compressor', 'sidechain_hpf'),
+      step: 5,
+      defaultValue: 20,
+      formatValue: hzOrOff,
+      description:
+        "Makes the compressor react less to notes below this frequency, so low strings don't pull everything down. It does not filter the sound.",
+    },
     {
       key: 'mix',
       label: 'Mix',

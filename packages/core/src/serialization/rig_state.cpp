@@ -736,17 +736,33 @@ bool MapJack(const Value& jack, const std::unordered_map<std::string, BlockId>& 
 
 // ── Asset restoration (#120) ─────────────────────────────────────────────
 
+// Reject network share (Windows UNC) and Win32 device paths so an untrusted
+// preset's relink field cannot trigger outbound SMB traffic or open special
+// devices.
+bool IsUnsafeAssetPath(const std::string& path) {
+  // Windows reads any two leading separators as a share, mixed ones included.
+  const auto is_separator = [](char c) { return c == '/' || c == '\\'; };
+  return path.size() >= 2 && is_separator(path[0]) && is_separator(path[1]);
+}
+
 // Read a file's bytes for a cab IR's path-relink fallback, refusing anything
-// over `limit` up front so a huge local file can't be pulled into memory.
+// non-regular or over `limit` up front so a huge or special local file
+// (/dev/zero, FIFO, UNC share) can't be pulled into memory.
 std::vector<uint8_t> ReadFileBytesCapped(const std::string& path, size_t limit) {
-  std::error_code size_error;
-  const auto size = std::filesystem::file_size(path, size_error);
-  if (size_error || size > limit) return {};
+  if (IsUnsafeAssetPath(path)) return {};
+  std::error_code ec;
+  if (!std::filesystem::is_regular_file(path, ec) || ec) return {};
+  const auto size = std::filesystem::file_size(path, ec);
+  if (ec || size == 0 || size > limit) return {};
   std::ifstream ifs(path, std::ios::binary);
   if (!ifs.good()) return {};
-  std::vector<uint8_t> bytes((std::istreambuf_iterator<char>(ifs)),
-                             std::istreambuf_iterator<char>());
-  if (bytes.size() > limit) return {};
+  std::vector<uint8_t> bytes(static_cast<size_t>(size));
+  ifs.read(reinterpret_cast<char*>(bytes.data()), static_cast<std::streamsize>(size));
+  const auto bytes_read = ifs.gcount();
+  if (bytes_read <= 0) return {};
+  bytes.resize(static_cast<size_t>(bytes_read));
+  char extra = 0;
+  if (bytes.size() == limit && ifs.read(&extra, 1)) return {};
   return bytes;
 }
 
@@ -794,7 +810,7 @@ void RestoreAmpAsset(AudioEngine& engine, BlockId id, const Value& entry, const 
       restored = !engine.LoadNamModelJson(id, std::string(bytes.begin(), bytes.end())).has_value();
     }
   }
-  if (!restored && !path.empty()) {
+  if (!restored && !path.empty() && !IsUnsafeAssetPath(path)) {
     restored = !engine.LoadNamModel(id, path).has_value();
   }
 

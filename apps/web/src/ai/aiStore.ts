@@ -1,0 +1,274 @@
+import { create } from 'zustand'
+import { Tone3000Library } from '../tone3000/library'
+import {
+  AI_MODEL_OPTIONS,
+  BUILTIN_AI_OPTION,
+  detectAiCapabilities,
+  type AiCapabilities,
+  type AiLoadProgress,
+  type AiModelTier,
+  type RigAiBackend,
+} from './backend'
+import type { RigBlueprint } from './blueprint'
+import { compileBlueprintToPreset, type CompileBlueprintResult } from './blueprintToPreset'
+import { BuiltinAiRigBackend } from './builtinAiBackend'
+import { AI_TIER_STORAGE_KEY } from './modelCache'
+import { WebLlmRigBackend } from './webllmBackend'
+
+export type AiStatus = 'idle' | 'loading-model' | 'generating' | 'ready' | 'error'
+
+function readSavedTier(): AiModelTier {
+  try {
+    const raw = localStorage.getItem(AI_TIER_STORAGE_KEY)
+    if (raw === 'compact' || raw === 'quality' || raw === 'builtin') return raw
+  } catch {
+    // ignore storage errors
+  }
+  return 'compact'
+}
+
+function saveTier(tier: AiModelTier): void {
+  try {
+    localStorage.setItem(AI_TIER_STORAGE_KEY, tier)
+  } catch {
+    // ignore storage errors
+  }
+}
+
+export function modelIdForTier(tier: AiModelTier): string {
+  if (tier === 'builtin') return BUILTIN_AI_OPTION.modelId
+  return AI_MODEL_OPTIONS.find((m) => m.tier === tier)?.modelId ?? AI_MODEL_OPTIONS[0]!.modelId
+}
+
+let webllmBackendInstance: RigAiBackend | null = null
+let builtinBackendInstance: RigAiBackend | null = null
+let activeAbort: AbortController | null = null
+
+function getBackendForTier(tier: AiModelTier): RigAiBackend {
+  const testBackend = (globalThis as { __openAxeAiTestBackend?: RigAiBackend })
+    .__openAxeAiTestBackend
+  if (testBackend) return testBackend
+  if (tier === 'builtin') {
+    builtinBackendInstance ??= new BuiltinAiRigBackend()
+    return builtinBackendInstance
+  }
+  webllmBackendInstance ??= new WebLlmRigBackend()
+  return webllmBackendInstance
+}
+
+/** Test hook to inject a mock backend without touching WebGPU. */
+export function setAiBackendsForTest(backends: {
+  webllm?: RigAiBackend | null
+  builtin?: RigAiBackend | null
+}): void {
+  if ('webllm' in backends) webllmBackendInstance = backends.webllm ?? null
+  if ('builtin' in backends) builtinBackendInstance = backends.builtin ?? null
+}
+
+export interface AiRigState {
+  open: boolean
+  capabilities: AiCapabilities | null
+  tier: AiModelTier
+  cachedByTier: Partial<Record<AiModelTier, boolean>>
+  status: AiStatus
+  progress: AiLoadProgress | null
+  error: string | null
+  prompt: string
+  blueprint: RigBlueprint | null
+  compiled: CompileBlueprintResult | null
+  warnings: string[]
+  assetOverrides: Record<string, { id: string; name: string }>
+
+  openDialog: () => void
+  closeDialog: () => void
+  probeCapabilities: () => Promise<AiCapabilities>
+  refreshCacheStatus: () => Promise<void>
+  setTier: (tier: AiModelTier) => void
+  setPrompt: (prompt: string) => void
+  generate: (promptText: string, options?: { refine?: boolean }) => Promise<void>
+  cancel: () => void
+  setAssetOverride: (key: string, asset: { id: string; name: string }) => Promise<void>
+  clearResult: () => void
+  unloadModel: () => Promise<void>
+  deleteCachedModel: (tier?: AiModelTier) => Promise<void>
+}
+
+export const useAiRigStore = create<AiRigState>((set, get) => ({
+  open: false,
+  capabilities: null,
+  tier: readSavedTier(),
+  cachedByTier: {},
+  status: 'idle',
+  progress: null,
+  error: null,
+  prompt: '',
+  blueprint: null,
+  compiled: null,
+  warnings: [],
+  assetOverrides: {},
+
+  openDialog() {
+    set({ open: true, error: null })
+    void get().probeCapabilities()
+    void get().refreshCacheStatus()
+  },
+
+  closeDialog() {
+    set({ open: false })
+  },
+
+  async probeCapabilities() {
+    const caps = await detectAiCapabilities()
+    const currentTier = get().tier
+    let nextTier = currentTier
+    if (currentTier === 'builtin' && !caps.builtinAi && caps.webgpu) {
+      nextTier = 'compact'
+    } else if (currentTier !== 'builtin' && !caps.webgpu && caps.builtinAi) {
+      nextTier = 'builtin'
+    }
+    set({ capabilities: caps, tier: nextTier })
+    return caps
+  },
+
+  async refreshCacheStatus() {
+    const webllm = getBackendForTier('compact')
+    const [compact, quality] = await Promise.all([
+      webllm.isCached(modelIdForTier('compact')).catch(() => false),
+      webllm.isCached(modelIdForTier('quality')).catch(() => false),
+    ])
+    set({ cachedByTier: { compact, quality, builtin: true } })
+  },
+
+  setTier(tier) {
+    saveTier(tier)
+    set({ tier, error: null })
+  },
+
+  setPrompt(prompt) {
+    set({ prompt })
+  },
+
+  async generate(promptText, options) {
+    const trimmed = promptText.trim()
+    if (!trimmed) return
+
+    activeAbort?.abort()
+    const controller = new AbortController()
+    activeAbort = controller
+
+    const { tier, blueprint: prevBlueprint } = get()
+    const backend = getBackendForTier(tier)
+    const modelId = modelIdForTier(tier)
+    const isRefine = Boolean(options?.refine && prevBlueprint)
+
+    set({
+      status: 'loading-model',
+      error: null,
+      progress: { progress: 0, text: 'Preparing local AI model' },
+      ...(!isRefine && { prompt: trimmed, assetOverrides: {} }),
+    })
+
+    try {
+      const library = await Tone3000Library.list()
+      await backend.ensureLoaded(
+        modelId,
+        (p) => {
+          if (!controller.signal.aborted) {
+            set({ status: 'loading-model', progress: p })
+          }
+        },
+        controller.signal,
+      )
+
+      if (controller.signal.aborted) return
+      set({
+        status: 'generating',
+        progress: { progress: 1, text: isRefine ? 'Refining rig' : 'Designing rig & scenes' },
+      })
+
+      const res = await backend.generate(modelId, {
+        prompt: trimmed,
+        library,
+        previousBlueprint: isRefine ? prevBlueprint : null,
+        signal: controller.signal,
+      })
+
+      if (controller.signal.aborted) return
+      const overrideMap = new Map(Object.entries(isRefine ? get().assetOverrides : {}))
+      const compiled = compileBlueprintToPreset(res.blueprint, library, {
+        assetOverrides: overrideMap,
+      })
+
+      set({
+        status: 'ready',
+        progress: null,
+        blueprint: res.blueprint,
+        compiled,
+        warnings: [...res.warnings, ...compiled.warnings],
+        cachedByTier: { ...get().cachedByTier, [tier]: true },
+      })
+    } catch (err) {
+      // cancel(), or the generation that replaced this one, has already set the state.
+      if (controller.signal.aborted) return
+      if (err instanceof DOMException && err.name === 'AbortError') {
+        set({ status: get().blueprint ? 'ready' : 'idle', progress: null })
+        return
+      }
+      set({
+        status: 'error',
+        progress: null,
+        error: err instanceof Error ? err.message : String(err),
+      })
+    } finally {
+      if (activeAbort === controller) activeAbort = null
+    }
+  },
+
+  cancel() {
+    activeAbort?.abort()
+    activeAbort = null
+    set({ status: get().blueprint ? 'ready' : 'idle', progress: null })
+  },
+
+  async setAssetOverride(key, asset) {
+    const nextOverrides = { ...get().assetOverrides, [key]: asset }
+    const blueprint = get().blueprint
+    if (!blueprint) {
+      set({ assetOverrides: nextOverrides })
+      return
+    }
+    const library = await Tone3000Library.list()
+    const existingId = get().compiled?.preset.id
+    const compiled = compileBlueprintToPreset(blueprint, library, {
+      ...(existingId && { id: existingId }),
+      assetOverrides: new Map(Object.entries(nextOverrides)),
+    })
+    set({ assetOverrides: nextOverrides, compiled })
+  },
+
+  clearResult() {
+    set({
+      blueprint: null,
+      compiled: null,
+      warnings: [],
+      error: null,
+      status: 'idle',
+      assetOverrides: {},
+    })
+  },
+
+  async unloadModel() {
+    await Promise.all([
+      webllmBackendInstance?.unload().catch(() => undefined),
+      builtinBackendInstance?.unload().catch(() => undefined),
+    ])
+  },
+
+  async deleteCachedModel(targetTier) {
+    const tier = targetTier ?? get().tier
+    if (tier === 'builtin') return
+    const backend = getBackendForTier(tier)
+    await backend.clearCache(modelIdForTier(tier))
+    await get().refreshCacheStatus()
+  },
+}))
