@@ -109,7 +109,10 @@ export const KNOB_SIZE_BY_KIND: Partial<Record<BlockKind, number>> = {
 }
 
 /** Kinds whose main panel puts each group of controls in its own titled inner panel. */
-export const GROUP_PANEL_KINDS: ReadonlySet<BlockKind> = new Set<BlockKind>(['mixer'])
+export const GROUP_PANEL_KINDS: ReadonlySet<BlockKind> = new Set<BlockKind>([
+  'mixer',
+  'multiband-compressor',
+])
 
 type SymbolRange = { min: number; max: number }
 /** reverb is excluded - see the comment above EFFECT_PARAM_SCHEMAS.reverb for why its knobs
@@ -166,6 +169,85 @@ const msRaw = (value: number) => `${Math.round(value)}ms`
 const msPrecise = (value: number) => `${value.toFixed(1)}ms`
 const percentRaw = (value: number) => `${Math.round(value)}%`
 const hzPrecise = (value: number) => `${value.toFixed(1)}Hz`
+
+const signedDb = (value: number) => `${value > 0 ? '+' : ''}${value.toFixed(1)}dB`
+
+/** The multiband compressor's bands, low to high: what their param keys start with. */
+export const COMP_BANDS = ['low', 'mid', 'high'] as const
+export type CompBand = (typeof COMP_BANDS)[number]
+
+const COMP_CHARACTERS = [
+  { value: 'clean', label: 'Clean' },
+  { value: 'opto', label: 'Opto' },
+  { value: 'fet', label: 'FET' },
+  { value: 'varimu', label: 'Varimu' },
+]
+
+/** One band of the multiband compressor. Defaults match multiband_compressor.cpp's. */
+function compBandFields(band: CompBand, attack: number, release: number): ParamFieldSchema[] {
+  const group = `${band[0]!.toUpperCase()}${band.slice(1)}`
+  const knob = (name: string, shortLabel: string) => ({
+    key: `${band}_${name}`,
+    label: `${group} ${shortLabel}`,
+    shortLabel,
+    control: 'knob' as const,
+    ...range('multiband-compressor', `${band}_${name}`),
+    group,
+  })
+  return [
+    {
+      ...knob('threshold', 'Threshold'),
+      step: 1,
+      defaultValue: -24,
+      formatValue: dB,
+      description: 'Level where this band starts to be turned down.',
+    },
+    {
+      ...knob('ratio', 'Ratio'),
+      step: 0.5,
+      defaultValue: 3,
+      formatValue: ratio,
+      description: 'How hard this band is held above its threshold.',
+    },
+    {
+      ...knob('attack', 'Attack'),
+      step: 0.1,
+      defaultValue: attack,
+      formatValue: msPrecise,
+      taper: 'log',
+      detailsOnly: true,
+      description: 'How fast this band is turned down. Too fast distorts low notes.',
+    },
+    {
+      ...knob('release', 'Release'),
+      step: 1,
+      defaultValue: release,
+      formatValue: msRaw,
+      taper: 'log',
+      detailsOnly: true,
+      description: 'How long this band takes to recover once the signal falls back.',
+    },
+    {
+      ...knob('gain', 'Gain'),
+      step: 0.5,
+      defaultValue: 0,
+      formatValue: signedDb,
+      description: 'Level of this band after its compression.',
+    },
+    {
+      key: `${band}_on`,
+      label: 'Compress',
+      control: 'toggle',
+      buttonLabel: 'On',
+      ariaLabel: `Compress the ${band} band`,
+      ...range('multiband-compressor', `${band}_on`),
+      defaultValue: 1,
+      group,
+      detailsOnly: true,
+      description: 'Off: this band is not compressed. It still plays, at its Gain.',
+    },
+  ]
+}
 
 /** One Mixer input's controls. */
 function mixerInputFields(i: number): Array<KnobField | ToggleField> {
@@ -513,13 +595,73 @@ export const EFFECT_PARAM_SCHEMAS: Record<EffectKind, ParamFieldSchema[]> = {
       key: 'character',
       label: 'Character',
       control: 'select',
-      options: [
-        { value: 'clean', label: 'Clean' },
-        { value: 'opto', label: 'Opto' },
-        { value: 'fet', label: 'FET' },
-        { value: 'varimu', label: 'Varimu' },
-      ],
+      options: COMP_CHARACTERS,
       defaultValue: 'clean',
+    },
+  ],
+  'multiband-compressor': [
+    ...compBandFields('low', 20, 200),
+    ...compBandFields('mid', 10, 120),
+    ...compBandFields('high', 5, 80),
+    {
+      key: 'low_split',
+      label: 'Low Split',
+      control: 'knob',
+      ...range('multiband-compressor', 'low_split'),
+      step: 1,
+      defaultValue: 200,
+      formatValue: hz,
+      taper: 'log',
+      group: 'Shared',
+      detailsOnly: true,
+      description: 'Where the low band ends and the mid band starts.',
+    },
+    {
+      key: 'high_split',
+      label: 'High Split',
+      control: 'knob',
+      ...range('multiband-compressor', 'high_split'),
+      step: 10,
+      defaultValue: 2000,
+      formatValue: hz,
+      taper: 'log',
+      group: 'Shared',
+      detailsOnly: true,
+      description: 'Where the mid band ends and the high band starts.',
+    },
+    {
+      key: 'knee',
+      label: 'Knee',
+      control: 'knob',
+      ...range('multiband-compressor', 'knee'),
+      step: 1,
+      defaultValue: 6,
+      formatValue: dB,
+      group: 'Shared',
+      detailsOnly: true,
+      description: 'Softness at every threshold. 0 = hard, higher = gentler onset.',
+    },
+    {
+      key: 'mix',
+      label: 'Mix',
+      control: 'knob',
+      ...range('multiband-compressor', 'mix'),
+      step: 0.01,
+      defaultValue: 1,
+      formatValue: percent,
+      group: 'Shared',
+      description:
+        'Dry/wet blend. Use it instead of a parallel dry path, which would cancel at the splits.',
+    },
+    {
+      key: 'character',
+      label: 'Character',
+      control: 'select',
+      options: COMP_CHARACTERS,
+      defaultValue: 'clean',
+      group: 'Shared',
+      detailsOnly: true,
+      description: 'Compressor model used by every band.',
     },
   ],
   eq: [

@@ -10,6 +10,7 @@ import { Tone3000Library, useTone3000Library } from '../../../tone3000/library'
 
 vi.mock('../../../tone3000/client', () => ({
   apiListModels: vi.fn().mockResolvedValue({ data: [] }),
+  apiFindSimilarModels: vi.fn().mockResolvedValue({ data: [] }),
 }))
 
 interface FakeAmpBlock extends PresetBlock {
@@ -346,6 +347,168 @@ describe('NamModelDetails', () => {
       expect(loadModel).not.toHaveBeenCalled()
       expect(onClose).not.toHaveBeenCalled()
       expect(onLoaded).not.toHaveBeenCalled()
+    })
+  })
+
+  describe('Related Tones (Tone2Vec)', () => {
+    it('renders Related Tones for an A2 model and forwards selection to onSelectTone', async () => {
+      const relatedTone = {
+        id: 77,
+        user_id: 'u2',
+        user: {
+          id: 'u2',
+          username: 'riffmaster',
+          avatar_url: null,
+          url: 'https://tone3000.com/u2',
+        },
+        title: 'Twin Reverb Clean',
+        description: null,
+        gear: 'amp' as const,
+        images: null,
+        is_public: true,
+        links: null,
+        format: 'nam' as const,
+        license: 'CC0',
+        sizes: ['standard'],
+        makes: [],
+        tags: [],
+        models_count: 1,
+        downloads_count: 12,
+        favorites_count: 3,
+        url: 'https://tone3000.com/tones/77',
+      }
+      vi.mocked(t3kClient.apiFindSimilarModels).mockResolvedValueOnce({
+        data: [
+          {
+            similarity: 0.912,
+            model: {
+              id: 770,
+              name: 'Twin Clean',
+              size: 'standard',
+              architecture_version: '2',
+              model_url: 'https://tone3000.com/m/770',
+              created_at: '',
+              updated_at: '',
+              user_id: 'u2',
+              tone_id: 77,
+            },
+            tone: relatedTone,
+          },
+        ],
+      })
+
+      const onSelectTone = vi.fn()
+      render(
+        <NamModelDetails
+          open
+          onClose={vi.fn()}
+          onSelectTone={onSelectTone}
+          kindLabel="Amp"
+          loadedName="Deluxe Clean"
+          slot="model"
+          entry={{
+            id: 'tone3000:model:501',
+            kind: 'model',
+            name: 'Deluxe Clean',
+            creator: 'creator',
+            sourceUrl: 'https://tone3000.com/tones/10',
+            toneTitle: 'Deluxe Reverb',
+            imageUrl: null,
+            importedAt: 1,
+            tone: {
+              id: 10,
+              title: 'Deluxe Reverb',
+              description: null,
+              gear: 'amp',
+              format: 'nam',
+              license: 'CC0',
+              images: null,
+              sizes: ['standard'],
+              makes: [],
+              tags: [],
+              downloads_count: 5,
+              favorites_count: 1,
+              models_count: 1,
+              user: {
+                id: 'u1',
+                username: 'creator',
+                avatar_url: null,
+                url: 'https://tone3000.com/u1',
+              },
+              created_at: null,
+              url: 'https://tone3000.com/tones/10',
+            },
+            model: {
+              id: 501,
+              name: 'Deluxe Clean',
+              size: 'standard',
+              architecture_version: '2',
+            },
+          }}
+        />,
+      )
+
+      expect(await screen.findByText('Related Tones · Tone2Vec')).toBeInTheDocument()
+      const cardBtn = screen.getByRole('button', { name: /Twin Reverb Clean/ })
+      expect(cardBtn).toHaveTextContent('91% match · riffmaster')
+      fireEvent.click(cardBtn)
+      expect(onSelectTone).toHaveBeenCalledWith(relatedTone)
+    })
+
+    it('degrades silently when similar-models lookup fails', async () => {
+      vi.mocked(t3kClient.apiFindSimilarModels).mockRejectedValueOnce(new Error('API 404'))
+      render(
+        <NamModelDetails
+          open
+          onClose={vi.fn()}
+          kindLabel="Amp"
+          loadedName="Deluxe Clean"
+          slot="model"
+          entry={{
+            id: 'tone3000:model:501',
+            kind: 'model',
+            name: 'Deluxe Clean',
+            creator: 'creator',
+            sourceUrl: 'https://tone3000.com/tones/10',
+            toneTitle: 'Deluxe Reverb',
+            imageUrl: null,
+            importedAt: 1,
+            tone: {
+              id: 10,
+              title: 'Deluxe Reverb',
+              description: null,
+              gear: 'amp',
+              format: 'nam',
+              license: 'CC0',
+              images: null,
+              sizes: ['standard'],
+              makes: [],
+              tags: [],
+              downloads_count: 5,
+              favorites_count: 1,
+              models_count: 1,
+              user: {
+                id: 'u1',
+                username: 'creator',
+                avatar_url: null,
+                url: 'https://tone3000.com/u1',
+              },
+              created_at: null,
+              url: 'https://tone3000.com/tones/10',
+            },
+            model: {
+              id: 501,
+              name: 'Deluxe Clean',
+              size: 'standard',
+              architecture_version: '2',
+            },
+          }}
+        />,
+      )
+
+      await waitFor(() => expect(t3kClient.apiFindSimilarModels).toHaveBeenCalled())
+      expect(screen.queryByText(/Related Tones/)).not.toBeInTheDocument()
+      expect(screen.queryByText(/API 404/)).not.toBeInTheDocument()
     })
   })
 })

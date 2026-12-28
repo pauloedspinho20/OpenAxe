@@ -10,6 +10,7 @@
 set(OPENAXE_BLOCK_SOURCES
   src/dsp/noise_gate.cpp
   src/dsp/compressor.cpp
+  src/dsp/multiband_compressor.cpp
   src/dsp/equalizer.cpp
   src/dsp/chorus.cpp
   src/dsp/flanger.cpp
@@ -33,6 +34,7 @@ set(OPENAXE_REVERB_ALGOS_ENABLED ON)
 # gates each effect's test target on its own flag.
 set(OPENAXE_BLOCK_NOISE_GATE ON)
 set(OPENAXE_BLOCK_COMPRESSOR ON)
+set(OPENAXE_BLOCK_MULTIBAND_COMPRESSOR ON)
 set(OPENAXE_BLOCK_EQ ON)
 set(OPENAXE_BLOCK_CHORUS ON)
 set(OPENAXE_BLOCK_FLANGER ON)

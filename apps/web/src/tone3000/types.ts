@@ -114,3 +114,51 @@ export interface T3KTokens {
 }
 
 export type OAuthCallbackResult = { ok: true; tokens: T3KTokens } | { ok: false; error: string }
+
+// ─── Tone2Vec (Search by Audio & Related Tones) ───────────────────────────────
+
+export interface CreateUploadParams {
+  kind: 'audio'
+  filename: string
+  size_bytes: number
+}
+
+export interface UploadSlot {
+  upload_id: string
+  url: string
+  headers?: Record<string, string>
+}
+
+export interface CreateEmbeddingParams {
+  audio: { upload_id: string }
+  di?: { upload_id: string }
+}
+
+export interface AudioEmbedding {
+  /** 128-dimensional L2-normalized tone2vec-128-v1 vector. */
+  embedding: number[]
+}
+
+export interface SimilarModelsParams {
+  /** 128-float vector from /api/v1/embeddings or /api/v1/models/{id}/embedding. */
+  embedding?: number[]
+  /** Existing NAM A2 model id (excludes its own parent tone automatically). */
+  model_id?: number
+  /** Max matches to return (1–25). */
+  limit?: number
+  gear?: Gear[]
+  makes?: string[]
+  tags?: string[]
+  creators?: string[]
+}
+
+export interface SimilarModelMatch {
+  /** Cosine similarity in [-1, 1] (random ~0.15, nearest neighbor ~0.85, >0.90 very high match). */
+  similarity: number
+  model: Tone3000Model
+  tone: Tone
+}
+
+export interface SimilarModelsResponse {
+  data: SimilarModelMatch[]
+}

@@ -67,6 +67,7 @@ const char* BlockKindToString(graph::BlockKind kind) {
     case graph::BlockKind::kReturn: return "return";
     case graph::BlockKind::kSynth: return "synth";
     case graph::BlockKind::kLooper: return "looper";
+    case graph::BlockKind::kMultibandCompressor: return "multiband-compressor";
   }
   return nullptr;  // unreachable for a valid enum value
 }
@@ -98,6 +99,7 @@ bool StringToBlockKind(const std::string& text, graph::BlockKind& out) {
       {"return", graph::BlockKind::kReturn},
       {"synth", graph::BlockKind::kSynth},
       {"looper", graph::BlockKind::kLooper},
+      {"multiband-compressor", graph::BlockKind::kMultibandCompressor},
   };
   const auto it = kMap.find(text);
   if (it == kMap.end()) return false;

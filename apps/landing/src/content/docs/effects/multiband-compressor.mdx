@@ -1,0 +1,34 @@
+---
+title: Multiband Compressor
+description: Compress the lows, mids and highs separately, so a loud low note never pulls the rest of your sound down.
+sidebar:
+  order: 5
+---
+
+import EffectParams from '../../../components/EffectParams.astro'
+
+![Multi Comp Details console with three bands drawn over the live spectrum](../../../assets/screenshots/effect-multiband-compressor.webp)
+
+**Multi Comp** splits your signal into **Low**, **Mid** and **High**, and compresses each on its own. With one compressor, a hard low string turns everything down. Here it only turns the lows down.
+
+## The band display
+
+Open **Effect Details** to see the three bands over the live spectrum.
+
+- Drag a **split** sideways to move the border between two bands.
+- Drag a band's **T** handle up or down to set its threshold.
+- Drag its **L**, **M** or **H** handle to set its gain.
+- The red area, and the number beside each band's name, show how much that band is turned down right now.
+- Double-click a handle to reset it. With the keyboard, use the arrow keys, and **Delete** to reset.
+
+## Controls
+
+<EffectParams kind="multiband-compressor" />
+
+## Tips
+
+- To tighten a boomy palm mute, lower the **Low** threshold and leave the other bands high.
+- To calm harsh pick attack, use a fast **Attack** on the **High** band.
+- On bass, hold the lows firmly with a higher **Ratio** and leave the mids open so your fingers still come through.
+- Switch a band's **Compress** off to leave it alone. It still plays, at its **Gain**.
+- For parallel compression, turn **Mix** down. Don't run a dry path beside the block: the two cancel around the splits.

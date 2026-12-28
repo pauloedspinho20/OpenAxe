@@ -22,6 +22,10 @@ function dbLabel(db: number): string {
   return `${db.toFixed(1).replace('-', '−')}`
 }
 
+/** Kinds with a gain-reduction meter. */
+const DYNAMICS_KINDS: readonly string[] = ['compressor', 'multiband-compressor', 'noise-gate']
+export const hasDynamicsMeter = (kind: string): boolean => DYNAMICS_KINDS.includes(kind)
+
 export interface DynamicsMeterProps {
   rig: Rig | null
   blockId: string
@@ -33,7 +37,8 @@ export interface DynamicsMeterProps {
 /**
  * Medium vertical meter for dynamics blocks:
  * - compressor: gain reduction (red-only, 0..GR_RANGE_DB), labelled with the
- *   peak reduction in dB over the trailing 1 second.
+ *   peak reduction in dB over the trailing 1 second. A multiband compressor
+ *   shows the band that is turned down the most.
  * - noise-gate: what's being gated (red-only) - inverted from the gate's
  *   openness so a closed gate reads as a full bar, like a gain-reduction
  *   meter (open gate = no gating = empty bar), labelled with the peak
@@ -50,7 +55,7 @@ export function DynamicsMeter({ rig, blockId, kind, horizontal = false }: Dynami
   const peakWindowRef = useRef<Array<[number, number]>>([])
 
   useEffect(() => {
-    if (!rig || (kind !== 'compressor' && kind !== 'noise-gate')) {
+    if (!rig || !hasDynamicsMeter(kind)) {
       setLevel(0)
       setValueLabel(undefined)
       return
@@ -73,7 +78,7 @@ export function DynamicsMeter({ rig, blockId, kind, horizontal = false }: Dynami
     }
 
     return onFrame(() => {
-      if (kind === 'compressor') {
+      if (kind !== 'noise-gate') {
         const grDb =
           (rig as unknown as { getGainReduction: (id: string) => number }).getGainReduction?.(
             blockId,
@@ -99,7 +104,7 @@ export function DynamicsMeter({ rig, blockId, kind, horizontal = false }: Dynami
     })
   }, [rig, blockId, kind, active])
 
-  if (kind !== 'compressor' && kind !== 'noise-gate') return null
+  if (!hasDynamicsMeter(kind)) return null
 
   // Always red for dynamics. The value label above the bar carries the peak
   // reading over the last 2 s (gain reduction dB for the compressor,
