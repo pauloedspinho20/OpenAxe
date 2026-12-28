@@ -37,6 +37,7 @@
   "dependencies": {
     "@coderline/alphatab": "1.9.0",
     "@mediapipe/tasks-vision": "1.4.0",
+    "@mlc-ai/web-llm": "^0.2.89",
     "@openaxe/ui": "workspace:*",
     "driver.js": "^1.14.0",
     "mp4-muxer": "^5.2.2",

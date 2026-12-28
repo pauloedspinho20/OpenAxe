@@ -6,6 +6,7 @@ import {
   autoLinkBus,
   channelsUsedBy,
   decodeRelayHardware,
+  keyChoices,
   normalizeRelays,
   parseRelayHardwareValue,
   relayHardwareLabel,
@@ -157,5 +158,42 @@ describe('relay hardware I/O (#566)', () => {
     expect(autoLinkBus([hw])).toBe(0)
     expect(usesRelayHardware([hw], 'out')).toBe(true)
     expect(usesRelayHardware([hw], 'in')).toBe(false)
+  })
+})
+
+describe('keys (#723)', () => {
+  it('drops a key whose Send is gone, and leaves a good one alone', () => {
+    const good = b('c', 'compressor', { relayLink: 1 })
+    const out = normalizeRelays([
+      b('s', 'send', { relayLink: 1 }),
+      good,
+      b('g', 'noise-gate', { relayLink: 5, range: -80 }),
+    ])
+    expect(out[1]).toBe(good)
+    expect(out[2]!.params).toEqual({ relayLink: 0, range: -80 })
+  })
+
+  it('never auto-links a new Return to a Send that is a key', () => {
+    const blocks = [b('s', 'send', { relayLink: 1 }), b('g', 'noise-gate', { relayLink: 1 })]
+    expect(autoLinkBus(blocks)).toBe(0)
+  })
+
+  it('lists the Sends, and disables those the block feeds, through a Return too', () => {
+    const blocks = [
+      b('g', 'noise-gate', { relayLink: 1 }),
+      b('s1', 'send', { relayLink: 1 }),
+      b('s2', 'send', { relayLink: 2 }),
+      b('r', 'return', { relayLink: 2, relayIndex: 1 }),
+      b('s3', 'send', { relayLink: 3 }),
+    ]
+    const cable = (from: string, to: string) => ({ from: { blockId: from }, to: { blockId: to } })
+    const { value, options } = keyChoices(blocks[0]!, blocks, [cable('g', 's2'), cable('r', 's3')])
+    expect(value).toBe('s1')
+    expect(options).toEqual([
+      { value: RELAY_NONE, label: 'Own input' },
+      { value: 's1', label: 'Send 1' },
+      { value: 's2', label: 'Send 2 (after this block)', disabled: true },
+      { value: 's3', label: 'Send 3 (after this block)', disabled: true },
+    ])
   })
 })

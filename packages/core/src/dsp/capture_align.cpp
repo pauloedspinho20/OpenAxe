@@ -254,7 +254,8 @@ CaptureAnalysis AnalyzeCapturePair(const float* input, int32_t input_len,
                                      double sample_rate,
                                      int32_t max_lag_samples) {
   CaptureAnalysis result;
-  if (!input || !output || input_len <= 64 || output_len <= 64 || sample_rate <= 0.0) {
+  if (!input || !output || input_len <= 64 || output_len <= 64 ||
+      !std::isfinite(sample_rate) || sample_rate <= 0.0) {
     return result;
   }
 
@@ -399,7 +400,12 @@ void ApplyCaptureAlignment(const float* input, int32_t input_len,
 
 std::vector<float> GenerateReferenceSweep(double sample_rate,
                                           double duration_seconds) {
-  if (sample_rate <= 0.0 || duration_seconds <= 0.0) return {};
+  constexpr double kMaxGeneratedSamples = 300.0 * 192000.0;  // 5 min @ 192 kHz
+  if (!std::isfinite(sample_rate) || !std::isfinite(duration_seconds) ||
+      sample_rate <= 0.0 || sample_rate > 768000.0 ||
+      duration_seconds <= 0.0 || sample_rate * duration_seconds > kMaxGeneratedSamples) {
+    return {};
+  }
   const int32_t total = std::max<int32_t>(
       static_cast<int32_t>(sample_rate * 1.0),
       static_cast<int32_t>(std::llround(sample_rate * duration_seconds)));
@@ -498,7 +504,12 @@ float ComputeEsr(const float* target, const float* prediction, int32_t num_sampl
 namespace openaxe::dsp {
 
 std::vector<float> GenerateProbeTone(double sample_rate, double duration_seconds) {
-  if (sample_rate <= 0.0 || duration_seconds <= 0.0) return {};
+  constexpr double kMaxGeneratedSamples = 300.0 * 192000.0;  // 5 min @ 192 kHz
+  if (!std::isfinite(sample_rate) || !std::isfinite(duration_seconds) ||
+      sample_rate <= 0.0 || sample_rate > 768000.0 ||
+      duration_seconds <= 0.0 || sample_rate * duration_seconds > kMaxGeneratedSamples) {
+    return {};
+  }
   const size_t total = std::max<size_t>(
       1, static_cast<size_t>(std::llround(sample_rate * duration_seconds)));
   std::vector<float> buf(total, 0.0f);

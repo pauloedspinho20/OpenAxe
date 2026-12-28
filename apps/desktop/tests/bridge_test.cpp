@@ -157,6 +157,21 @@ void TestAddBlockAndInfo() {
   CHECK(found);
 }
 
+// The Comp and Gate meters' readings. The plugin's scene_bridge_test checks their
+// values under audio; this bridge keeps its graph to itself.
+void TestDynamicsMeters() {
+  openaxe_desktop::StudioBridge bridge;
+  Parse(bridge.HandleAddBlock(Arr(R"([{"kind":"compressor","row":0,"col":0,"id":"c1"}])")));
+  Parse(bridge.HandleAddBlock(Arr(R"([{"kind":"noise-gate","row":0,"col":1,"id":"g1"}])")));
+  const auto meters = Parse(bridge.HandleMeters("[]"));
+  CHECK(meters.size() == 2);
+  for (const auto& meter : meters) {
+    CHECK(meter.contains("gainReduction") && meter["gainReduction"].get<double>() <= 0.0);
+    CHECK(meter.contains("gateGain") && meter["gateGain"].get<double>() >= 0.0 &&
+          meter["gateGain"].get<double>() <= 1.0);
+  }
+}
+
 void TestParamsByIndexAndSymbol() {
   openaxe_desktop::StudioBridge bridge;
   Parse(bridge.HandleAddBlock(Arr(R"([{"kind":"delay","row":0,"col":0,"id":"d1"}])")));
@@ -1170,6 +1185,7 @@ int main() {
   TestPlayerOps();
   TestGlobalMixerLimiter();
   TestAddBlockAndInfo();
+  TestDynamicsMeters();
   TestParamsByIndexAndSymbol();
   TestSymbolMappedParamRoundTripAllEffectKinds();
   TestConnectDisconnectAndEdges();

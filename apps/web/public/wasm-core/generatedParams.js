@@ -14,6 +14,7 @@ export const COMPRESSOR_PARAMS = Object.freeze({
   makeup_gain: 5,
   character: 6,
   mix: 7,
+  sidechain_hpf: 8,
 })
 
 export const MULTIBANDCOMPRESSOR_PARAMS = Object.freeze({
@@ -160,6 +161,9 @@ export const DELAY_PARAMS = Object.freeze({
   wow_rate: 5,
   stereo_mode: 6,
   width: 7,
+  mix: 8,
+  level: 9,
+  tape_type: 10,
 })
 
 export const AMP_PARAMS = Object.freeze({

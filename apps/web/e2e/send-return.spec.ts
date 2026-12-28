@@ -75,3 +75,30 @@ test('places numbered Sends/Returns and links them through the select', async ({
   await expect(page.getByRole('option', { name: /Interface/ })).toHaveCount(0)
   await page.keyboard.press('Escape')
 })
+
+/** A gate can listen to a Send instead of its own input (issue #723), and lets go when it is removed. */
+test('keys a gate from a Send', async ({ page }) => {
+  await powerOn(page)
+  await page.getByRole('button', { name: 'Next preset' }).click()
+  await expect(card(page, 'Reverb')).toHaveCount(0)
+  await page.getByRole('button', { name: 'Add a block at row 2, column 4' }).click()
+  await page.getByRole('menuitem', { name: 'Send', exact: true }).click()
+  await page.getByRole('button', { name: 'Add a block at row 1, column 6' }).click()
+  await page.getByRole('menuitem', { name: 'Gate', exact: true }).click()
+
+  await card(page, 'Gate').click()
+  await page.getByRole('button', { name: 'Effect Details' }).click()
+  const key = page.getByRole('combobox', { name: 'Key' })
+  await expect(key).toHaveText(/Own input/)
+  await key.click()
+  await page.getByRole('option', { name: 'Send', exact: true }).click()
+  await expect(key).toHaveText(/Send/)
+  await page
+    .getByRole('dialog', { name: 'Gate Details' })
+    .getByRole('button', { name: 'Close' })
+    .first()
+    .click()
+
+  await card(page, 'Send').click()
+  await expect(page.getByText('Key for Gate')).toBeVisible()
+})

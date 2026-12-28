@@ -1,5 +1,6 @@
 import type { StoreApi, UseBoundStore } from 'zustand'
 import { SEND_RETURN_KINDS } from '../engine/blocks/blockRegistry'
+import { RELAY_LINK_KEY } from '../engine/blocks/relays'
 import { GRID_COLS, GRID_ROWS } from '../engine/gridConfig'
 import type { BlockInstance, GraphState } from './graphStore'
 
@@ -69,8 +70,11 @@ export function replaceKeepingPlaced(
     if (addBlock(block.kind, cell.row, cell.col, block.id) !== block.id) continue
     kept.add(block.id)
     // A relay's params are links into the rig that is gone; addBlock made new ones.
-    if (!SEND_RETURN_KINDS.has(block.kind) && Object.keys(block.params).length > 0) {
-      setBlockParams(block.id, block.params)
+    // The same goes for a key, which is all the link of any other kind is.
+    const { [RELAY_LINK_KEY]: _link, ...params } = block.params
+    void _link
+    if (!SEND_RETURN_KINDS.has(block.kind) && Object.keys(params).length > 0) {
+      setBlockParams(block.id, params)
     }
     if (block.bypass !== undefined) setBlockBypass(block.id, block.bypass)
   }
