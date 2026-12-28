@@ -166,6 +166,7 @@ const plain = (value: number) => value.toFixed(2)
 const msRaw = (value: number) => `${Math.round(value)}ms`
 const msPrecise = (value: number) => `${value.toFixed(1)}ms`
 const percentRaw = (value: number) => `${Math.round(value)}%`
+const degrees = (value: number) => `${Math.round(value)}°`
 const hzPrecise = (value: number) => `${value.toFixed(1)}Hz`
 
 const signedDb = (value: number) => `${value > 0 ? '+' : ''}${value.toFixed(1)}dB`
@@ -1409,6 +1410,17 @@ export const EFFECT_PARAM_SCHEMAS: Record<EffectKind, ParamFieldSchema[]> = {
       defaultValue: 0.3,
       formatValue: percent,
       description: 'Virtual mic distance. Close = bright/wide, far = darker/narrower.',
+    },
+    {
+      key: 'spread',
+      label: 'Mic Spread',
+      control: 'knob',
+      ...range('rotary', 'spread'),
+      step: 1,
+      defaultValue: 180,
+      formatValue: degrees,
+      description:
+        'Angle between the two mics. 180 swings the most from side to side, 0 is one mic in the middle.',
     },
     {
       key: 'crossover',

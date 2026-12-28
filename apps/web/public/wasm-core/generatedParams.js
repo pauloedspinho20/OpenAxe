@@ -140,6 +140,8 @@ export const ROTARY_PARAMS = Object.freeze({
   mic_distance: 4,
   crossover: 5,
   velocity: 6,
+  mix: 7,
+  spread: 8,
 })
 
 export const DELAY_PARAMS = Object.freeze({

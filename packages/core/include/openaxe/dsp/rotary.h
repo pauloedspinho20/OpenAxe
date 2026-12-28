@@ -9,7 +9,8 @@ namespace openaxe::dsp {
 // slow/fast/stop + drive + horn/drum balance + mic distance + crossover.
 //
 // The input is driven, split at the crossover and sent to a horn and a drum rotor,
-// each with its own inertia. Two mics on opposite sides hear them through a
+// each with its own inertia. Two mics, on opposite sides unless Mic Spread (#620)
+// brings them closer together, hear them through a
 // modulated delay (Doppler), a level swing and, for the horn, a moving low-pass.
 // None of that is left once a rotor stops, so at Stop the two bands add up flat.
 class Rotary {
@@ -21,6 +22,10 @@ class Rotary {
     float max_value;
     const char* unit;
   };
+
+  // Stored here but applied by the engine. Hosts address params by index, so it
+  // keeps this slot and later params follow it.
+  static constexpr int kMixParam = 7;
 
   enum class Speed { kStop = 0, kChorale = 1, kTremolo = 2 };
 
