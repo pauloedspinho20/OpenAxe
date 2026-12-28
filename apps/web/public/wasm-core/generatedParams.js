@@ -14,6 +14,7 @@ export const COMPRESSOR_PARAMS = Object.freeze({
   makeup_gain: 5,
   character: 6,
   mix: 7,
+  sidechain_hpf: 8,
 })
 
 export const MULTIBANDCOMPRESSOR_PARAMS = Object.freeze({
@@ -98,7 +99,16 @@ export const FLANGER_PARAMS = Object.freeze({
 
 export const PHASER_PARAMS = Object.freeze({ rate: 0, script: 1 })
 
-export const TREMOLO_PARAMS = Object.freeze({ rate: 0, depth: 1, shape: 2, stereo: 3, mode: 4 })
+export const TREMOLO_PARAMS = Object.freeze({
+  rate: 0,
+  depth: 1,
+  shape: 2,
+  stereo: 3,
+  mode: 4,
+  mix: 5,
+  bias: 6,
+  crossover: 7,
+})
 
 export const RINGMOD_PARAMS = Object.freeze({ frequency: 0, drive: 1 })
 
@@ -153,6 +163,9 @@ export const DELAY_PARAMS = Object.freeze({
   wow_rate: 5,
   stereo_mode: 6,
   width: 7,
+  mix: 8,
+  level: 9,
+  tape_type: 10,
 })
 
 export const AMP_PARAMS = Object.freeze({

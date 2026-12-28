@@ -349,11 +349,13 @@ class MainActivity : Activity() {
 
         // Links to other sites open in the browser, never in place of the app.
         override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
-            if (!request.isForMainFrame || request.url.host == HOST) return false
             val url = request.url
+            if (!request.isForMainFrame || (url.scheme == "https" && url.host == HOST)) return false
             if (url.scheme == "https" || url.scheme == "http") {
                 // Start the RFC 8252 loopback bounce listener before launching Tone3000 OAuth (#563).
-                if (url.host?.endsWith("tone3000.com") == true &&
+                val host = url.host?.lowercase()
+                if (url.scheme == "https" &&
+                    (host == "tone3000.com" || host?.endsWith(".tone3000.com") == true) &&
                     url.path?.contains("/oauth/authorize") == true
                 ) {
                     oauthServer.start { code, state, error ->

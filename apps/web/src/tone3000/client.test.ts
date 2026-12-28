@@ -1,10 +1,12 @@
 // @vitest-environment node
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import {
+  apiDownloadModel,
   apiFindSimilarModels,
   apiGetModelEmbedding,
   buildSearchTonesQuery,
   clearTokens,
+  clearTokensAsync,
   embedAudioWav,
   getAccessToken,
   isAuthPopup,
@@ -466,5 +468,45 @@ describe('tone3000 Tone2Vec endpoints', () => {
       }),
     )
     await expect(apiFindSimilarModels({ embedding: [] })).rejects.toThrow(/temporarily busy/i)
+  })
+})
+
+describe('tone3000 client - security hardening (#799)', () => {
+  beforeEach(() => {
+    vi.stubGlobal('sessionStorage', makeStorage())
+    vi.stubGlobal('localStorage', makeStorage())
+  })
+
+  afterEach(() => {
+    vi.unstubAllGlobals()
+  })
+
+  it('apiDownloadModel rejects cross-origin and protocol-relative URLs before sending Bearer token', async () => {
+    const fetchMock = vi.fn()
+    vi.stubGlobal('fetch', fetchMock)
+    setTokens({ access_token: 'secret-tok', refresh_token: 'ref', expires_at: Date.now() + 60_000 })
+
+    await expect(apiDownloadModel('https://evil.example/model.nam')).rejects.toThrow(
+      /unexpected origin/,
+    )
+    await expect(apiDownloadModel('//evil.example/model.nam')).rejects.toThrow(/unexpected origin/)
+    expect(fetchMock).not.toHaveBeenCalled()
+  })
+
+  it('clearTokensAsync removes sessionStorage, localStorage, and awaits native secureDelete', async () => {
+    const secureDelete = vi.fn().mockResolvedValue({ ok: true })
+    vi.stubGlobal('window', {
+      'openAxe.version': vi.fn(),
+      'openAxe.secureStore': vi.fn().mockResolvedValue({ ok: true }),
+      'openAxe.secureDelete': secureDelete,
+    })
+    setTokens({ access_token: 'a', refresh_token: 'r', expires_at: Date.now() + 60_000 })
+    localStorage.setItem('t3k_refresh_token', 'r')
+
+    await clearTokensAsync()
+
+    expect(sessionStorage.getItem('t3k_tokens')).toBeNull()
+    expect(localStorage.getItem('t3k_refresh_token')).toBeNull()
+    expect(secureDelete).toHaveBeenCalledWith({ key: 'tone3000_refresh_token' })
   })
 })

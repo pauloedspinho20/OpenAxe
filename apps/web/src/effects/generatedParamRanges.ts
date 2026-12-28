@@ -22,6 +22,7 @@ export const PARAM_RANGES = Object.freeze({
     makeup_gain: { min: 0, max: 24 },
     character: { min: 0, max: 3 },
     mix: { min: 0, max: 1 },
+    sidechain_hpf: { min: 20, max: 500 },
   }),
   'multiband-compressor': Object.freeze({
     low_split: { min: 60, max: 800 },
@@ -111,6 +112,9 @@ export const PARAM_RANGES = Object.freeze({
     shape: { min: 0, max: 2 },
     stereo: { min: 0, max: 1 },
     mode: { min: 0, max: 1 },
+    mix: { min: 0, max: 1 },
+    bias: { min: -1, max: 1 },
+    crossover: { min: 250, max: 2000 },
   }),
   'ring-mod': Object.freeze({ frequency: { min: 20, max: 2000 }, drive: { min: 0, max: 1 } }),
   filter: Object.freeze({
@@ -164,6 +168,9 @@ export const PARAM_RANGES = Object.freeze({
     wow_rate: { min: 0.1, max: 3 },
     stereo_mode: { min: 0, max: 1 },
     width: { min: 0, max: 1 },
+    mix: { min: 0, max: 1 },
+    level: { min: 0, max: 1.5 },
+    tape_type: { min: 0, max: 1 },
   }),
   amp: Object.freeze({
     input_level: { min: -100, max: 100 },

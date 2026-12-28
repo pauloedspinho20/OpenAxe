@@ -629,7 +629,7 @@ export function NamModelDetails({
         </div>
       )}
 
-      {entry?.sourceUrl && (
+      {entry?.sourceUrl && /^https:\/\//i.test(entry.sourceUrl) && (
         <div className={styles.footer}>
           <a href={entry.sourceUrl} target="_blank" rel="noreferrer" className={styles.link}>
             View on Tone3000 →

@@ -103,7 +103,12 @@ export async function parsePack(data: Blob): Promise<ParsedPack> {
     throw new Error('This practice pack was made by a newer version of the app')
   let at = headLen + jsonLen
   const files = manifest.files.map((file) => {
-    if (typeof file.size !== 'number' || at + file.size > data.size)
+    if (
+      typeof file.size !== 'number' ||
+      !Number.isSafeInteger(file.size) ||
+      file.size < 0 ||
+      at + file.size > data.size
+    )
       throw new Error('The practice pack is damaged (a file is cut short)')
     const blob = data.slice(at, at + file.size, file.item?.mime || 'application/octet-stream')
     at += file.size

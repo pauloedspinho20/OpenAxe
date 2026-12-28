@@ -179,6 +179,9 @@ std::vector<Case> BuildCases() {
   add("delay/tape", BlockKind::kDelay,
       {{"time", 60.0f}, {"feedback", 0.45f}, {"tone", 3000.0f}, {"model", 2.0f},
        {"wow_depth", 3.0f}, {"wow_rate", 1.2f}, {"mix", 1.0f}});
+  add("delay/tape-machine", BlockKind::kDelay,
+      {{"time", 60.0f}, {"feedback", 0.45f}, {"tone", 3000.0f}, {"model", 2.0f},
+       {"wow_depth", 3.0f}, {"wow_rate", 1.2f}, {"tape_type", 1.0f}, {"mix", 1.0f}});
   add("delay/ping-pong", BlockKind::kDelay,
       {{"time", 50.0f}, {"feedback", 0.5f}, {"tone", 6000.0f}, {"model", 0.0f},
        {"stereo_mode", 1.0f}, {"width", 1.0f}, {"mix", 1.0f}});
