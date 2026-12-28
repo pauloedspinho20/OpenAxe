@@ -401,7 +401,8 @@ export interface OpenAxeBridge {
   /** Backing-track player (issue #205), dispatched on `op` - see
    * StudioBridge::HandlePlayer. Desktop only; the plugin doesn't bind it. */
   player(args: { op: string } & Record<string, unknown>): Promise<OpenAxePlayerReply>
-  /** Hardware duplex capture & optional local `nam` CLI bridge (issue #503). Desktop only. */
+  /** Hardware duplex capture & optional local `nam` CLI bridge (issue #503), and the DI
+   * recorder (`diStart`, `diStatus`, `diStop`). Not in the plugin. */
   capture(args: { op: string } & Record<string, unknown>): Promise<OpenAxeCaptureReply>
 
   meters(): Promise<OpenAxeMeter[]>

@@ -15,6 +15,7 @@
  */
 import {
   LEGACY_STORES,
+  STORE_DI_RECORDINGS,
   STORE_LIBRARY,
   STORE_LOOPS,
   STORE_MEDIA,
@@ -31,6 +32,7 @@ import {
   listCachedAssetIds,
   putCachedAsset,
 } from '../engine/assetCache'
+import { isDIRecordingAssetId } from '../diRecordings'
 import { isLoopAssetId } from '../looper/loopLibrary'
 import { isMediaAssetId } from '../media/mediaDb'
 import { isSoundFontAssetId } from '../media/tabs/soundfonts'
@@ -213,6 +215,10 @@ function validateVisuals(v: unknown): DataBundle['visuals'] {
   return { version: v.version, state: v.state }
 }
 
+/** The user's own audio: kept out of backups, and not a cache that can be downloaded again. */
+const isUserAudioId = (id: string) =>
+  isMediaAssetId(id) || isLoopAssetId(id) || isDIRecordingAssetId(id)
+
 /** Gathers every store into one in-memory bundle, ready to serialize. */
 export async function buildDataBundle(): Promise<DataBundle> {
   const [presets, presetBank, midiConfig, library, assetIds] = await Promise.all([
@@ -226,7 +232,7 @@ export async function buildDataBundle(): Promise<DataBundle> {
   const assets: DataBundleAsset[] = []
   // Media-center files (backing tracks, scores) are user files of their own,
   // often hundreds of MB - they stay out of the settings backup.
-  for (const id of assetIds.filter((a) => !isMediaAssetId(a) && !isLoopAssetId(a))) {
+  for (const id of assetIds.filter((a) => !isUserAudioId(a))) {
     const blob = await getCachedAsset(id)
     if (!blob) continue
     assets.push({
@@ -369,9 +375,9 @@ export async function importDataBundle(bundle: DataBundle): Promise<void> {
   // can overwrite the imported banks with stale pre-import state.
   usePresetBankStore.getState().reset()
 
-  // Clear everything but the media and loop libraries (see buildDataBundle).
+  // Clear everything but the media, loop and DI recording libraries (see buildDataBundle).
   for (const id of await listCachedAssetIds()) {
-    if (!isMediaAssetId(id) && !isLoopAssetId(id)) await deleteCachedAsset(id)
+    if (!isUserAudioId(id)) await deleteCachedAsset(id)
   }
   await kvClear(STORE_LIBRARY)
   await clearRigStores()
@@ -446,11 +452,10 @@ export async function getAssetCacheStats(): Promise<{ count: number; bytes: numb
 
 /** Clears only the downloaded model/IR cache - library metadata/presets/scenes are untouched. */
 export async function clearAssetCache(): Promise<void> {
-  // Media files and saved loops are the user's own, not a re-downloadable cache.
   for (const id of await listCachedAssetIds()) {
     // SoundFonts are listed in the settings store (and imports can't be re-downloaded):
     // wiping their bytes would leave them shown as installed but unloadable.
-    if (!isMediaAssetId(id) && !isLoopAssetId(id) && !isSoundFontAssetId(id)) {
+    if (!isUserAudioId(id) && !isSoundFontAssetId(id)) {
       await deleteCachedAsset(id)
     }
   }
@@ -469,6 +474,7 @@ export async function deleteAllData(options: { signOutTone3000: boolean }): Prom
   await clearAiModelData()
   await kvClear(STORE_MEDIA)
   await kvClear(STORE_LOOPS)
+  await kvClear(STORE_DI_RECORDINGS)
   await kvClear(STORE_SETLISTS)
   await kvClear(STORE_LIBRARY)
   for (const store of LEGACY_STORES) await kvClear(store)

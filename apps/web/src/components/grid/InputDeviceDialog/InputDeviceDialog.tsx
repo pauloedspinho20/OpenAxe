@@ -1,24 +1,14 @@
 import { useEffect } from 'react'
 import { useIOStore, type InputChannelMode } from '../../../state/ioStore'
 import { useGraphStore } from '../../../state/graphStore'
-import { useDIAuditionStore } from '../../../state/diAuditionStore'
-import { DI_SAMPLES, getDISample } from '../../../diSamples'
 import type { AudioEngineState, AudioEngineActions } from '../../../hooks/useAudioEngine'
 import { getShellKind } from '../../../native/openaxe'
 import { buildInputChannelOptions, minRequiredChannels } from '../../../state/channelRouting'
 import { IN_RAIL, MAX_RAIL_INPUTS } from '../../../engine/gridConfig'
 import { MicFeedbackNotice } from '../../global/MicFeedbackNotice/MicFeedbackNotice'
-import {
-  Dialog,
-  SelectField,
-  InputField,
-  ErrorText,
-  Hint,
-  HardwareButton,
-  HelpIcon,
-} from '@openaxe/ui'
+import { Dialog, SelectField, InputField, HardwareButton, HelpIcon } from '@openaxe/ui'
 import { startTour } from '../../../onboarding/tourRunner'
-import { PauseIcon, PlayIcon } from '../../../../../../packages/ui/src/icons/GeneraIcons'
+import { DISection } from './DISection'
 import styles from './InputDeviceDialog.module.css'
 
 export interface InputDeviceDialogProps {
@@ -31,12 +21,6 @@ export function InputDeviceDialog({ open, onClose, engine }: InputDeviceDialogPr
   // Closed, it doesn't follow the store: a Trim or level drag must not re-render it.
   const io = useIOStore((s) => (open ? s : null)) ?? useIOStore.getState()
   const edges = useGraphStore((s) => s.edges)
-  const { selectedId, setSelectedId } = useDIAuditionStore()
-  const diPlaying = engine.diPlaying ?? false
-  const diError = engine.diError ?? null
-  const engineReady = engine.status === 'ready'
-  const playDI = engine.playDI
-  const stopDI = engine.stopDI
   const isPluginShell = getShellKind() === 'plugin'
 
   useEffect(() => {
@@ -48,32 +32,8 @@ export function InputDeviceDialog({ open, onClose, engine }: InputDeviceDialogPr
     return () => window.removeEventListener('keydown', onKey)
   }, [open, onClose])
 
-  useEffect(() => {
-    if (engine.status !== 'ready' && diPlaying) stopDI?.()
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [engine.status])
-
-  const guitarSamples = DI_SAMPLES.filter((s) => s.instrument === 'guitar')
-  const bassSamples = DI_SAMPLES.filter((s) => s.instrument === 'bass')
-
-  const canPlay = engineReady && !!playDI && !!stopDI
   const channelOptions = buildInputChannelOptions(io.maxInputChannels)
   const multiMode = !isPluginShell && io.railInputs.length > 1
-
-  const handleSelectChange = (e: React.ChangeEvent<HTMLSelectElement>) => {
-    const id = getDISample(e.target.value)?.id
-    if (!id) return
-    setSelectedId(id)
-    if (diPlaying) void playDI?.(id)
-  }
-
-  const handlePlayPause = () => {
-    if (diPlaying) {
-      stopDI?.()
-    } else {
-      void playDI?.(selectedId)
-    }
-  }
 
   const handleRemovePort = (port: number) => {
     const isCabled = edges.some((e) => e.from.blockId === IN_RAIL && e.from.port === port)
@@ -236,50 +196,7 @@ export function InputDeviceDialog({ open, onClose, engine }: InputDeviceDialogPr
         </div>
       )}
 
-      {/* DI audition — bundled samples that loop through the rig, muting live mic */}
-      <SelectField
-        label="DI Sample"
-        value={selectedId}
-        onChange={handleSelectChange}
-        disabled={!engineReady}
-        title={getDISample(selectedId)?.description}
-      >
-        <optgroup label="Guitar">
-          {guitarSamples.map((s) => (
-            <option key={s.id} value={s.id}>
-              {s.label}
-            </option>
-          ))}
-        </optgroup>
-        <optgroup label="Bass">
-          {bassSamples.map((s) => (
-            <option key={s.id} value={s.id}>
-              {s.label}
-            </option>
-          ))}
-        </optgroup>
-      </SelectField>
-
-      <HardwareButton
-        label={diPlaying ? 'Pause' : 'Play'}
-        icon={diPlaying ? <PauseIcon /> : <PlayIcon />}
-        onClick={handlePlayPause}
-        disabled={!canPlay}
-        active={diPlaying}
-        tone="on"
-        aria-pressed={diPlaying}
-        aria-label={diPlaying ? 'Pause DI sample' : 'Play DI sample'}
-        title={
-          !engineReady
-            ? 'Engine not ready'
-            : diPlaying
-              ? 'Pause — restores live input'
-              : 'Play — mutes live input, loops through rig'
-        }
-      ></HardwareButton>
-
-      {diPlaying && <Hint>Playing DI — live input muted</Hint>}
-      {diError && <ErrorText>{diError}</ErrorText>}
+      <DISection open={open} engine={engine} />
     </Dialog>
   )
 }

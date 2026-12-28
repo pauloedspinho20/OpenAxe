@@ -1,4 +1,5 @@
 // @vitest-environment node
+import { addDIRecording } from '../diRecordings'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import 'fake-indexeddb/auto'
 import { Tone3000Library, useTone3000Library } from '../tone3000/library'
@@ -8,6 +9,7 @@ import {
   LEGACY_STORES,
   STORE_ASSETS,
   STORE_LIBRARY,
+  STORE_DI_RECORDINGS,
   STORE_LOOPS,
   STORE_RIGS,
   STORE_RIG_LIST,
@@ -481,6 +483,20 @@ describe('dataBundle', () => {
       await deleteAllData({ signOutTone3000: false })
       expect(await getCachedAsset('loop:x')).toBeNull()
       expect(await kvGetAll(STORE_LOOPS)).toEqual([])
+    })
+
+    it('DI recordings stay out of a backup and survive an import and a cache clear', async () => {
+      const { id } = await addDIRecording('Riff', new Blob(['take']), 1)
+      const asset = `di-recording:${id}`
+      const bundle = await buildDataBundle()
+      expect(bundle.assets.map((a) => a.id)).not.toContain(asset)
+      await importDataBundle(bundle)
+      await clearAssetCache()
+      expect(await getCachedAsset(asset)).not.toBeNull()
+      expect(await kvGetAll(STORE_DI_RECORDINGS)).toHaveLength(1)
+      await deleteAllData({ signOutTone3000: false })
+      expect(await getCachedAsset(asset)).toBeNull()
+      expect(await kvGetAll(STORE_DI_RECORDINGS)).toEqual([])
     })
 
     it('clearAssetCache keeps SoundFonts, which settings still list as installed', async () => {

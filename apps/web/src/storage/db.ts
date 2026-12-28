@@ -29,8 +29,9 @@ import { ensureMigrated } from './migration'
  *     issue #713). The stores before them (LEGACY_STORES) are no longer read. An older
  *     desktop app or plugin on the same disk store keeps to those.
  * v11: adds the loops store (the Looper's library, issue #717).
+ * v12: adds the di-recordings store (DI takes recorded in the Input dialog).
  */
-const DB_VERSION = 11
+const DB_VERSION = 12
 
 /** Blob store: downloaded .nam/IR files, keyed by an explicit id (see assetCache.ts). */
 export const STORE_ASSETS = 'assets'
@@ -55,6 +56,8 @@ export const STORE_RIG_LIST = 'rig-list'
 export const STORE_RIG_MIDI = 'rig-midi'
 /** Saved loops: keyPath 'id'; their audio is in assets as `loop:<id>` (see looper/loopLibrary.ts). */
 export const STORE_LOOPS = 'loops'
+/** DI takes: keyPath 'id'; their audio is in assets as `di-recording:<id>` (see diRecordings.ts). */
+export const STORE_DI_RECORDINGS = 'di-recordings'
 
 /**
  * Which stores declare a keyPath, and what it is. `null` means an out-of-line
@@ -75,6 +78,7 @@ export const STORE_KEY_PATHS: Record<string, string | null> = {
   [STORE_RIG_LIST]: 'id',
   [STORE_RIG_MIDI]: 'id',
   [STORE_LOOPS]: 'id',
+  [STORE_DI_RECORDINGS]: 'id',
 }
 
 async function openDb(): Promise<IDBDatabase> {
