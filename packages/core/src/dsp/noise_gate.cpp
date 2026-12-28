@@ -97,7 +97,11 @@ void NoiseGate::Reset(double sample_rate) {
 // release times. Hysteresis raises the close threshold above the open one so a
 // note decaying through the threshold doesn't flutter the gate. Real-time safe.
 void NoiseGate::Process(const float* const* input, float* const* output, int num_frames) {
-  impl_->dsp.Process(input, output, num_frames);
+  Process(input, nullptr, output, num_frames);
+}
+
+void NoiseGate::Process(const float* const* input, const float* const* key, float* const* output, int num_frames) {
+  impl_->dsp.Process(input, output, num_frames, key);
   // Derive gate openness from the actual I/O ratio: when closed the output is
   // near silence (range attenuation), when open output ≈ input. This avoids
   // patching the vendored DSPark header for a private field.
