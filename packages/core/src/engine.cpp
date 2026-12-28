@@ -2412,6 +2412,7 @@ void AudioEngine::ClearTopology() {
 // Must be called at least once before Process(), and again whenever either
 // value changes. Allocates - not real-time safe.
 void AudioEngine::Reset(double sample_rate, int max_block_size) {
+  if (!std::isfinite(sample_rate) || sample_rate <= 0.0 || max_block_size <= 0) return;
   if (sample_rate != sample_rate_ || max_block_size != max_block_size_) {
     usual_model_latency_ = dsp::NamAmp::UsualLatency(sample_rate, max_block_size, model_oversampling_);
   }
@@ -3856,11 +3857,16 @@ std::optional<dsp::NamLoadError> AudioEngine::LoadNamModel(BlockId id, const std
   auto* amp = std::get_if<dsp::NamAmp>(&state->Edit().lane.dsp);
   if (!amp) return dsp::NamLoadError::kFileNotFound;
 
-  // Issue #69's ceiling, enforced in-core: an oversized user file is rejected
-  // before NamAmp reads it, whatever front end let it through.
+  // Issue #69's ceiling, enforced in-core: an oversized user file or non-regular
+  // file (e.g. /dev/zero, FIFO) is rejected before NamAmp reads it, whatever
+  // front end let it through.
   std::error_code size_error;
+  if (!std::filesystem::is_regular_file(file_path, size_error) || size_error) {
+    return dsp::NamLoadError::kFileNotFound;
+  }
   const auto file_size = std::filesystem::file_size(file_path, size_error);
-  if (!size_error && file_size > kMaxModelBytes) return dsp::NamLoadError::kInvalidFormat;
+  if (size_error) return dsp::NamLoadError::kFileNotFound;
+  if (file_size > kMaxModelBytes) return dsp::NamLoadError::kInvalidFormat;
 
   // Record where this capture came from (serialization's relink field).
   return LoadModelInto(*state, file_path, [&](dsp::NamAmp& into) { return into.LoadModel(file_path); });
@@ -6468,7 +6474,7 @@ bool AudioEngine::IsAmpOutputLevelActive(BlockId id) const {
 // crossfades the switch (BeginFadeBypass / SplitTailBypass).
 // Real-time safe, callable from any thread.
 void AudioEngine::SetBypass(BlockId id, bool bypassed) {
-  BlockState* state = FindBlock(id);
+  BlockState* state = FindBlockThreadSafe(id);
   if (state) state->Edit().scene.bypassed.store(bypassed, std::memory_order_relaxed);
 }
 
@@ -6501,7 +6507,7 @@ float AudioEngine::GetOutputTrim(BlockId id) const {
 
 // Whether a block is bypassed; false for unknown ids.
 bool AudioEngine::IsBypassed(BlockId id) const {
-  const BlockState* state = FindBlock(id);
+  const BlockState* state = FindBlockThreadSafe(id);
   return state && state->Edit().scene.bypassed.load(std::memory_order_relaxed);
 }
 

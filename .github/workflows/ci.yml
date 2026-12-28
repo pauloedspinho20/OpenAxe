@@ -18,6 +18,9 @@ concurrency:
   group: ci-${{ github.ref }}
   cancel-in-progress: true
 
+permissions:
+  contents: read
+
 jobs:
   # packages/core's own C++ suite - 33 tests covering the DSP, the graph, the
   # ABI and the state document. Until issue #315 this ran only on developers'

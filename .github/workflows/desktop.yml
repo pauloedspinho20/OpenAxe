@@ -11,6 +11,9 @@
 # tags and dispatches, where the artifact is actually wanted.
 name: Desktop Build
 
+permissions:
+  contents: read
+
 on:
   workflow_dispatch:
   push:

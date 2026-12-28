@@ -18,7 +18,9 @@
 #include <filesystem>
 #include <fstream>
 #ifndef _WIN32
+#include <fcntl.h>
 #include <sys/stat.h>
+#include <unistd.h>
 #endif
 #elif defined(__APPLE__)
 #include <CoreFoundation/CoreFoundation.h>
@@ -71,12 +73,56 @@ std::filesystem::path OldSecretsDir() { return BaseDataDir() / "nam-web-studio" 
 
 std::filesystem::path PathFor(const std::string& key) { return SecretsDir() / key; }
 std::filesystem::path OldPathFor(const std::string& key) { return OldSecretsDir() / key; }
-}  // namespace
 
-bool Store(const std::string& key, const std::string& value, std::string* error) {
+bool IsSafeKey(const std::string& key) {
+  if (key.empty() || key.size() > 128) return false;
+  for (unsigned char c : key) {
+    const bool ok = (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') ||
+                    (c >= '0' && c <= '9') || c == '_' || c == '-';
+    if (!ok) return false;
+  }
+  return true;
+}
+
+bool WriteSecretFileAtomic(const std::filesystem::path& path, const std::string& value,
+                           std::string* error) {
   std::error_code ec;
-  std::filesystem::create_directories(SecretsDir(), ec);
-  const auto path = PathFor(key);
+  const auto dir = path.parent_path();
+  std::filesystem::create_directories(dir, ec);
+#ifndef _WIN32
+  ::chmod(dir.c_str(), S_IRWXU);
+  // Create a unique temporary file with 0600 permissions and O_NOFOLLOW so the
+  // secret is never world-readable (no chmod TOCTOU) and symlinks are refused.
+  const std::string tmp = path.string() + ".tmp." + std::to_string(::getpid());
+  ::unlink(tmp.c_str());
+  const int fd = ::open(tmp.c_str(), O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW, S_IRUSR | S_IWUSR);
+  if (fd < 0) {
+    if (error) *error = "failed to open " + tmp;
+    return false;
+  }
+  size_t written = 0;
+  while (written < value.size()) {
+    const ssize_t n = ::write(fd, value.data() + written, value.size() - written);
+    if (n <= 0) {
+      ::close(fd);
+      ::unlink(tmp.c_str());
+      if (error) *error = "failed while writing " + tmp;
+      return false;
+    }
+    written += static_cast<size_t>(n);
+  }
+  if (::close(fd) != 0) {
+    ::unlink(tmp.c_str());
+    if (error) *error = "failed while closing " + tmp;
+    return false;
+  }
+  if (::rename(tmp.c_str(), path.c_str()) != 0) {
+    ::unlink(tmp.c_str());
+    if (error) *error = "failed to rename " + tmp;
+    return false;
+  }
+  return true;
+#else
   std::ofstream ofs(path, std::ios::binary | std::ios::trunc);
   if (!ofs) {
     if (error) *error = "failed to open " + path.string();
@@ -84,19 +130,29 @@ bool Store(const std::string& key, const std::string& value, std::string* error)
   }
   ofs << value;
   ofs.close();
-#ifndef _WIN32
-  ::chmod(path.c_str(), S_IRUSR | S_IWUSR);
-#endif
   if (!ofs) {
     if (error) *error = "failed while writing " + path.string();
     return false;
   }
+  return true;
+#endif
+}
+}  // namespace
+
+bool Store(const std::string& key, const std::string& value, std::string* error) {
+  if (!IsSafeKey(key)) {
+    if (error) *error = "invalid secret key";
+    return false;
+  }
+  if (!WriteSecretFileAtomic(PathFor(key), value, error)) return false;
   // Copy-then-delete: remove old file only after verified new write.
+  std::error_code ec;
   std::filesystem::remove(OldPathFor(key), ec);
   return true;
 }
 
 std::optional<std::string> Load(const std::string& key, std::string* /*error*/) {
+  if (!IsSafeKey(key)) return std::nullopt;
   // Try new location first
   {
     std::ifstream ifs(PathFor(key), std::ios::binary);
@@ -109,24 +165,17 @@ std::optional<std::string> Load(const std::string& key, std::string* /*error*/) 
     std::ifstream ifs(OldPathFor(key), std::ios::binary);
     if (!ifs) return std::nullopt;
     std::string value((std::istreambuf_iterator<char>(ifs)), std::istreambuf_iterator<char>());
-    // Migrate: write to new, delete old only after verified write
-    std::error_code ec;
-    std::filesystem::create_directories(SecretsDir(), ec);
-    const auto newPath = PathFor(key);
-    std::ofstream ofs(newPath, std::ios::binary | std::ios::trunc);
-    if (ofs) {
-      ofs << value;
-      ofs.close();
-#ifndef _WIN32
-      ::chmod(newPath.c_str(), S_IRUSR | S_IWUSR);
-#endif
-      if (ofs) std::filesystem::remove(OldPathFor(key), ec);
+    // Migrate: write to new atomically with 0600, delete old only after verified write
+    if (WriteSecretFileAtomic(PathFor(key), value, nullptr)) {
+      std::error_code ec;
+      std::filesystem::remove(OldPathFor(key), ec);
     }
     return value;
   }
 }
 
 bool Delete(const std::string& key, std::string* /*error*/) {
+  if (!IsSafeKey(key)) return false;
   std::error_code ec;
   std::filesystem::remove(PathFor(key), ec);
   std::filesystem::remove(OldPathFor(key), ec);

@@ -3,6 +3,9 @@
 # runs Gradle unit tests, and assembles the release APK.
 name: Android Build
 
+permissions:
+  contents: read
+
 on:
   workflow_dispatch:
   push:

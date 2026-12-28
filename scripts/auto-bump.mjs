@@ -13,7 +13,7 @@
 //   node scripts/auto-bump.mjs --dry-run   # print what would happen
 //   node scripts/auto-bump.mjs             # write VERSION, sync, update CHANGELOG
 //   node scripts/auto-bump.mjs --tag       # also create annotated tag vX.Y.Z
-import { execSync } from 'node:child_process'
+import { execFileSync } from 'node:child_process'
 import { readFileSync, writeFileSync, existsSync } from 'node:fs'
 import { join, dirname, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -24,8 +24,8 @@ const CHANGELOG_PATH = join(ROOT, 'CHANGELOG.md')
 const DRY_RUN = process.argv.includes('--dry-run')
 const DO_TAG = process.argv.includes('--tag')
 
-function sh(cmd) {
-  return execSync(cmd, { encoding: 'utf8', cwd: ROOT }).trim()
+function git(args) {
+  return execFileSync('git', args, { encoding: 'utf8', cwd: ROOT }).trim()
 }
 
 function getCurrentVersion() {
@@ -36,7 +36,9 @@ function getCurrentVersion() {
 
 function getLastTag() {
   try {
-    return sh('git describe --tags --abbrev=0 --match "v[0-9]*"')
+    const tag = git(['describe', '--tags', '--abbrev=0', '--match', 'v[0-9]*'])
+    if (!/^v\d+\.\d+\.\d+$/.test(tag)) return null
+    return tag
   } catch {
     return null
   }
@@ -64,7 +66,7 @@ export function parseGitLog(log) {
 
 function getCommitsSince(tag) {
   const range = tag ? `${tag}..HEAD` : 'HEAD'
-  const log = sh(`git log ${range} --pretty=format:%B%x1e%H%x1e%an%x1f --no-merges`)
+  const log = git(['log', range, '--pretty=format:%B%x1e%H%x1e%an%x1f', '--no-merges'])
   return parseGitLog(log)
 }
 
@@ -194,7 +196,7 @@ function main() {
   console.log(`Wrote ${VERSION_PATH} → ${next}`)
 
   // sync package.json files
-  sh('node scripts/sync-version.mjs')
+  execFileSync(process.execPath, ['scripts/sync-version.mjs'], { encoding: 'utf8', cwd: ROOT })
   console.log('Synced package.json files via sync-version.mjs')
 
   // update CHANGELOG
@@ -202,11 +204,18 @@ function main() {
   console.log('Updated CHANGELOG.md')
 
   if (DO_TAG) {
-    sh(
-      `git add VERSION CHANGELOG.md package.json apps/web/package.json apps/desktop/package.json apps/landing/package.json packages/ui/package.json`,
-    )
-    sh(`git commit -m "chore(release): ${next}"`)
-    sh(`git tag -a v${next} -m "v${next}"`)
+    git([
+      'add',
+      'VERSION',
+      'CHANGELOG.md',
+      'package.json',
+      'apps/web/package.json',
+      'apps/desktop/package.json',
+      'apps/landing/package.json',
+      'packages/ui/package.json',
+    ])
+    git(['commit', '-m', `chore(release): ${next}`])
+    git(['tag', '-a', `v${next}`, '-m', `v${next}`])
     console.log(`Committed and tagged v${next}`)
     console.log('Push with: git push && git push --tags')
   }

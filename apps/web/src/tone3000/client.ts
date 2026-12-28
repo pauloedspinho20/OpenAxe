@@ -259,6 +259,16 @@ export function clearTokens(): void {
   clearPersistedRefreshToken()
 }
 
+/** Async variant for flows like factory reset that reload immediately after. */
+export async function clearTokensAsync(): Promise<void> {
+  sessionStorage.removeItem(ACCESS_TOKENS_KEY)
+  localStorage.removeItem(WEB_REFRESH_TOKEN_KEY)
+  const bridge = getOpenAxe()
+  if (bridge) {
+    await bridge.secureDelete({ key: NATIVE_REFRESH_TOKEN_KEY }).catch(() => {})
+  }
+}
+
 /**
  * Redeem a refresh token persisted from a previous visit/launch (see
  * persistRefreshToken), so the user doesn't have to reconnect to Tone3000
@@ -521,8 +531,12 @@ export async function apiListModels(
  * result (see fetchWithCache in the engine's assetCache).
  */
 export async function apiDownloadModel(modelUrl: string): Promise<Blob> {
-  const path = modelUrl.replace(T3K_API, '')
-  const res = await apiFetch(path)
+  const apiOrigin = new URL(T3K_API).origin
+  const parsed = new URL(modelUrl, T3K_API)
+  if (parsed.origin !== apiOrigin) {
+    throw new Error(`Refusing to send Tone3000 credentials to unexpected origin: ${parsed.origin}`)
+  }
+  const res = await apiFetch(`${parsed.pathname}${parsed.search}`)
   if (!res.ok) throw new Error(`Download failed: ${res.status}`)
   return res.blob()
 }
