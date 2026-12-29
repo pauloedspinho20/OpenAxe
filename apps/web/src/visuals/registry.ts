@@ -13,6 +13,7 @@ import { glassFractal } from './scenes/glassFractal/definition'
 import { holoFish } from './scenes/holoFish/definition'
 import { holoGrid } from './scenes/holoGrid/definition'
 import { kifsFractal } from './scenes/kifsFractal/definition'
+import { kochBloom } from './scenes/kochBloom/definition'
 import { layeredMatter } from './scenes/layeredMatter/definition'
 import { liquidBlobs } from './scenes/liquidBlobs/definition'
 import { liquidInk } from './scenes/liquidInk/definition'
@@ -50,6 +51,7 @@ export const SCENES: readonly SceneDefinition[] = [
   kifsFractal,
   // OpenAxe
   eventHorizon,
+  kochBloom,
   // Robert Leitl
   ferrofluid,
   phaseTransition,
