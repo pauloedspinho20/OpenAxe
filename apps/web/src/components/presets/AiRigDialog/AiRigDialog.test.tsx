@@ -52,7 +52,7 @@ describe('AiRigDialog', () => {
       open: true,
       capabilities: { webgpu: true, builtinAi: false },
       tier: 'compact',
-      cachedByTier: { compact: false, quality: false, builtin: true },
+      cachedByTier: { compact: false, builtin: true },
       status: 'idle',
       progress: null,
       error: null,

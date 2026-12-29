@@ -10,7 +10,7 @@ import {
   type DataBundle,
 } from '../../../../settings/dataBundle'
 import { HardwareButton, HardwareSwitch } from '@openaxe/ui'
-import { AI_MODEL_OPTIONS } from '../../../../ai/backend'
+import { AI_MODEL_OPTIONS, RETIRED_AI_MODEL } from '../../../../ai/backend'
 import { useAiRigStore } from '../../../../ai/aiStore'
 import { PanelMessages } from './PanelMessages'
 import styles from '../SettingsDialog.module.css'
@@ -41,6 +41,8 @@ export function StoragePanel({ cacheVersion }: { cacheVersion: number }) {
   const aiCachedByTier = useAiRigStore((s) => s.cachedByTier)
   const refreshAiCacheStatus = useAiRigStore((s) => s.refreshCacheStatus)
   const deleteCachedAiModel = useAiRigStore((s) => s.deleteCachedModel)
+  const retiredAiModelCached = useAiRigStore((s) => s.retiredModelCached)
+  const deleteRetiredAiModel = useAiRigStore((s) => s.deleteRetiredModel)
   const [dataStatus, setDataStatus] = useState<string | null>(null)
   const [dataError, setDataError] = useState<string | null>(null)
   const [importPreview, setImportPreview] = useState<DataBundle | null>(null)
@@ -60,6 +62,7 @@ export function StoragePanel({ cacheVersion }: { cacheVersion: number }) {
   }, [cacheVersion, refreshAiCacheStatus])
 
   const cachedAiTiers = AI_MODEL_OPTIONS.filter((opt) => aiCachedByTier[opt.tier])
+  const cachedAiModels = [...cachedAiTiers, ...(retiredAiModelCached ? [RETIRED_AI_MODEL] : [])]
 
   const handleClearAiCache = async () => {
     setBusy('ai-cache')
@@ -69,6 +72,7 @@ export function StoragePanel({ cacheVersion }: { cacheVersion: number }) {
       for (const opt of cachedAiTiers) {
         await deleteCachedAiModel(opt.tier)
       }
+      if (retiredAiModelCached) await deleteRetiredAiModel()
       setAiCacheStatus('Local AI model cache cleared.')
     } catch (err) {
       setAiCacheError(errorText(err))
@@ -168,13 +172,13 @@ export function StoragePanel({ cacheVersion }: { cacheVersion: number }) {
         <span className={`label ${styles.sectionLabel}`}>Local AI Model Cache</span>
         <div className={styles.row}>
           <p className={styles.sectionHint}>
-            {cachedAiTiers.length > 0
-              ? `Cached: ${cachedAiTiers.map((m) => `${m.label} (${m.sizeLabel})`).join(', ')}.`
+            {cachedAiModels.length > 0
+              ? `Cached: ${cachedAiModels.map((m) => `${m.label} (${m.sizeLabel})`).join(', ')}.`
               : 'No local AI rig builder models cached.'}
           </p>
           <HardwareButton
             label="Clear AI Cache"
-            disabled={busy === 'ai-cache' || cachedAiTiers.length === 0}
+            disabled={busy === 'ai-cache' || cachedAiModels.length === 0}
             onClick={() => void handleClearAiCache()}
             title="Removes cached WebGPU AI model weights from browser storage"
           />
