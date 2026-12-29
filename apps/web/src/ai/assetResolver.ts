@@ -1,9 +1,9 @@
 import type { BlockKind } from '../engine/blocks/Block'
 import { NAM_MODEL_KINDS } from '../engine/blocks/blockRegistry'
 import { FACTORY_PACK, type FactoryPackModel } from '../factory/factoryPack'
-import { apiListModels, apiSearchTones } from '../tone3000/client'
-import { Tone3000Library, type Tone3000LibraryEntry } from '../tone3000/library'
-import type { Gear, Tone, Tone3000Slot } from '../tone3000/types'
+import { apiSearchTones } from '../tone3000/client'
+import type { Tone3000LibraryEntry } from '../tone3000/library'
+import type { Gear, Tone } from '../tone3000/types'
 
 export type AssetResolutionSource = 'local' | 'factory-pack' | 'unmatched'
 
@@ -125,7 +125,7 @@ const isModelNumber = (token: string): boolean =>
   token.length > 1 && /\d/.test(token) && !/^\d+x\d+$/.test(token)
 
 /** How well a capture's text names the gear asked for, from 0 to 1. */
-function scoreTextMatch(query: string, candidateText: string): number {
+export function scoreTextMatch(query: string, candidateText: string): number {
   const text = ` ${words(candidateText).join(' ')} `
   const asked = words(query).join(' ')
   if (!asked) return 0
@@ -158,7 +158,7 @@ function scoreTextMatch(query: string, candidateText: string): number {
   return brands.length > 0 && !brands.some(names) ? score * 0.9 : score
 }
 
-function compatibleGearsFor(kind: BlockKind): ReadonlySet<Gear> {
+export function compatibleGearsFor(kind: BlockKind): ReadonlySet<Gear> {
   if (kind === 'cab') return new Set<Gear>(['cab'])
   if (kind === 'amp' || kind === 'amp-cab') return new Set<Gear>(['amp', 'amp-cab'])
   if (NAM_MODEL_KINDS.has(kind)) return new Set<Gear>([kind as Gear])
@@ -170,7 +170,7 @@ function entryGear(entry: Tone3000LibraryEntry): Gear {
   return entry.kind === 'ir' ? 'cab' : 'amp-cab'
 }
 
-function entrySearchableText(entry: Tone3000LibraryEntry): string {
+export function entrySearchableText(entry: Tone3000LibraryEntry): string {
   const parts = [entry.name, entry.toneTitle ?? '', entry.creator]
   if (entry.tone) {
     parts.push(...entry.tone.makes, ...entry.tone.tags)
@@ -179,7 +179,7 @@ function entrySearchableText(entry: Tone3000LibraryEntry): string {
   return parts.join(' ')
 }
 
-const MIN_MATCH_SCORE = 0.6
+export const MIN_MATCH_SCORE = 0.6
 
 /** The library with the captures a request names first, for a prompt that cannot list them all. */
 export function rankLibraryForRequest(
@@ -268,77 +268,20 @@ export function resolveBlueprintAsset(
   }
 }
 
-/**
- * Opt-in TONE3000 catalog lookup for an unresolved gear query.
- * Only called when the user explicitly clicks "Search TONE3000" in the preview UI.
- */
+/** The TONE3000 captures for a piece of gear, best match first. Only the gear's name is sent. */
 export async function searchTone3000ForQuery(
   kind: BlockKind,
   query: string,
-  pageSize = 3,
+  pageSize = 6,
 ): Promise<Tone[]> {
   const gears = Array.from(compatibleGearsFor(kind))
   if (gears.length === 0) return []
-  const format = kind === 'cab' ? 'ir' : 'nam'
   const res = await apiSearchTones({
     query,
     gears,
-    format,
+    format: kind === 'cab' ? 'ir' : 'nam',
     sort: 'best-match',
     pageSize,
   })
   return res.data
-}
-
-/**
- * Downloads and caches a user-chosen TONE3000 search hit into the local library,
- * returning the cached library entry so the previewed rig block can bind to it immediately.
- */
-export async function importTone3000Hit(
-  tone: Tone,
-  kind: BlockKind,
-): Promise<Tone3000LibraryEntry> {
-  const slot: Tone3000Slot = kind === 'cab' ? 'ir' : 'model'
-  const modelsRes = await apiListModels(tone.id, { pageSize: 5 })
-  const picked = modelsRes.data[0]
-  if (!picked) {
-    throw new Error(
-      `No downloadable ${slot === 'ir' ? 'IR' : 'model'} files found for "${tone.title}"`,
-    )
-  }
-  const assetId = `tone3000:${slot}:${picked.id}`
-  return Tone3000Library.importAsset({
-    id: assetId,
-    kind: slot,
-    name: picked.name || tone.title,
-    creator: tone.user.username,
-    sourceUrl: tone.url,
-    toneTitle: tone.title,
-    imageUrl: tone.images?.[0] ?? null,
-    modelUrl: picked.model_url,
-    tone: {
-      id: tone.id,
-      title: tone.title,
-      description: tone.description,
-      gear: tone.gear,
-      format: tone.format,
-      license: tone.license,
-      images: tone.images,
-      sizes: tone.sizes,
-      makes: tone.makes.map((m) => m.name),
-      tags: tone.tags.map((t) => t.name),
-      downloads_count: tone.downloads_count,
-      favorites_count: tone.favorites_count,
-      models_count: tone.models_count,
-      user: tone.user,
-      created_at: tone.created_at ?? null,
-      url: tone.url,
-    },
-    model: {
-      id: picked.id,
-      name: picked.name,
-      size: picked.size,
-      architecture_version: picked.architecture_version,
-    },
-  })
 }

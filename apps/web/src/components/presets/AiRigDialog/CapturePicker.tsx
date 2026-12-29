@@ -1,76 +1,59 @@
-import { useState } from 'react'
-import { HardwareButton, InputField, Led, Select, toast } from '@openaxe/ui'
-import { importTone3000Hit, searchTone3000ForQuery } from '../../../ai/assetResolver'
-import { useAiRigStore } from '../../../ai/aiStore'
+import { useMemo, useState } from 'react'
+import { HardwareButton, InputField, Led, Select, Spinner } from '@openaxe/ui'
 import type { CompiledBlockResolution } from '../../../ai/blueprintToPreset'
-import type { Tone3000LibraryEntry } from '../../../tone3000/library'
-import type { Tone } from '../../../tone3000/types'
+import { rankCaptures } from '../../../ai/captureCandidates'
+import {
+  captureProblem,
+  connectTone3000,
+  downloadOf,
+  searchKey,
+  useCaptureStore,
+} from '../../../ai/captureStore'
+import { useSettingsStore } from '../../../state/settingsStore'
+import { useTone3000Auth } from '../../../tone3000/authStore'
+import { useTone3000Browser } from '../../../tone3000/browserStore'
+import { toneAssetId } from '../../../tone3000/importTone'
+import { useTone3000Library } from '../../../tone3000/library'
+import type { Gear } from '../../../tone3000/types'
+import { CaptureRow } from './CaptureRow'
 import styles from './AiRigDialog.module.css'
 
-function fits(entry: Tone3000LibraryEntry, kind: string): boolean {
-  if (kind === 'cab' || entry.kind === 'ir') return kind === 'cab' && entry.kind === 'ir'
-  const gear = entry.tone?.gear
-  if (!gear) return true
-  if (kind === 'amp' || kind === 'amp-cab') return gear === 'amp' || gear === 'amp-cab'
-  return gear === kind
-}
-
-function status({ match }: CompiledBlockResolution): string {
-  if (match.source === 'local') return `Using ${match.name}`
-  if (match.source === 'factory-pack') return `Needs a capture. The Starter Pack has ${match.name}`
-  return 'Needs a capture'
-}
+/** Captures listed before "Show all". */
+const SHORT_LIST = 5
 
 export interface CapturePickerProps {
   capture: CompiledBlockResolution
   /** Named only when the block has captures on several channels. */
   showChannel: boolean
-  library: readonly Tone3000LibraryEntry[]
-  onImported: () => Promise<void>
 }
 
-/** The capture on one channel of an amp, pedal or cab: from the library, or from TONE3000. */
-export function CapturePicker({ capture, showChannel, library, onImported }: CapturePickerProps) {
-  const setAssetOverride = useAiRigStore((s) => s.setAssetOverride)
+/** The capture on one channel of an amp, pedal or cab, with every other one that could be. */
+export function CapturePicker({ capture, showChannel }: CapturePickerProps) {
   const { blockId, kind, channel, match } = capture
-  const key = `${blockId}:${channel}`
+  const library = useTone3000Library((s) => s.entries)
+  const download = useCaptureStore((s) => downloadOf(s.downloads, capture))
+  const choose = useCaptureStore((s) => s.choose)
+  const search = useCaptureStore((s) => s.search)
+  const searchMissing = useCaptureStore((s) => s.searchMissing)
+  const autoSearch = useSettingsStore((s) => s.aiToneSearch)
+  const openPicker = useTone3000Browser((s) => s.openPicker)
+  const auth = useTone3000Auth()
+  const [text, setText] = useState(match.query)
   const [query, setQuery] = useState(match.query)
-  const [results, setResults] = useState<Tone[] | null>(null)
-  const [searching, setSearching] = useState(false)
-  const [importing, setImporting] = useState<Tone['id'] | null>(null)
-  const locals = library.filter((entry) => fits(entry, kind))
+  const [showAll, setShowAll] = useState(false)
+  const found = useCaptureStore((s) => s.searches[searchKey(kind, query)])
 
-  const search = async () => {
-    if (!query.trim() || searching) return
-    setSearching(true)
-    try {
-      setResults(await searchTone3000ForQuery(kind, query.trim(), 3))
-    } catch (err) {
-      toast.error('TONE3000 search failed', {
-        description: err instanceof Error ? err.message : String(err),
-      })
-    } finally {
-      setSearching(false)
-    }
-  }
-
-  const importTone = async (tone: Tone) => {
-    setImporting(tone.id)
-    try {
-      const entry = await importTone3000Hit(tone, kind)
-      await onImported()
-      await setAssetOverride(key, { id: entry.id, name: entry.toneTitle ?? entry.name })
-      toast.success(`Imported "${tone.title}"`, {
-        description: `By ${tone.user.username} (${tone.license})`,
-      })
-    } catch (err) {
-      toast.error('Failed to import capture', {
-        description: err instanceof Error ? err.message : String(err),
-      })
-    } finally {
-      setImporting(null)
-    }
-  }
+  const tones = found?.status === 'done' ? found.tones : undefined
+  const captures = useMemo(
+    () => rankCaptures(kind, query, library, tones, match.assetId),
+    [kind, query, library, tones, match.assetId],
+  )
+  const isUsed = (id: string | undefined) => id !== undefined && id === match.assetId
+  const used = captures.find((c) => isUsed(c.entry?.id))
+  const likely = captures.filter((c) => c !== used && (c.matches || c.source !== 'library'))
+  const short = [...(used ? [used] : []), ...likely].slice(0, SHORT_LIST)
+  const shown = showAll ? [...short, ...captures.filter((c) => !short.includes(c))] : short
+  const downloading = download !== undefined && !download.problem
 
   return (
     <div
@@ -82,77 +65,202 @@ export function CapturePicker({ capture, showChannel, library, onImported }: Cap
       {match.query && <p className={styles.text}>Asked for: {match.query}</p>}
       <p className={styles.captureStatus}>
         <Led on color={match.source === 'local' ? 'statusGreen' : 'statusAmber'} />
-        {status(capture)}
+        {match.source === 'local' ? `Using ${match.name}` : 'Needs a capture'}
       </p>
-      {locals.length > 0 && (
-        <Select
-          label="From your library"
-          value={locals.some((l) => l.id === match.assetId) ? match.assetId : ''}
-          onChange={(e) => {
-            const picked = locals.find((l) => l.id === e.target.value)
-            if (picked) {
-              void setAssetOverride(key, {
-                id: picked.id,
-                name: picked.toneTitle ?? picked.name,
-              })
-            }
-          }}
-        >
-          <option value="" disabled>
-            Choose a capture
-          </option>
-          {locals.map((entry) => (
-            <option key={entry.id} value={entry.id}>
-              {entry.toneTitle ?? entry.name}
-            </option>
-          ))}
-        </Select>
-      )}
+      {used && <CaptureFiles capture={capture} toneId={used.toneId} />}
       <form
         className={styles.search}
         onSubmit={(e) => {
           e.preventDefault()
-          void search()
+          setQuery(text.trim())
+          void search(kind, text.trim())
         }}
       >
         <InputField
-          label="From TONE3000"
+          label="Search TONE3000"
           id={`t3k-${blockId}-${channel}`}
-          value={query}
+          value={text}
           maxLength={80}
-          onChange={(e) => setQuery(e.target.value)}
+          onChange={(e) => setText(e.target.value)}
         />
-        <HardwareButton type="submit" label="Search" loading={searching} disabled={!query.trim()} />
+        <HardwareButton
+          type="submit"
+          label="Search"
+          loading={found?.status === 'searching'}
+          disabled={!text.trim()}
+        />
       </form>
-      {results?.length === 0 && (
-        <p className={styles.text} role="status">
-          Nothing found. Try fewer words.
+
+      {download?.problem && download.problem !== 'signed-out' && (
+        <p className={styles.text} role="alert">
+          Download failed. {download.message}
         </p>
       )}
-      {results && results.length > 0 && (
-        <ul className={styles.results} aria-label="TONE3000 results">
-          {results.map((tone) => (
-            <li key={tone.id} className={styles.result}>
-              <span className={styles.resultText}>
-                <a href={tone.url} target="_blank" rel="noreferrer">
-                  {tone.title}
-                </a>
-                <span className={styles.meta}>
-                  by {tone.user.username} · {tone.license}
-                </span>
-              </span>
-              <HardwareButton
-                size="small"
-                label="Import"
-                ariaLabel={`Import ${tone.title}`}
-                loading={importing === tone.id}
-                disabled={importing !== null}
-                onClick={() => void importTone(tone)}
-              />
-            </li>
-          ))}
+      {(found?.status === 'failed' && found.problem === 'signed-out') ||
+      download?.problem === 'signed-out' ? (
+        <div className={styles.problem} role="status">
+          <p className={styles.text}>
+            Connect your TONE3000 account to search it and download captures.
+          </p>
+          <HardwareButton
+            size="small"
+            label="Connect TONE3000"
+            loading={auth.pendingFlow}
+            onClick={() => void connectTone3000()}
+          />
+          {auth.error && <p className={styles.text}>TONE3000 did not connect: {auth.error}</p>}
+        </div>
+      ) : found?.status === 'failed' ? (
+        <div className={styles.problem} role="status">
+          <p className={styles.text}>{found.message}</p>
+          <HardwareButton
+            size="small"
+            label="Try again"
+            onClick={() =>
+              void search(kind, query).then(() => {
+                // The other blocks were stopped by the same problem.
+                if (autoSearch) return searchMissing()
+              })
+            }
+          />
+        </div>
+      ) : found?.status === 'searching' ? (
+        <p className={styles.captureStatus} role="status">
+          <Spinner size="small" />
+          Searching TONE3000
+        </p>
+      ) : (
+        tones?.length === 0 && (
+          <p className={styles.text} role="status">
+            TONE3000 has nothing for “{query}”. Try fewer words.
+          </p>
+        )
+      )}
+
+      {shown.length > 0 && (
+        <ul className={styles.results} aria-label="Captures">
+          {shown.map((candidate) => {
+            const current = isUsed(candidate.entry?.id)
+            const here = download?.candidateId === candidate.id
+            const label = current ? 'In use' : here && download?.problem ? 'Try again' : 'Use'
+            return (
+              <CaptureRow key={candidate.id} candidate={candidate}>
+                <HardwareButton
+                  size="small"
+                  label={label}
+                  ariaLabel={`${label}: ${candidate.name}`}
+                  loading={here && downloading && !current}
+                  disabled={current || downloading}
+                  onClick={() => void choose(capture, candidate)}
+                />
+              </CaptureRow>
+            )
+          })}
         </ul>
       )}
+      <div className={styles.row}>
+        {captures.length > short.length && (
+          <HardwareButton
+            size="small"
+            label={showAll ? 'Show fewer' : `Show all ${captures.length}`}
+            ariaExpanded={showAll}
+            onClick={() => setShowAll(!showAll)}
+          />
+        )}
+        <HardwareButton
+          size="small"
+          label="Browse TONE3000"
+          onClick={() =>
+            openPicker({
+              slot: kind === 'cab' ? 'ir' : 'model',
+              gear: kind as Gear,
+              query: text.trim(),
+              onPick: (entry) =>
+                void choose(capture, {
+                  id: entry.id,
+                  source: 'library',
+                  name: entry.name,
+                  creator: entry.creator,
+                  license: null,
+                  imageUrl: null,
+                  url: null,
+                  matches: true,
+                  toneId: entry.tone?.id ?? null,
+                  entry,
+                }),
+            })
+          }
+        />
+      </div>
     </div>
+  )
+}
+
+/** The other files of the tone in use: other settings of the same gear, or other sizes. */
+function CaptureFiles({
+  capture,
+  toneId,
+}: {
+  capture: CompiledBlockResolution
+  toneId: number | null
+}) {
+  const library = useTone3000Library((s) => s.entries)
+  const listed = useCaptureStore((s) => (toneId === null ? undefined : s.files[toneId]))
+  const loadFiles = useCaptureStore((s) => s.loadFiles)
+  const chooseFile = useCaptureStore((s) => s.chooseFile)
+  const [loading, setLoading] = useState(false)
+  const [problem, setProblem] = useState<string | null>(null)
+  const entry = library.find((e) => e.id === capture.match.assetId)
+  const tone = entry?.tone
+  if (!entry || !tone || tone.models_count < 2) return null
+
+  if (!listed) {
+    return (
+      <>
+        <div className={styles.row}>
+          <span className={styles.meta}>File: {entry.name}</span>
+          <HardwareButton
+            size="small"
+            label={`All ${tone.models_count} files`}
+            loading={loading}
+            onClick={() => {
+              setLoading(true)
+              setProblem(null)
+              loadFiles(tone.id)
+                .catch((err: unknown) => setProblem(captureProblem(err).message))
+                .finally(() => setLoading(false))
+            }}
+          />
+        </div>
+        {problem && (
+          <p className={styles.text} role="alert">
+            {problem}
+          </p>
+        )}
+      </>
+    )
+  }
+  const current = listed.find((m) => toneAssetId(entry.kind, m.id) === entry.id)
+  return (
+    <Select
+      label="File"
+      value={current ? String(current.id) : ''}
+      onChange={(e) => {
+        const model = listed.find((m) => String(m.id) === e.target.value)
+        if (model) void chooseFile(capture, tone, model)
+      }}
+    >
+      {!current && (
+        <option value="" disabled>
+          {entry.name}
+        </option>
+      )}
+      {listed.map((m) => (
+        <option key={m.id} value={m.id}>
+          {m.name}
+          {m.size ? ` (${m.size})` : ''}
+        </option>
+      ))}
+    </Select>
   )
 }

@@ -1,6 +1,6 @@
 # PRD: AI Rig Builder v2
 
-Status: phases 1, 2 and 3 are built (without R2.8 and R2.9), without the phase 0 benchmark. Written 2026-12-29 against `feat/effect-factory-presets`
+Status: phases 1 to 4 are built (without R2.8, R2.9, R3.9 and R3.10), without the phase 0 benchmark. Written 2026-12-29 against `feat/effect-factory-presets`
 (`0e183f35`). Tracked in
 [#827](https://github.com/pauloedspinho20/OpenAxe/issues/827). Follows the [first version](./ai-rig-preset-generator.md)
 ([#798](https://github.com/pauloedspinho20/OpenAxe/issues/798)), which left parallel rigs out of scope.
@@ -472,8 +472,8 @@ backend (`__openAxeAiTestBackend`), with the reference rig added next to the 515
 
 **Needed before the phase starts**
 
-1. **Automatic TONE3000 search (phase 4).** Is asking once acceptable, given today's "nothing leaves without
-   a click" promise? Recommended: yes, since only gear names are sent.
+1. **Automatic TONE3000 search (phase 4).** Decided 2026-12-29: the builder asks each user once and remembers
+   the answer. Only gear names are sent.
 2. **A larger model (phase 0).** Offer one again if it clearly beats Compact in the benchmark? Recommended:
    yes, whichever Apache-2.0 model wins.
 

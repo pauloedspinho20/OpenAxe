@@ -74,19 +74,30 @@ On first launch, **GET STARTED** offers a starter rig of TONE3000 captures (3 pr
 
 Click **AI RIG** in the preset bar (or **AI BUILDER** inside **PRESETS**) to generate a multi-scene preset from a text description — for example, _"Peavey 5150 with a tubescreamer for scene 1, and a delay and reverb for scene 2"_.
 
-![The AI rig builder with a bass rig split into three paths, and the capture for its Darkglass pedal at the side](../../assets/screenshots/doc-ai-rig-builder.webp)
+![The AI rig builder with a bass rig split into three paths, and the captures for its overdrive pedal at the side](../../assets/screenshots/doc-ai-rig-builder.webp)
 
 1. **Describe** the rig in your own words, or start from one of the examples, then click **Generate rig**. The first time, the AI model downloads to your device.
 2. **Review** the result. It's drawn with the same blocks and cables as the grid. Choose a scene to see which blocks are on and which paths are muted.
-3. **Click a block** to change it: the capture of an amp, pedal or cab, the block preset of an effect, or the level and pan of each path at the Mixer. A block marked **!** still needs a capture.
+3. **Click a block** to change it: the capture of an amp, pedal or cab, the block preset of an effect, or the level and pan of each path at the Mixer. A block marked **!** still needs a [capture](#captures-for-an-ai-rig).
 4. **Ask for changes** in the box below the rig, for example _"make the metal path quieter"_, and click **Refine**. Changes you made by hand to presets, captures and levels are kept as the starting point.
 5. **Apply to rig** to play it without saving, or **Save preset** to keep it.
 
 - **Free & local:** Runs directly on your GPU via WebGPU using an open-source local model — no API key or account needed.
 - **Parallel paths:** Ask for a split and the rig gets up to 4 paths into a Mixer — for example, _"bass rig with a gate split into 3 paths: clean with EQ and compressor, a Darkglass preamp into an Ampeg amp, and a Metal Zone"_. Each scene can use only some of the paths; the others are muted at the Mixer.
-- **Capture matching:** Amp, pedal and cab requests use matching captures from your library. For the rest, choose one from your library, or search TONE3000 from the block and click **Import**.
 - **Start over** goes back to your description. The rig stays until you generate a new one.
 - **Storage control:** Reclaim cached AI model space anytime under **Settings → Storage → Local AI Model Cache**.
+
+### Captures for an AI rig
+
+Amps, pedals and cabs use a matching capture from your library if you have one. For the rest, you need a [TONE3000](/docs/amps-and-cabs/tone3000) account:
+
+- **Search automatically:** The first time a rig needs captures, the builder asks if it can search TONE3000 for them by itself. It sends only the names of the gear, never your description. Change your answer in **Settings → Tone3000 → AI Rig Builder**. If you say no, click **Search** on a block.
+- **Get captures** downloads the best match for every block that needs one. It first shows each capture with its creator and license. If one fails, the others still download, and you can try that one again from its block.
+- **Use** puts one capture on the selected block. The list has your library, the starter rig and TONE3000 together, with the closest matches first.
+- **Files:** When a capture has several files, the builder takes an Architecture 2 file in standard size if there is one. Choose another under **File**.
+- **Browse TONE3000** opens the full catalog on the same search. Click **USE** on a capture to put it on the block and return to your rig.
+
+You can apply or save a rig with captures missing. Those blocks stay empty until you choose one.
 
 ## Set lists
 

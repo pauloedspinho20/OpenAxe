@@ -1,4 +1,5 @@
 import { Fragment, useMemo, type CSSProperties } from 'react'
+import { Spinner } from '@openaxe/ui'
 import type { CompileBlueprintResult } from '../../../ai/blueprintToPreset'
 import { IN_RAIL, OUT_RAIL } from '../../../engine/gridConfig'
 import { useIsMobile, useIsPhone } from '../../../hooks/useViewport'
@@ -20,6 +21,8 @@ export interface RigPreviewProps {
   /** The scene shown, from 0. */
   scene: number
   selectedId: string | null
+  /** The blocks a capture is downloading for. */
+  downloading?: ReadonlySet<string> | undefined
   onSelect: (blockId: string) => void
 }
 
@@ -27,7 +30,13 @@ export interface RigPreviewProps {
  * The generated rig as it will be on the grid, with the grid's own blocks and cables.
  * Like the grid, it runs left to right, and top to bottom on narrow screens.
  */
-export function RigPreview({ compiled, scene, selectedId, onSelect }: RigPreviewProps) {
+export function RigPreview({
+  compiled,
+  scene,
+  selectedId,
+  downloading,
+  onSelect,
+}: RigPreviewProps) {
   const vertical = useIsMobile()
   const compact = useIsPhone()
   const { preset, paths } = compiled
@@ -124,7 +133,7 @@ export function RigPreview({ compiled, scene, selectedId, onSelect }: RigPreview
               role="button"
               tabIndex={0}
               aria-pressed={rig.block.id === selectedId}
-              aria-label={describeRigBlock(rig)}
+              aria-label={describeRigBlock(rig, downloading?.has(rig.block.id))}
               onClick={() => onSelect(rig.block.id)}
               onKeyDown={(e) => {
                 if (e.key !== 'Enter' && e.key !== ' ') return
@@ -132,10 +141,16 @@ export function RigPreview({ compiled, scene, selectedId, onSelect }: RigPreview
                 onSelect(rig.block.id)
               }}
             />
-            {rig.needsCapture && (
-              <span className={styles.needsCapture} title="Needs a capture" aria-hidden="true">
-                !
+            {downloading?.has(rig.block.id) ? (
+              <span className={styles.downloading}>
+                <Spinner size="small" />
               </span>
+            ) : (
+              rig.needsCapture && (
+                <span className={styles.needsCapture} title="Needs a capture" aria-hidden="true">
+                  !
+                </span>
+              )
             )}
           </div>
         ))}

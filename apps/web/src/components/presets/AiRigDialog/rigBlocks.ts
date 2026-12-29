@@ -57,14 +57,14 @@ export function rigBlockState({ block, bypassed, muted }: RigBlock): 'Muted' | '
 }
 
 /** "Pedal, Boss MT-2, path 3, on, needs a capture" */
-export function describeRigBlock(rig: RigBlock): string {
+export function describeRigBlock(rig: RigBlock, downloading = false): string {
   return [
     rig.label,
     rig.gear,
     rig.channel && `channel ${rig.channel}`,
     rig.path && `path ${rig.path}`,
     rigBlockState(rig)?.toLowerCase(),
-    rig.needsCapture && 'needs a capture',
+    downloading ? 'downloading a capture' : rig.needsCapture && 'needs a capture',
   ]
     .filter(Boolean)
     .join(', ')

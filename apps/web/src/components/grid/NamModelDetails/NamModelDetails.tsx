@@ -1,7 +1,13 @@
 import { useEffect, useMemo, useState } from 'react'
 import type { Tone3000LibraryEntry } from '../../../tone3000/library'
 import { Tone3000Library, useTone3000Library } from '../../../tone3000/library'
-import { apiFindSimilarModels, apiListModels } from '../../../tone3000/client'
+import { apiFindSimilarModels } from '../../../tone3000/client'
+import {
+  ensureToneModel,
+  importToneModel,
+  listToneModels,
+  toneAssetId,
+} from '../../../tone3000/importTone'
 import { formatSimilarityPercent } from '../../../tone3000/audioPrep'
 import { bulkDownloadToneModels } from '../../../tone3000/bulkDownload'
 import { useTone3000Browser } from '../../../tone3000/browserStore'
@@ -48,6 +54,8 @@ export interface NamModelDetailsProps {
   onLoaded?: (() => void) | undefined
   /** Called when the user clicks a Tone2Vec Related Tone card to inspect it. */
   onSelectTone?: ((tone: Tone) => void) | undefined
+  /** Choosing a file hands it over here, downloaded, instead of loading it into a block. */
+  onUse?: ((entry: Tone3000LibraryEntry) => void) | undefined
   zIndex?: number | undefined
 }
 
@@ -82,6 +90,7 @@ export function NamModelDetails({
   audioContext,
   onLoaded,
   onSelectTone,
+  onUse,
   zIndex = 320,
 }: NamModelDetailsProps) {
   const tone = entry?.tone ?? null
@@ -115,12 +124,9 @@ export function NamModelDetails({
     setModelsError(null)
     void (async () => {
       try {
-        let res = await apiListModels(toneId, { pageSize: 50, architecture: 2 })
-        if (res.data.length === 0) {
-          res = await apiListModels(toneId, { pageSize: 50 })
-        }
+        const models = await listToneModels(toneId)
         if (cancelled) return
-        setLiveModels(res.data)
+        setLiveModels(models)
       } catch (err: unknown) {
         if (cancelled) return
         setModelsError(err instanceof Error ? err.message : String(err))
@@ -218,49 +224,28 @@ export function NamModelDetails({
   }, [open, tone, referenceA2ModelId])
 
   const isCached = (modelId: number) => {
-    const id = `tone3000:${resolvedSlot}:${modelId}`
+    const id = toneAssetId(resolvedSlot, modelId)
     return libraryEntries.some((e) => e.id === id)
   }
 
   const handleDownloadOne = async (m: Tone3000Model) => {
     if (!tone) return
-    const id = `tone3000:${resolvedSlot}:${m.id}`
     setDownloadingId(String(m.id))
     try {
-      await Tone3000Library.importAsset({
-        id,
-        kind: resolvedSlot,
-        name: m.name,
-        creator: tone.user.username,
-        sourceUrl: tone.url,
-        toneTitle: tone.title,
-        imageUrl: tone.images?.[0] ?? null,
-        modelUrl: m.model_url,
-        tone: {
-          id: tone.id,
-          title: tone.title,
-          description: tone.description,
-          gear: tone.gear,
-          format: tone.format,
-          license: tone.license,
-          images: tone.images ?? null,
-          sizes: tone.sizes ?? [],
-          makes: tone.makes ?? [],
-          tags: tone.tags ?? [],
-          downloads_count: tone.downloads_count,
-          favorites_count: tone.favorites_count,
-          models_count: tone.models_count,
-          user: tone.user,
-          created_at: tone.created_at ?? null,
-          url: tone.url,
-        },
-        model: {
-          id: m.id,
-          name: m.name,
-          size: m.size,
-          architecture_version: m.architecture_version,
-        },
-      })
+      await importToneModel(tone, m, resolvedSlot)
+    } catch (err) {
+      setModelsError(err instanceof Error ? err.message : String(err))
+    } finally {
+      setDownloadingId(null)
+    }
+  }
+
+  const handleUse = async (m: Tone3000Model) => {
+    if (!tone || !onUse) return
+    setDownloadingId(String(m.id))
+    setModelsError(null)
+    try {
+      onUse(await ensureToneModel(tone, m, resolvedSlot))
     } catch (err) {
       setModelsError(err instanceof Error ? err.message : String(err))
     } finally {
@@ -287,7 +272,7 @@ export function NamModelDetails({
 
   const handleLoad = async (m: Tone3000Model) => {
     if (!blockId || !loadTarget) return
-    const id = `tone3000:${resolvedSlot}:${m.id}`
+    const id = toneAssetId(resolvedSlot, m.id)
     setModelsError(null)
     try {
       const blob = await Tone3000Library.getBlob(id)
@@ -428,7 +413,16 @@ export function NamModelDetails({
                           </span>
                         </span>
                         <span className={styles.variantActions}>
-                          {!cached ? (
+                          {onUse ? (
+                            <HardwareButton
+                              size="small"
+                              label="Use"
+                              ariaLabel={`Use ${m.name}`}
+                              loading={downloadingId === String(m.id)}
+                              disabled={downloadingId !== null || (!cached && !m.model_url)}
+                              onClick={() => void handleUse(m)}
+                            />
+                          ) : !cached ? (
                             <HardwareButton
                               size="small"
                               label={downloadingId === String(m.id) ? 'Downloading' : 'Download'}

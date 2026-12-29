@@ -83,6 +83,23 @@
   pointer-events: none;
 }
 
+.downloading {
+  position: absolute;
+  z-index: 2;
+  top: -11px;
+  right: -11px;
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  box-sizing: border-box;
+  border: 1px solid var(--seam-strong);
+  border-radius: 50%;
+  background: var(--panel-raised);
+  color: var(--ink-1);
+  pointer-events: none;
+}
+
 .rail {
   position: relative;
   z-index: 1;

@@ -3,7 +3,6 @@ import { useAiRigStore } from '../../../ai/aiStore'
 import { findFactoryPreset, type CompileBlueprintResult } from '../../../ai/blueprintToPreset'
 import type { RigBlueprint } from '../../../ai/blueprint'
 import { getFactoryBlockPresets } from '../../../blockPresets/factoryBlockPresets'
-import type { Tone3000LibraryEntry } from '../../../tone3000/library'
 import { CapturePicker } from './CapturePicker'
 import { mutedPaths, type RigBlock } from './rigBlocks'
 import styles from './AiRigDialog.module.css'
@@ -19,13 +18,11 @@ export interface RigBlockPanelProps {
   blueprint: RigBlueprint
   compiled: CompileBlueprintResult
   scene: number
-  library: readonly Tone3000LibraryEntry[]
-  onImported: () => Promise<void>
 }
 
 /** What can be changed on one block: its captures, its block preset, or the Mixer's levels. */
 export function RigBlockPanel(props: RigBlockPanelProps) {
-  const { rig, blueprint, compiled, scene, library, onImported } = props
+  const { rig, blueprint, compiled, scene } = props
   const { block } = rig
   if (block.id === compiled.paths?.mixerId) return <PathLevels {...props} />
 
@@ -36,8 +33,6 @@ export function RigBlockPanel(props: RigBlockPanelProps) {
         key={`${block.id}:${capture.channel}`}
         capture={capture}
         showChannel={captures.length > 1}
-        library={library}
-        onImported={onImported}
       />
     ))
   }

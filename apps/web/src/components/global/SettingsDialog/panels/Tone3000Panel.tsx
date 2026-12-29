@@ -3,7 +3,8 @@ import { useTone3000Auth } from '../../../../tone3000/authStore'
 import { FACTORY_PACK } from '../../../../factory/factoryPack'
 import type { AccountImportScope } from '../../../../tone3000/accountImport'
 import { FactoryPackDisclosure } from '../../FactorySetupDialog/FactoryPackDisclosure'
-import { HardwareButton, Select } from '@openaxe/ui'
+import { HardwareButton, HardwareSwitch, Select } from '@openaxe/ui'
+import { useSettingsStore } from '../../../../state/settingsStore'
 import { PanelMessages } from './PanelMessages'
 import type { Tone3000Jobs } from './useTone3000Jobs'
 import styles from '../SettingsDialog.module.css'
@@ -11,6 +12,8 @@ import styles from '../SettingsDialog.module.css'
 /** Tone3000 account connection, the factory pack, and bulk account import. */
 export function Tone3000Panel({ jobs }: { jobs: Tone3000Jobs }) {
   const auth = useTone3000Auth()
+  const aiToneSearch = useSettingsStore((s) => s.aiToneSearch)
+  const setAiToneSearch = useSettingsStore((s) => s.setAiToneSearch)
   const [factoryConfirming, setFactoryConfirming] = useState(false)
   const {
     factoryBusy,
@@ -39,6 +42,23 @@ export function Tone3000Panel({ jobs }: { jobs: Tone3000Jobs }) {
             <HardwareButton label="Connect Tone3000" onClick={() => void auth.connect()} />
           )}
         </div>
+      </section>
+
+      <section className={styles.section}>
+        <span className={`label ${styles.sectionLabel}`}>AI Rig Builder</span>
+        <div className={styles.row}>
+          <HardwareSwitch
+            label="Search for captures automatically"
+            labelPosition="left"
+            checked={aiToneSearch === true}
+            onChange={setAiToneSearch}
+          />
+        </div>
+        <p className={styles.sectionHint}>
+          {aiToneSearch
+            ? 'When a rig needs captures, the builder searches TONE3000 for them by itself. Only the names of the gear are sent.'
+            : 'The builder searches TONE3000 only when you click Search on a block.'}
+        </p>
       </section>
 
       {/* Factory pack — the curated starter rig, downloadable after first run.

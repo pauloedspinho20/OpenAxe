@@ -942,14 +942,14 @@ async function captureRigShots(page) {
             blueprint: {
               name: 'Three-Way Bass',
               notes: 'A clean path for the low end, with two dirty paths on top.',
-              paths: [{ name: 'Clean' }, { name: 'Darkglass + Ampeg' }, { name: 'Metal Zone' }],
+              paths: [{ name: 'Clean' }, { name: 'Darkglass + Ampeg' }, { name: 'Overdrive' }],
               blocks: [
                 { id: 'gate', kind: 'noise-gate', preset: 'bass' },
                 { id: 'eq', kind: 'eq', path: 1 },
                 { id: 'comp', kind: 'compressor', path: 1, preset: 'bass-leveler' },
                 { id: 'dg', kind: 'pedal', path: 2, assetQuery: 'Darkglass bass preamp' },
                 { id: 'ampeg', kind: 'amp-cab', path: 2, assetQuery: 'Ampeg bass amp' },
-                { id: 'mt', kind: 'pedal', path: 3, assetQuery: 'Boss Metal Zone' },
+                { id: 'mt', kind: 'pedal', path: 3, assetQuery: 'Boss SD-1' },
               ],
               scenes: [
                 { name: 'Full', on: ['gate', 'eq', 'comp', 'dg', 'ampeg', 'mt'] },
@@ -969,6 +969,10 @@ async function captureRigShots(page) {
         await aiDialog.getByRole('button', { name: 'Bass in 3 paths' }).click()
         await aiDialog.getByRole('button', { name: 'Generate rig' }).click()
         await aiDialog.getByRole('group', { name: 'Generated rig' }).waitFor({ state: 'visible' })
+        // Answered no, nothing is searched. The starter rig has a match for this pedal.
+        const no = aiDialog.getByRole('button', { name: 'No, I’ll search' })
+        if (await no.isVisible()) await no.click()
+        await aiDialog.getByRole('button', { name: /^Pedal, Boss SD-1/ }).click()
       },
       async () => {
         await aiDialog.getByRole('button', { name: 'Close', exact: true }).click()

@@ -6,7 +6,8 @@
  * wire the pack's scenes. Runs strictly on a user-initiated "Download factory pack"
  * click in the first-run dialog - never silently.
  */
-import { apiGetTone, apiListModels } from '../tone3000/client'
+import { apiGetTone } from '../tone3000/client'
+import { importToneModel, listToneModels, toneAssetId } from '../tone3000/importTone'
 import { Tone3000Library } from '../tone3000/library'
 import type { Tone, Tone3000Model } from '../tone3000/types'
 import {
@@ -38,59 +39,16 @@ interface ResolvedModel extends ResolvedPackModel {
 
 async function resolvePackModel(ref: FactoryPackModel): Promise<ResolvedModel> {
   const tone = await apiGetTone(ref.toneId)
-  // Tone3000's /models endpoint defaults to A1+Custom when `architecture` is omitted (excludes A2).
-  // Factory tones are curated as A2, so request A2 explicitly and fall back to legacy for older IR/Custom packs.
-  let page = await apiListModels(ref.toneId, { pageSize: 50, architecture: 2 })
-  if (page.data.length === 0) {
-    page = await apiListModels(ref.toneId, { pageSize: 50 })
-  }
-  const model = ref.modelId ? page.data.find((m) => m.id === ref.modelId) : page.data[0]
+  const models = await listToneModels(ref.toneId)
+  const model = ref.modelId ? models.find((m) => m.id === ref.modelId) : models[0]
   if (!model) throw new Error(`No model file found for tone "${tone.title}" (id ${ref.toneId})`)
   return {
     ref,
-    assetId: `tone3000:${ref.slot}:${model.id}`,
+    assetId: toneAssetId(ref.slot, model.id),
     name: model.name,
     model,
     tone,
   }
-}
-
-async function importResolved(resolved: ResolvedModel): Promise<void> {
-  const { model, tone, ref } = resolved
-  await Tone3000Library.importAsset({
-    id: resolved.assetId,
-    kind: ref.slot,
-    name: model.name,
-    modelUrl: model.model_url,
-    creator: tone.user.username,
-    sourceUrl: tone.url,
-    toneTitle: tone.title,
-    imageUrl: tone.images?.[0] ?? null,
-    tone: {
-      id: tone.id,
-      title: tone.title,
-      description: tone.description,
-      gear: tone.gear,
-      format: tone.format,
-      license: tone.license,
-      images: tone.images ?? null,
-      sizes: tone.sizes ?? [],
-      makes: (tone.makes ?? []).map((m) => m.name),
-      tags: (tone.tags ?? []).map((t) => t.name),
-      downloads_count: tone.downloads_count,
-      favorites_count: tone.favorites_count,
-      models_count: tone.models_count,
-      user: tone.user,
-      created_at: tone.created_at ?? null,
-      url: tone.url,
-    },
-    model: {
-      id: model.id,
-      name: model.name,
-      size: model.size,
-      architecture_version: model.architecture_version,
-    },
-  })
 }
 
 /** Downloads the whole curated pack, then seeds presets. Never throws for individual model failures. */
@@ -117,7 +75,7 @@ export async function downloadFactoryPack(
       if (await Tone3000Library.has(model.assetId)) {
         summary.skipped += 1
       } else {
-        await importResolved(model)
+        await importToneModel(model.tone, model.model, ref.slot)
         summary.downloaded += 1
       }
       resolved.set(i, { assetId: model.assetId, name: model.name })

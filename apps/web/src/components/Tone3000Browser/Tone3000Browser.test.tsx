@@ -65,6 +65,7 @@ function setTarget() {
   useTone3000Browser.setState({
     open: true,
     target: { blockId: 'b1', slot: 'model', gear: 'amp' },
+    pick: null,
   })
 }
 
@@ -100,6 +101,29 @@ describe('components/Tone3000Browser', () => {
     expect(screen.getByRole('button', { name: /LIBRARY/ })).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'FAVORITES' })).toBeInTheDocument()
     expect(screen.getByRole('button', { name: /MY MODELS/ })).toBeInTheDocument()
+  })
+
+  it('searches for what was asked, and hands the chosen capture back', async () => {
+    const onPick = vi.fn()
+    const cached = {
+      id: 'tone3000:model:5',
+      kind: 'model',
+      sourceUrl: 'https://example.com/1',
+      name: 'Test file',
+      creator: 'sam',
+      toneTitle: 'Test Tone',
+      importedAt: 1,
+    }
+    libraryState.entries = [cached]
+    useTone3000Browser.getState().openPicker({ slot: 'model', gear: 'amp', query: '5150', onPick })
+    render(<Tone3000Browser target={null} context={null} />)
+    fireEvent.click(await screen.findByRole('button', { name: 'USE' }))
+    expect(client.apiSearchTones).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({ query: '5150', gears: ['amp'], sort: 'best-match' }),
+    )
+    expect(picksLoader.loadCreatorShelf).not.toHaveBeenCalled()
+    await waitFor(() => expect(onPick).toHaveBeenCalledExactlyOnceWith(cached))
+    expect(useTone3000Browser.getState()).toMatchObject({ open: false, pick: null })
   })
 
   it('opens on the curated Picked by OpenAxe shelves without a trending search', async () => {

@@ -8,6 +8,11 @@ test.beforeEach(async ({ page }) => {
       localStorage.clear()
       localStorage.setItem('openaxe:factory-setup-dismissed', '1')
       localStorage.setItem('openaxe:onboarding-dismissed', '1')
+      // The question about searching TONE3000 has a test of its own.
+      localStorage.setItem(
+        'openaxe-settings',
+        JSON.stringify({ state: { aiToneSearch: false }, version: 0 }),
+      )
     }
     ;(window as unknown as Record<string, unknown>).__openAxeAiTestBackend = {
       kind: 'webllm',
@@ -194,4 +199,101 @@ test('splits a bass rig into three paths and mutes two of them in the clean scen
   await sceneBar.getByRole('button', { name: '2 Clean' }).click()
   await expect.poll(rig).toEqual({ blocks: 7, cables: 10, mutes: [0, 1, 1] })
   expect(problems).toEqual([])
+})
+
+/** A signed-in TONE3000 that has one capture for every search. Returns what was searched for. */
+async function mockTone3000(page: Page): Promise<string[]> {
+  const searched: string[] = []
+  await page.addInitScript(() => {
+    const tokens = { access_token: 'e2e', refresh_token: 'e2e', expires_at: Date.now() + 3_600_000 }
+    sessionStorage.setItem('t3k_tokens', JSON.stringify(tokens))
+  })
+  await page.route('https://www.tone3000.com/api/v1/**', async (route) => {
+    const url = new URL(route.request().url())
+    const list = (data: unknown[]) =>
+      route.fulfill({ json: { data, page: 1, page_size: 50, total: data.length, total_pages: 1 } })
+    if (url.pathname.endsWith('/tones/search')) {
+      const query = url.searchParams.get('query') ?? ''
+      if (!searched.includes(query)) searched.push(query)
+      const id = 100 + searched.indexOf(query)
+      return list([
+        {
+          id,
+          title: `${query} capture`,
+          url: `https://www.tone3000.com/tones/${id}`,
+          user: { id: 'u', username: 'sam', avatar_url: null, url: '' },
+          gear: url.searchParams.get('gears')?.split('_')[0] ?? 'pedal',
+          format: 'nam',
+          license: 't3k',
+          images: null,
+          sizes: ['standard'],
+          makes: [],
+          tags: [],
+          description: null,
+          models_count: 1,
+          downloads_count: 1,
+          favorites_count: 0,
+        },
+      ])
+    }
+    if (url.pathname.endsWith('/models')) {
+      const id = Number(url.searchParams.get('tone_id'))
+      return list([
+        {
+          id,
+          name: `File ${id}`,
+          size: 'standard',
+          architecture_version: '2',
+          model_url: `https://www.tone3000.com/api/v1/files/${id}`,
+        },
+      ])
+    }
+    if (url.pathname.includes('/files/')) return route.fulfill({ body: '{}' })
+    return route.fulfill({ status: 404, json: {} })
+  })
+  return searched
+}
+
+test('finds the missing captures on TONE3000, gets them at once, and takes one from the browser', async ({
+  page,
+  isMobile,
+}) => {
+  const searched = await mockTone3000(page)
+  await page.addInitScript(() => {
+    localStorage.setItem('openaxe-settings', JSON.stringify({ state: {}, version: 0 }))
+  })
+  await page.goto('/')
+  await powerOn(page)
+  await page.getByRole('button', { name: 'AI RIG', exact: true }).click()
+  const dialog = page.getByRole('dialog', { name: /AI RIG BUILDER/i })
+  await dialog.getByRole('button', { name: 'Bass in 3 paths' }).click()
+  await dialog.getByRole('button', { name: 'Generate rig' }).click()
+
+  await expect(dialog.getByText('3 captures needed')).toBeVisible()
+  expect(searched).toEqual([])
+  await dialog.getByRole('button', { name: 'Search automatically' }).click()
+  await dialog.getByRole('button', { name: 'Get captures' }).click()
+  expect(searched).toEqual(['Darkglass bass preamp', 'Ampeg bass amp', 'Boss Metal Zone'])
+
+  const confirm = page.getByRole('dialog', { name: 'GET CAPTURES' })
+  await expect(confirm.getByRole('listitem')).toHaveCount(3)
+  await confirm.getByRole('button', { name: 'Download 3' }).click()
+  await expect(dialog.getByText(/captures? needed/)).toBeHidden()
+
+  // The catalog opens on top, and comes back to the same rig.
+  await dialog.getByRole('button', { name: /^Pedal, Boss Metal Zone/ }).click()
+  const panel = isMobile
+    ? page.getByRole('dialog', { name: /^Pedal/ })
+    : dialog.getByRole('region', { name: /^Pedal.* settings/ })
+  await panel.getByRole('textbox', { name: 'Search TONE3000' }).fill('Fuzz')
+  await panel.getByRole('button', { name: 'Browse TONE3000' }).click()
+  const catalog = page.getByRole('dialog', { name: /TONE3000 CATALOG/ })
+  await expect(catalog.getByPlaceholder('Search tones')).toHaveValue('Fuzz')
+  await page.keyboard.press('Escape')
+  await expect(catalog).toBeHidden()
+  await expect(panel).toBeVisible()
+  await panel.getByRole('button', { name: 'Browse TONE3000' }).click()
+  await catalog.getByRole('button', { name: 'USE', exact: true }).click()
+  await expect(catalog).toBeHidden()
+  await expect(panel.getByText('Using Fuzz capture')).toBeVisible()
 })

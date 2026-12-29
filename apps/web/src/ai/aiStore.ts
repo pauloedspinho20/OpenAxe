@@ -371,3 +371,46 @@ export const useAiRigStore = create<AiRigState>((set, get) => ({
     await get().refreshCacheStatus()
   },
 }))
+
+const STASH_KEY = 'openaxe:ai-rig-stash'
+
+/**
+ * Connecting TONE3000 can leave the page (the desktop app, or a blocked popup), which would lose
+ * the rig. Keeps it for this window until `restoreStashedRig`.
+ */
+export function stashRig(): void {
+  const { prompt, blueprint, assetOverrides } = useAiRigStore.getState()
+  if (!blueprint) return
+  try {
+    sessionStorage.setItem(STASH_KEY, JSON.stringify({ prompt, blueprint, assetOverrides }))
+  } catch {
+    // Without storage, connecting still works.
+  }
+}
+
+export function dropStashedRig(): void {
+  try {
+    sessionStorage.removeItem(STASH_KEY)
+  } catch {
+    // Nothing was stored.
+  }
+}
+
+/** Reopens the builder on the rig it had before connecting left the page. */
+export async function restoreStashedRig(): Promise<void> {
+  try {
+    const raw = sessionStorage.getItem(STASH_KEY)
+    if (!raw) return
+    dropStashedRig()
+    const stash = JSON.parse(raw) as Pick<AiRigState, 'prompt' | 'blueprint' | 'assetOverrides'>
+    compiledLibrary = await Tone3000Library.list()
+    useAiRigStore.setState({
+      ...stash,
+      ...recompile({ ...stash, compiled: null }),
+      status: 'ready',
+    })
+    useAiRigStore.getState().openDialog()
+  } catch {
+    // A rig that can't be read back is generated again.
+  }
+}
