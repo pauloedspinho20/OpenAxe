@@ -7,6 +7,7 @@
  */
 import { create } from 'zustand'
 import type { DecodedMonoAudio } from './audioPrep'
+import type { Tone3000LibraryEntry } from './library'
 import type { Gear, Tone3000Slot } from './types'
 
 export interface BrowserTarget {
@@ -14,6 +15,15 @@ export interface BrowserTarget {
   slot: Tone3000Slot
   /** Locks the browser to this gear type - see Tone3000Browser, which hides the gear picker entirely when set. */
   gear: Gear
+}
+
+/** A choice for something other than a block in the live rig: whoever asked gets it back. */
+export interface BrowserPick {
+  slot: Tone3000Slot
+  gear: Gear
+  /** What the search starts with. */
+  query: string
+  onPick: (entry: Tone3000LibraryEntry) => void
 }
 
 /** Optional pre-decoded clip seeded from Looper or CAPTURE into Search by Audio. */
@@ -27,9 +37,11 @@ export interface SeedAudioClip {
 export interface Tone3000BrowserState {
   open: boolean
   target: BrowserTarget | null
+  pick: BrowserPick | null
   previewGear: Gear | null
   seedAudio: SeedAudioClip | null
   openBrowser: (target: BrowserTarget) => void
+  openPicker: (pick: BrowserPick) => void
   openPreview: (gear?: Gear) => void
   openAudioSearch: (seed: SeedAudioClip, targetOrGear?: BrowserTarget | Gear) => void
   clearSeedAudio: () => void
@@ -39,17 +51,21 @@ export interface Tone3000BrowserState {
 export const useTone3000Browser = create<Tone3000BrowserState>()((set) => ({
   open: false,
   target: null,
+  pick: null,
   previewGear: null,
   seedAudio: null,
-  openBrowser: (target) => set({ open: true, target, previewGear: null, seedAudio: null }),
+  openBrowser: (target) =>
+    set({ open: true, target, pick: null, previewGear: null, seedAudio: null }),
+  openPicker: (pick) => set({ open: true, target: null, pick, previewGear: null, seedAudio: null }),
   openPreview: (gear = 'amp') =>
-    set({ open: true, target: null, previewGear: gear, seedAudio: null }),
+    set({ open: true, target: null, pick: null, previewGear: gear, seedAudio: null }),
   openAudioSearch: (seed, targetOrGear = 'amp') =>
     set(
       typeof targetOrGear === 'string'
-        ? { open: true, target: null, previewGear: targetOrGear, seedAudio: seed }
-        : { open: true, target: targetOrGear, previewGear: null, seedAudio: seed },
+        ? { open: true, target: null, pick: null, previewGear: targetOrGear, seedAudio: seed }
+        : { open: true, target: targetOrGear, pick: null, previewGear: null, seedAudio: seed },
     ),
   clearSeedAudio: () => set({ seedAudio: null }),
-  closeBrowser: () => set({ open: false, target: null, previewGear: null, seedAudio: null }),
+  closeBrowser: () =>
+    set({ open: false, target: null, pick: null, previewGear: null, seedAudio: null }),
 }))

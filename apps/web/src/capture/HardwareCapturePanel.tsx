@@ -385,7 +385,8 @@ export function HardwareCapturePanel({ onRunAnalysis }: HardwareCapturePanelProp
 
       <div className={styles.actionsRow}>
         <HardwareButton
-          label={probing ? 'PROBING' : 'SAFETY PROBE'}
+          label="SAFETY PROBE"
+          loading={probing}
           title="Plays a short tone at -24 dBFS to check for feedback, then at the Send Level to check headroom"
           disabled={isLocked}
           onClick={() => void handleProbe()}

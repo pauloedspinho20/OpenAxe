@@ -108,7 +108,8 @@ export function PresetBar({ rig }: { rig: GraphRig | null }) {
           size="small"
           label="SAVE"
           variant={isDirty ? 'accent' : 'default'}
-          disabled={!isDirty || saveBusy}
+          loading={saveBusy}
+          disabled={!isDirty}
           onClick={() => void saveCurrent()}
           title={saveTitle}
         />

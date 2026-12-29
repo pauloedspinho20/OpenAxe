@@ -1,22 +1,42 @@
 import { useEffect, useMemo, useState } from 'react'
-import { Dialog, HardwareButton, Select, toast } from '@openaxe/ui'
+import {
+  BlockIcon,
+  BottomSheet,
+  ButtonGroup,
+  Callout,
+  Dialog,
+  HardwareButton,
+  InputField,
+  Select,
+  TextAreaField,
+  toast,
+} from '@openaxe/ui'
 import { AI_MODEL_OPTIONS, BUILTIN_AI_OPTION, type AiModelTier } from '../../../ai/backend'
-import { importTone3000Hit, searchTone3000ForQuery } from '../../../ai/assetResolver'
 import { useAiRigStore } from '../../../ai/aiStore'
+import type { RigBlueprint } from '../../../ai/blueprint'
 import { createAiPresetId } from '../../../ai/blueprintToPreset'
+import { bestDownload, rankCaptures } from '../../../ai/captureCandidates'
+import { downloadOf, searchKey, useCaptureStore } from '../../../ai/captureStore'
 import { useCaptureActivity } from '../../../capture/captureActivity'
 import type { GraphRig } from '../../../engine/GraphRig'
+import { useIsMobile } from '../../../hooks/useViewport'
+import { gainDb } from '../../../effects/paramSchema'
 import { applyPreset } from '../../../presets/apply'
 import { savePreset } from '../../../presets/presetStore'
 import { useCurrentPresetStore } from '../../../state/currentPresetStore'
 import { useGraphStore } from '../../../state/graphStore'
 import { usePresetBankStore } from '../../../state/presetBankStore'
-import { Tone3000Library, type Tone3000LibraryEntry } from '../../../tone3000/library'
-import type { Tone } from '../../../tone3000/types'
+import { useSettingsStore } from '../../../state/settingsStore'
+import { useTone3000Auth } from '../../../tone3000/authStore'
+import { useTone3000Browser } from '../../../tone3000/browserStore'
+import { useTone3000Library } from '../../../tone3000/library'
 import { MAX_REQUEST_CHARS } from '../../../ai/catalogPrompt'
 import { usePresetSaving } from '../usePresetSaving'
-import { AiRigChain } from './AiRigChain'
+import { GetCapturesDialog } from './GetCapturesDialog'
+import { RigBlockPanel } from './RigBlockPanel'
+import { rigBlocks, rigBlockState } from './rigBlocks'
 import { rigLoadingState } from './rigLoadingState'
+import { RigPreview } from './RigPreview'
 import styles from './AiRigDialog.module.css'
 
 export interface AiRigDialogProps {
@@ -24,12 +44,30 @@ export interface AiRigDialogProps {
   context: AudioContext | null
 }
 
-const EXAMPLE_PROMPTS = [
-  'Peavey 5150 with a tubescreamer for scene 1, and a delay and reverb for scene 2',
-  'Fender clean with compressor and spring reverb for scene 1, slapback delay for scene 2',
-  'Marshall JCM800 crunch for scene 1, chorus clean for scene 2, solo boost with delay and hall reverb for scene 3',
-  'Bass rig with a gate split into 3 paths: clean with EQ and compressor, a Darkglass preamp into an Ampeg amp, and a Metal Zone',
-  'Ambient shoegaze with chorus, granular delay, and huge reverb',
+const EXAMPLES = [
+  {
+    label: 'Metal, 2 scenes',
+    prompt: 'Peavey 5150 with a tubescreamer for scene 1, and a delay and reverb for scene 2',
+  },
+  {
+    label: 'Clean',
+    prompt:
+      'Fender clean with compressor and spring reverb for scene 1, slapback delay for scene 2',
+  },
+  {
+    label: 'Rock, 3 scenes',
+    prompt:
+      'Marshall JCM800 crunch for scene 1, chorus clean for scene 2, solo boost with delay and hall reverb for scene 3',
+  },
+  {
+    label: 'Bass in 3 paths',
+    prompt:
+      'Bass rig with a gate split into 3 paths: clean with EQ and compressor, a Darkglass preamp into an Ampeg amp, and a Metal Zone',
+  },
+  {
+    label: 'Shoegaze',
+    prompt: 'Ambient shoegaze with chorus, granular delay, and huge reverb',
+  },
 ] as const
 
 export function AiRigDialog({ rig, context }: AiRigDialogProps) {
@@ -50,16 +88,18 @@ export function AiRigDialog({ rig, context }: AiRigDialogProps) {
   const warnings = useAiRigStore((s) => s.warnings)
   const generate = useAiRigStore((s) => s.generate)
   const cancel = useAiRigStore((s) => s.cancel)
-  const setAssetOverride = useAiRigStore((s) => s.setAssetOverride)
   const deleteCachedModel = useAiRigStore((s) => s.deleteCachedModel)
 
   const [previewSceneIdx, setPreviewSceneIdx] = useState(0)
   const [refineText, setRefineText] = useState('')
   const [applying, setApplying] = useState<'apply' | 'save' | null>(null)
-  const [library, setLibrary] = useState<Tone3000LibraryEntry[]>([])
-  const [t3kResults, setT3kResults] = useState<Record<string, Tone[]>>({})
-  const [t3kSearching, setT3kSearching] = useState<string | null>(null)
-  const [t3kImporting, setT3kImporting] = useState<string | null>(null)
+  const [confirmingCaptures, setConfirmingCaptures] = useState(false)
+  const [selectedId, setSelectedId] = useState<string | null>(null)
+  const [sheetOpen, setSheetOpen] = useState(false)
+  const [modelOpen, setModelOpen] = useState(false)
+  // The rig that Start over left. It stays until a new one replaces it.
+  const [leftRig, setLeftRig] = useState<RigBlueprint | null>(null)
+  const isMobile = useIsMobile()
   const captureTraining = useCaptureActivity((s) => s.training)
 
   const { guardUnsaved, dialogs: unsavedDialogs } = usePresetSaving(rig, {
@@ -70,21 +110,35 @@ export function AiRigDialog({ rig, context }: AiRigDialogProps) {
     zIndex: 350,
   })
 
+  // Captures may have been added or cleared since the rig was made.
+  const libraryEntries = useTone3000Library((s) => s.entries)
+  const refreshLibrary = useAiRigStore((s) => s.refreshLibrary)
   useEffect(() => {
-    if (!open) return
-    let cancelled = false
-    void Tone3000Library.list().then((items) => {
-      if (!cancelled) setLibrary(items)
-    })
-    return () => {
-      cancelled = true
-    }
-  }, [open])
+    if (open) void refreshLibrary()
+  }, [open, libraryEntries, refreshLibrary])
 
+  // A new rig opens on its first scene, with a block that still needs a capture selected.
+  const presetId = compiled?.preset.id
   useEffect(() => {
+    const rig = useAiRigStore.getState().compiled
+    const blocks = rig ? rigBlocks(rig, 0) : []
     setPreviewSceneIdx(0)
-    setT3kResults({})
-  }, [compiled?.preset.id])
+    setSheetOpen(false)
+    setSelectedId((blocks.find((b) => b.needsCapture) ?? blocks[0])?.block.id ?? null)
+  }, [presetId])
+
+  // Missing captures are searched for as soon as there is a rig, once the user has agreed to it.
+  const connected = useTone3000Auth((s) => s.status === 'connected')
+  const autoSearch = useSettingsStore((s) => s.aiToneSearch)
+  const setAutoSearch = useSettingsStore((s) => s.setAiToneSearch)
+  const searchMissing = useCaptureStore((s) => s.searchMissing)
+  const retrySignedOut = useCaptureStore((s) => s.retrySignedOut)
+  useEffect(() => {
+    if (presetId && autoSearch) void searchMissing()
+  }, [presetId, autoSearch, searchMissing])
+  useEffect(() => {
+    if (connected) void retrySignedOut()
+  }, [connected, retrySignedOut])
 
   const modelOptions = useMemo(() => {
     const opts = [...AI_MODEL_OPTIONS]
@@ -101,13 +155,56 @@ export function AiRigDialog({ rig, context }: AiRigDialogProps) {
   const blockedByCapture = captureTraining && tier !== 'builtin'
   const supported = capabilities === null || capabilities.webgpu || capabilities.builtinAi
 
-  const previewScenes = useMemo(() => {
-    if (!compiled || !blueprint) return []
-    const count = Math.max(1, Math.min(8, blueprint.scenes.length))
-    return (compiled.preset.scenes ?? []).slice(0, count)
-  }, [compiled, blueprint])
+  // First use needs the download size and the license; after that, one line is enough.
+  const showModelChoice = modelOpen || cachedByTier[tier] === false
+  const reviewing = compiled !== null && blueprint !== null && blueprint !== leftRig
 
-  const activePreviewScene = previewScenes[previewSceneIdx] ?? previewScenes[0]
+  const scenes = compiled?.preset.scenes?.slice(0, blueprint?.scenes.length) ?? []
+  const scene = Math.min(previewSceneIdx, Math.max(0, scenes.length - 1))
+  const blocks = useMemo(() => (compiled ? rigBlocks(compiled, scene) : []), [compiled, scene])
+  const selected = blocks.find((b) => b.block.id === selectedId)
+  const library = useAiRigStore((s) => s.library)
+  const account = useCaptureStore((s) => s.account)
+  const readingAccount = useCaptureStore((s) => s.readingAccount)
+  const searches = useCaptureStore((s) => s.searches)
+  const downloads = useCaptureStore((s) => s.downloads)
+  const getting = useCaptureStore((s) => s.getting)
+  const missing = useMemo(
+    () => compiled?.resolutions.filter((r) => r.match.source !== 'local') ?? [],
+    [compiled],
+  )
+  const capturesNeeded = missing.length
+  const wanted = useMemo(
+    () =>
+      missing.flatMap((capture) => {
+        const { kind, match } = capture
+        const found = searches[searchKey(kind, match.query)]
+        const tones = found?.status === 'done' ? found.tones : undefined
+        const candidate = bestDownload(rankCaptures(kind, match.query, { library, account, tones }))
+        return candidate ? [{ capture, candidate }] : []
+      }),
+    [missing, searches, library, account],
+  )
+  const searching = missing.some(
+    ({ kind, match }) =>
+      (readingAccount && match.source === 'unmatched') ||
+      searches[searchKey(kind, match.query)]?.status === 'searching',
+  )
+  const downloading = useMemo(
+    () =>
+      new Set(
+        compiled?.resolutions.flatMap((r) => {
+          const download = downloadOf(downloads, r)
+          return download && !download.problem ? [r.blockId] : []
+        }),
+      ),
+    [compiled, downloads],
+  )
+  const captureStatus = getting
+    ? `Downloading ${getting.done + 1} of ${getting.total}`
+    : capturesNeeded > 0 &&
+      `${capturesNeeded} ${capturesNeeded === 1 ? 'capture' : 'captures'} needed${searching ? (readingAccount ? ' · Looking in your TONE3000 account' : ' · Searching TONE3000') : ''}`
+  const searchable = missing.find((r) => r.match.source === 'unmatched' && r.match.query)
 
   const handleGenerate = () => {
     if (!prompt.trim() || busy || blockedByCapture) return
@@ -155,9 +252,10 @@ export function AiRigDialog({ rig, context }: AiRigDialogProps) {
         // Unsaved, it belongs to no preset: Save then asks for a name instead of
         // writing over the preset that was loaded before.
         useCurrentPresetStore.getState().setSaved(saveToBank ? preset : null)
+        const missing = result.missingAssets.length + capturesNeeded
         const missingNote =
-          result.missingAssets.length > 0
-            ? `${result.missingAssets.length} capture(s) not downloaded yet — click a block to pick one.`
+          missing > 0
+            ? `${missing} ${missing === 1 ? 'block needs' : 'blocks need'} a capture. Click a block to pick one.`
             : undefined
         toast.success(
           saveToBank ? `Saved & loaded "${preset.name}"` : `Applied "${preset.name}" to rig`,
@@ -168,9 +266,7 @@ export function AiRigDialog({ rig, context }: AiRigDialogProps) {
           description: 'Power on audio to hear it in the rig.',
         })
       } else {
-        toast.info(
-          'Power on audio first to apply directly to the live rig, or click Save as New Preset.',
-        )
+        toast.info('Power on audio first to apply directly to the live rig, or click Save preset.')
         return
       }
       closeDialog()
@@ -183,130 +279,65 @@ export function AiRigDialog({ rig, context }: AiRigDialogProps) {
     }
   }
 
-  const handleSearchT3k = async (
-    resKey: string,
-    kind: Parameters<typeof searchTone3000ForQuery>[0],
-    query: string,
-  ) => {
-    setT3kSearching(resKey)
-    try {
-      const hits = await searchTone3000ForQuery(kind, query, 3)
-      setT3kResults((prev) => ({ ...prev, [resKey]: hits }))
-      if (hits.length === 0) {
-        toast.info(`No TONE3000 matches found for "${query}"`)
-      }
-    } catch (err) {
-      toast.error('TONE3000 search failed', {
-        description: err instanceof Error ? err.message : String(err),
-      })
-    } finally {
-      setT3kSearching(null)
-    }
+  const selectBlock = (blockId: string) => {
+    setSelectedId(blockId)
+    if (isMobile) setSheetOpen(true)
   }
 
-  const handleImportT3kHit = async (
-    resKey: string,
-    kind: Parameters<typeof importTone3000Hit>[1],
-    tone: Tone,
-  ) => {
-    const importKey = `${resKey}:${tone.id}`
-    setT3kImporting(importKey)
-    try {
-      const entry = await importTone3000Hit(tone, kind)
-      setLibrary(await Tone3000Library.list())
-      await setAssetOverride(resKey, {
-        id: entry.id,
-        name: entry.toneTitle ?? entry.name,
-      })
-      toast.success(`Imported "${tone.title}"`, {
-        description: `By ${tone.user.username} (${tone.license})`,
-      })
-    } catch (err) {
-      toast.error('Failed to import capture', {
-        description: err instanceof Error ? err.message : String(err),
-      })
-    } finally {
-      setT3kImporting(null)
-    }
-  }
-
-  const compatibleLocalEntries = (kind: string) =>
-    library.filter((entry) => {
-      if (kind === 'cab') return entry.kind === 'ir'
-      if (entry.kind === 'ir') return false
-      const g = entry.tone?.gear
-      if (!g) return true
-      if (kind === 'amp' || kind === 'amp-cab') return g === 'amp' || g === 'amp-cab'
-      return g === kind
-    })
+  // The catalog opens above this dialog and closes on its own.
+  const browsing = useTone3000Browser((s) => s.pick !== null)
+  const sheetShown = isMobile && !browsing && reviewing && sheetOpen && selected !== undefined
+  const panel = selected && compiled && blueprint && (
+    <RigBlockPanel rig={selected} blueprint={blueprint} compiled={compiled} scene={scene} />
+  )
+  const selectedState =
+    selected &&
+    [selected.path && `Path ${selected.path}`, rigBlockState(selected)].filter(Boolean).join(' · ')
 
   return (
     <Dialog
       open={open}
-      onClose={closeDialog}
-      title="AI RIG BUILDER (LOCAL WEBGPU)"
-      width="min(780px, 94vw)"
-      maxHeight="min(86svh, 780px)"
+      // Escape reaches both: it closes the block's sheet first.
+      onClose={() => (sheetShown ? setSheetOpen(false) : closeDialog())}
+      closeDisabled={browsing || confirmingCaptures}
+      title="AI RIG BUILDER"
+      width={reviewing ? 'min(1240px, 94vw)' : 'min(720px, 94vw)'}
+      maxHeight="min(90svh, 860px)"
       zIndex={320}
       mobilePresentation="fullscreen"
       loading={activity && rigLoadingState(activity, { downloadedModel, onCancel: cancel })}
     >
-      <div className={styles.body}>
-        {!supported ? (
-          <div className={styles.notice}>
-            <strong>WebGPU is not available in this browser/webview.</strong>
-            <br />
+      {!supported ? (
+        <Callout variant="warning" title="WebGPU is not available in this browser">
+          <p>
             {capabilities?.reason ??
-              'OpenAxe’s free AI Rig Builder runs 100% locally on your GPU via WebGPU. Try Chrome, Edge, or Safari with WebGPU enabled.'}
-          </div>
-        ) : (
-          <>
-            <div className={styles.modelBar}>
-              <div className={styles.modelSelectGroup}>
-                <Select
-                  label="Local model"
-                  value={tier}
-                  disabled={busy}
-                  onChange={(e) => setTier(e.target.value as AiModelTier)}
-                >
-                  {modelOptions.map((opt) => (
-                    <option key={opt.tier} value={opt.tier}>
-                      {opt.label} ({opt.sizeLabel})
-                    </option>
-                  ))}
-                </Select>
-                <span className={styles.modelMeta}>
-                  {selectedOption.license} · {selectedOption.vramHint} ·{' '}
-                  {cachedByTier[tier] ? 'Cached offline' : 'Downloads once on first run'}
-                </span>
-              </div>
-              {tier !== 'builtin' && cachedByTier[tier] && (
-                <HardwareButton
-                  size="small"
-                  label="Clear Cache"
-                  disabled={busy}
-                  title="Delete the cached AI model weights from browser storage"
-                  onClick={() => void deleteCachedModel(tier)}
-                />
-              )}
+              'The AI rig builder is free and runs on your own GPU. Try Chrome, Edge or Safari with WebGPU turned on.'}
+          </p>
+        </Callout>
+      ) : (
+        <>
+          {blockedByCapture && (
+            <div role="alert">
+              <Callout variant="warning" title="CAPTURE training is using WebGPU">
+                <p>Wait for the training to finish. Both at once can run out of GPU memory.</p>
+              </Callout>
             </div>
+          )}
+          {error && (
+            <div role="alert">
+              <Callout variant="warning" title="The rig could not be built">
+                <p>{error}</p>
+              </Callout>
+            </div>
+          )}
 
-            {blockedByCapture && (
-              <div className={styles.notice} role="alert">
-                <strong>CAPTURE training is using WebGPU.</strong> Wait for training to finish (or
-                switch to Browser Built-in AI if available) before running local WebGPU rig
-                generation so GPU memory isn’t exhausted.
-              </div>
-            )}
-
-            <div className={styles.promptSection}>
-              <textarea
-                className={styles.textarea}
-                aria-label="Describe the guitar or bass rig you want to build"
-                placeholder='e.g. "Peavey 5150 with a tubescreamer for scene 1, and a delay and reverb for scene 2"'
+          {!reviewing ? (
+            <>
+              <TextAreaField
+                label="Describe your guitar or bass rig"
+                placeholder="Name the gear, the effects and what each scene is for"
                 value={prompt}
                 maxLength={MAX_REQUEST_CHARS}
-                disabled={busy}
                 onChange={(e) => setPrompt(e.target.value)}
                 onKeyDown={(e) => {
                   if ((e.metaKey || e.ctrlKey) && e.key === 'Enter') {
@@ -315,49 +346,112 @@ export function AiRigDialog({ rig, context }: AiRigDialogProps) {
                   }
                 }}
               />
-              <div className={styles.chips}>
-                {EXAMPLE_PROMPTS.map((ex) => (
-                  <button
-                    key={ex}
-                    type="button"
-                    className={styles.chip}
-                    disabled={busy}
-                    onClick={() => setPrompt(ex)}
-                  >
-                    {ex}
-                  </button>
+              <div className={styles.row} role="group" aria-label="Examples">
+                <span className={styles.meta}>Try</span>
+                {EXAMPLES.map((example) => (
+                  <HardwareButton
+                    key={example.label}
+                    size="small"
+                    label={example.label}
+                    title={example.prompt}
+                    onClick={() => setPrompt(example.prompt)}
+                  />
                 ))}
               </div>
-              <div className={styles.promptActions}>
-                <span className={styles.privacyHint}>
-                  100% free &amp; private — runs on your GPU via WebGPU, no API key or account.
-                </span>
+
+              <div className={styles.model} role="group" aria-label="AI model">
+                {showModelChoice ? (
+                  <>
+                    <Select
+                      label="AI model"
+                      value={tier}
+                      onChange={(e) => setTier(e.target.value as AiModelTier)}
+                    >
+                      {modelOptions.map((opt) => (
+                        <option key={opt.tier} value={opt.tier}>
+                          {opt.label} ({opt.sizeLabel})
+                        </option>
+                      ))}
+                    </Select>
+                    <span className={styles.meta}>
+                      {selectedOption.license} · {selectedOption.vramHint} ·{' '}
+                      {cachedByTier[tier] ? 'On this device' : 'Downloads once, on first use'}
+                    </span>
+                    {tier !== 'builtin' && cachedByTier[tier] && (
+                      <HardwareButton
+                        size="small"
+                        label="Delete download"
+                        title="Delete the AI model from this device"
+                        onClick={() => void deleteCachedModel(tier)}
+                      />
+                    )}
+                    {modelOpen && (
+                      <HardwareButton
+                        size="small"
+                        label="Done"
+                        onClick={() => setModelOpen(false)}
+                      />
+                    )}
+                  </>
+                ) : (
+                  <>
+                    <span className={styles.meta}>
+                      {selectedOption.label}. Free, private, and runs on your GPU.
+                    </span>
+                    <HardwareButton
+                      size="small"
+                      label="Change"
+                      ariaLabel="Change the AI model"
+                      onClick={() => setModelOpen(true)}
+                    />
+                  </>
+                )}
+              </div>
+
+              <div className={styles.footer}>
+                {compiled && (
+                  <HardwareButton label="Back to the rig" onClick={() => setLeftRig(null)} />
+                )}
                 <HardwareButton
-                  size="small"
+                  className={styles.primary}
                   variant="accent"
-                  label={compiled ? 'REGENERATE' : 'GENERATE RIG'}
+                  label="Generate rig"
                   disabled={!prompt.trim() || blockedByCapture}
                   onClick={handleGenerate}
                 />
               </div>
-            </div>
-
-            {error && (
-              <div className={styles.errorBox} role="alert">
-                {error}
-              </div>
-            )}
-
-            {compiled && blueprint && (
-              <div className={styles.preview}>
-                <div className={styles.previewHeader}>
-                  <h3 className={styles.presetTitle}>{compiled.preset.name}</h3>
-                  <span className={styles.modelMeta}>
-                    {compiled.preset.blocks.length} blocks · {previewScenes.length} scene
-                    {previewScenes.length === 1 ? '' : 's'}
+            </>
+          ) : (
+            <div className={styles.review}>
+              <div className={styles.scroll}>
+                <div className={styles.row}>
+                  <h3 className={styles.rigName}>{compiled.preset.name}</h3>
+                  <ButtonGroup
+                    mode="radiogroup"
+                    label="Scene"
+                    value={String(scene)}
+                    onChange={(value) => setPreviewSceneIdx(Number(value))}
+                    items={scenes.map((s, i) => ({
+                      value: String(i),
+                      label: `${i + 1} ${s.name || 'Scene'}`,
+                      badge: Math.abs(s.level - 1) > 0.02 ? gainDb(s.level) : undefined,
+                    }))}
+                  />
+                  <span className={styles.needed} role="status">
+                    {captureStatus}
                   </span>
+                  {(wanted.length > 0 || getting) && (
+                    <HardwareButton
+                      size="small"
+                      variant="accent"
+                      label="Get captures"
+                      loading={getting !== null || searching}
+                      title="Download the best match for each block that needs a capture"
+                      onClick={() => setConfirmingCaptures(true)}
+                    />
+                  )}
                 </div>
-                {blueprint.notes && <p className={styles.presetNotes}>{blueprint.notes}</p>}
+                {blueprint.notes && <p className={styles.text}>{blueprint.notes}</p>}
                 {warnings.length > 0 && (
                   <ul className={styles.warnings} aria-label="Changes made to fit the rig">
                     {[...new Set(warnings)].map((warning) => (
@@ -365,188 +459,115 @@ export function AiRigDialog({ rig, context }: AiRigDialogProps) {
                     ))}
                   </ul>
                 )}
-
-                <div className={styles.sceneTabs} role="tablist" aria-label="Preview scenes">
-                  {previewScenes.map((scene, idx) => {
-                    const boostDb =
-                      scene.level && Math.abs(scene.level - 1) > 0.02
-                        ? ` (${scene.level > 1 ? '+' : ''}${(20 * Math.log10(scene.level)).toFixed(1)} dB)`
-                        : ''
-                    return (
-                      <button
-                        key={idx}
-                        type="button"
-                        role="tab"
-                        aria-selected={idx === previewSceneIdx}
-                        data-active={idx === previewSceneIdx}
-                        className={styles.sceneTab}
-                        onClick={() => setPreviewSceneIdx(idx)}
-                      >
-                        Scene {idx + 1}: {scene.name || `Scene ${idx + 1}`}
-                        {boostDb}
-                      </button>
-                    )
-                  })}
-                </div>
-
-                <AiRigChain
-                  blocks={compiled.preset.blocks}
-                  paths={compiled.paths}
-                  scene={activePreviewScene}
-                />
-                {compiled.paths && (
-                  <p className={styles.presetNotes}>
-                    If the paths sound thin together, try the Ø button on one of the Mixer’s inputs.
-                  </p>
+                {autoSearch === null && searchable && (
+                  <Callout title="Search TONE3000 for the missing captures?">
+                    <p>
+                      Each time a rig needs captures, the builder can look for them by itself, first
+                      in your own TONE3000 lists and then in the catalog. Only the names of the gear
+                      are sent, such as “{searchable.match.query}”. Your description stays on this
+                      device. You can change this in Settings.
+                    </p>
+                    <div className={styles.answers}>
+                      <HardwareButton
+                        size="small"
+                        variant="accent"
+                        label="Search automatically"
+                        onClick={() => setAutoSearch(true)}
+                      />
+                      <HardwareButton
+                        size="small"
+                        label="No, I’ll search"
+                        onClick={() => setAutoSearch(false)}
+                      />
+                    </div>
+                  </Callout>
                 )}
-
-                {compiled.resolutions.length > 0 && (
-                  <div className={styles.resolutions}>
-                    <p className={styles.resTitle}>Amp, Pedal &amp; Cab Captures</p>
-                    {compiled.resolutions.map((res) => {
-                      const key = `${res.blockId}:${res.channel}`
-                      const locals = compatibleLocalEntries(res.kind)
-                      const hits = t3kResults[key]
-                      return (
-                        <div key={key} className={styles.resRow}>
-                          <div className={styles.resInfo}>
-                            <strong>
-                              {res.blockId} ({res.kind} · Ch {res.channel})
-                            </strong>
-                            <span>“{res.match.query}”</span>
-                            {res.match.source === 'local' ? (
-                              <span className={`${styles.badge} ${styles.badgeLocal}`}>
-                                Local: {res.match.name}
-                              </span>
-                            ) : res.match.source === 'factory-pack' ? (
-                              <span className={`${styles.badge} ${styles.badgeFactory}`}>
-                                Starter Pack: {res.match.name}
-                              </span>
-                            ) : (
-                              <span className={`${styles.badge} ${styles.badgeUnmatched}`}>
-                                No local match
-                              </span>
-                            )}
-                          </div>
-                          <div className={styles.resControls}>
-                            {locals.length > 0 && (
-                              <Select
-                                aria-label={`Choose local capture for ${res.blockId}`}
-                                value={res.match.assetId ?? ''}
-                                onChange={(e) => {
-                                  const picked = locals.find((l) => l.id === e.target.value)
-                                  if (picked) {
-                                    void setAssetOverride(key, {
-                                      id: picked.id,
-                                      name: picked.toneTitle ?? picked.name,
-                                    })
-                                  }
-                                }}
-                              >
-                                <option value="">Swap local capture</option>
-                                {locals.map((entry) => (
-                                  <option key={entry.id} value={entry.id}>
-                                    {entry.toneTitle ?? entry.name}
-                                  </option>
-                                ))}
-                              </Select>
-                            )}
-                            <HardwareButton
-                              size="small"
-                              label="Search T3K"
-                              loading={t3kSearching === key}
-                              title="Search TONE3000 for this gear capture"
-                              onClick={() => void handleSearchT3k(key, res.kind, res.match.query)}
-                            />
-                            {hits && hits.length > 0 && (
-                              <div className={styles.t3kHits}>
-                                {hits.map((tone) => {
-                                  const importKey = `${key}:${tone.id}`
-                                  return (
-                                    <div key={tone.id} className={styles.t3kHitCard}>
-                                      <a
-                                        href={tone.url}
-                                        target="_blank"
-                                        rel="noreferrer"
-                                        className={styles.t3kLink}
-                                        title={`By ${tone.user.username} (${tone.license})`}
-                                      >
-                                        {tone.title}
-                                      </a>
-                                      <span className={styles.t3kMeta}>
-                                        by {tone.user.username} · {tone.license}
-                                      </span>
-                                      <HardwareButton
-                                        size="small"
-                                        label="Import"
-                                        loading={t3kImporting === importKey}
-                                        disabled={t3kImporting !== null}
-                                        onClick={() => void handleImportT3kHit(key, res.kind, tone)}
-                                      />
-                                    </div>
-                                  )
-                                })}
-                              </div>
-                            )}
-                          </div>
-                        </div>
-                      )
-                    })}
-                  </div>
-                )}
-
-                <div className={styles.refineRow}>
-                  <input
-                    type="text"
-                    className={styles.refineInput}
-                    placeholder='Refine this rig, e.g. "add a noise gate and make scene 2 +3 dB louder"'
-                    value={refineText}
-                    maxLength={MAX_REQUEST_CHARS}
-                    disabled={busy}
-                    onChange={(e) => setRefineText(e.target.value)}
-                    onKeyDown={(e) => {
-                      if (e.key === 'Enter') {
-                        e.preventDefault()
-                        handleRefine()
-                      }
-                    }}
+                <div className={styles.stage}>
+                  <RigPreview
+                    compiled={compiled}
+                    scene={scene}
+                    downloading={downloading}
+                    selectedId={isMobile && !sheetOpen ? null : selectedId}
+                    onSelect={selectBlock}
                   />
-                  <HardwareButton
-                    size="small"
-                    label="REFINE"
-                    disabled={busy || blockedByCapture || !refineText.trim()}
-                    onClick={handleRefine}
-                  />
+                  {!isMobile && selected && (
+                    <section className={styles.side} aria-label={`${selected.label} settings`}>
+                      <header className={styles.sideHeader}>
+                        <BlockIcon kind={selected.block.kind} size={24} />
+                        <h4 className={styles.sideTitle}>{selected.label}</h4>
+                        <span className={styles.meta}>{selectedState}</span>
+                      </header>
+                      {panel}
+                    </section>
+                  )}
                 </div>
               </div>
-            )}
 
-            <div className={styles.footer}>
-              <HardwareButton size="small" label="CLOSE" onClick={closeDialog} />
-              {compiled && (
-                <>
-                  <HardwareButton
-                    size="small"
-                    label="APPLY TO RIG"
-                    loading={applying === 'apply'}
-                    disabled={applying !== null || !rig}
-                    title={rig ? 'Load this rig into the live engine' : 'Power on audio to apply'}
-                    onClick={() => requestApplyToRig(false)}
+              <div className={styles.footer}>
+                <form
+                  className={styles.refine}
+                  onSubmit={(e) => {
+                    e.preventDefault()
+                    handleRefine()
+                  }}
+                >
+                  <InputField
+                    aria-label="Change something"
+                    placeholder="Change something: make the metal path quieter"
+                    value={refineText}
+                    maxLength={MAX_REQUEST_CHARS}
+                    onChange={(e) => setRefineText(e.target.value)}
                   />
                   <HardwareButton
-                    size="small"
-                    variant="accent"
-                    label="SAVE AS NEW PRESET"
-                    loading={applying === 'save'}
-                    disabled={applying !== null}
-                    onClick={() => requestApplyToRig(true)}
+                    type="submit"
+                    label="Refine"
+                    disabled={blockedByCapture || !refineText.trim()}
                   />
-                </>
-              )}
+                </form>
+                <HardwareButton label="Start over" onClick={() => setLeftRig(blueprint)} />
+                <HardwareButton
+                  className={styles.primary}
+                  label="Apply to rig"
+                  loading={applying === 'apply'}
+                  disabled={applying !== null || !rig}
+                  title={rig ? 'Load this rig now, without saving it' : 'Power on audio to apply'}
+                  onClick={() => requestApplyToRig(false)}
+                />
+                <HardwareButton
+                  variant="accent"
+                  label="Save preset"
+                  loading={applying === 'save'}
+                  disabled={applying !== null}
+                  title="Save this rig as a new preset and load it"
+                  onClick={() => requestApplyToRig(true)}
+                />
+              </div>
             </div>
-          </>
-        )}
-      </div>
+          )}
+        </>
+      )}
+      {isMobile && (
+        <BottomSheet
+          open={sheetShown}
+          onClose={() => setSheetOpen(false)}
+          title={selected?.label ?? ''}
+          subtitle={selectedState}
+          titleIcon={selected && <BlockIcon kind={selected.block.kind} size={20} />}
+          zIndex={340}
+        >
+          <div className={styles.sheet}>{panel}</div>
+        </BottomSheet>
+      )}
+      <GetCapturesDialog
+        open={confirmingCaptures}
+        wanted={wanted}
+        without={capturesNeeded - wanted.length}
+        onClose={() => setConfirmingCaptures(false)}
+        onConfirm={() => {
+          setConfirmingCaptures(false)
+          void useCaptureStore.getState().getCaptures(wanted)
+        }}
+      />
       {unsavedDialogs}
     </Dialog>
   )

@@ -71,7 +71,10 @@ export function PresetManager({ rig, context }: PresetManagerProps) {
     setLastConfirm(confirm)
   }
   const displayConfirm = confirm ?? lastConfirm
-  const [busy, setBusy] = useState(false)
+  /** What is running: an action, or the id of the preset being loaded. */
+  const [task, setTask] = useState<string | null>(null)
+  const busy = task !== null
+  const [importing, setImporting] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [missingAssetsNote, setMissingAssetsNote] = useState<string | null>(null)
 
@@ -165,7 +168,7 @@ export function PresetManager({ rig, context }: PresetManagerProps) {
   const handleSave = async () => {
     const name = newName.trim()
     if (!name || !rig) return
-    setBusy(true)
+    setTask('save')
     setError(null)
     try {
       const id = crypto.randomUUID()
@@ -184,7 +187,7 @@ export function PresetManager({ rig, context }: PresetManagerProps) {
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err))
     } finally {
-      setBusy(false)
+      setTask(null)
     }
   }
 
@@ -212,7 +215,7 @@ export function PresetManager({ rig, context }: PresetManagerProps) {
     const name = saveName.trim() || `Preset ${slot + 1}`
     setSavingSlot(null)
     if (!rig) return
-    setBusy(true)
+    setTask(`slot-${slot}`)
     setError(null)
     try {
       const id = crypto.randomUUID()
@@ -224,7 +227,7 @@ export function PresetManager({ rig, context }: PresetManagerProps) {
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err))
     } finally {
-      setBusy(false)
+      setTask(null)
     }
   }
 
@@ -254,7 +257,7 @@ export function PresetManager({ rig, context }: PresetManagerProps) {
   /** Runs the confirmed delete/overwrite action. */
   const handleConfirm = async () => {
     if (!confirm) return
-    setBusy(true)
+    setTask('confirm')
     setError(null)
     try {
       if (confirm.kind === 'delete') {
@@ -268,7 +271,7 @@ export function PresetManager({ rig, context }: PresetManagerProps) {
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err))
     } finally {
-      setBusy(false)
+      setTask(null)
       setConfirm(null)
     }
   }
@@ -291,7 +294,7 @@ export function PresetManager({ rig, context }: PresetManagerProps) {
       setError('Power on before loading a preset.')
       return
     }
-    setBusy(true)
+    setTask(preset.id)
     setError(null)
     setMissingAssetsNote(null)
     try {
@@ -317,7 +320,7 @@ export function PresetManager({ rig, context }: PresetManagerProps) {
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err))
     } finally {
-      setBusy(false)
+      setTask(null)
     }
   }
 
@@ -385,7 +388,8 @@ export function PresetManager({ rig, context }: PresetManagerProps) {
   }
 
   const handleImportFile = async (file: File) => {
-    setBusy(true)
+    setTask('import')
+    setImporting(file.name)
     setError(null)
     try {
       const imported = await readPresetFromFile(file)
@@ -400,7 +404,8 @@ export function PresetManager({ rig, context }: PresetManagerProps) {
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err))
     } finally {
-      setBusy(false)
+      setTask(null)
+      setImporting(null)
     }
   }
 
@@ -417,6 +422,7 @@ export function PresetManager({ rig, context }: PresetManagerProps) {
         size="small"
         label={loaded ? 'Loaded' : 'Load'}
         ariaLabel={loaded ? `${preset.name} is loaded` : `Load ${preset.name}`}
+        loading={task === preset.id}
         disabled={busy || loaded}
         onClick={() => void handleLoad(preset)}
       />
@@ -571,6 +577,7 @@ export function PresetManager({ rig, context }: PresetManagerProps) {
                 label="Save"
                 ariaLabel={`Save current rig into slot ${slot + 1}`}
                 title="Save the current rig into this slot"
+                loading={task === `slot-${slot}`}
                 disabled={busy}
                 onClick={() => startSave(slot)}
               />
@@ -660,6 +667,7 @@ export function PresetManager({ rig, context }: PresetManagerProps) {
         maxHeight="min(80svh, 720px)"
         zIndex={300}
         mobilePresentation="fullscreen"
+        loading={importing === null ? null : { message: `Importing ${importing}` }}
         headerActions={
           <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
             <HardwareButton
@@ -694,6 +702,7 @@ export function PresetManager({ rig, context }: PresetManagerProps) {
           <HardwareButton
             label="Save Current"
             onClick={() => void handleSave()}
+            loading={task === 'save'}
             disabled={busy || !rig || newName.trim().length === 0}
           />
           <input
@@ -884,7 +893,7 @@ export function PresetManager({ rig, context }: PresetManagerProps) {
               label={displayConfirm.kind === 'delete' ? 'Delete' : 'Overwrite'}
               variant="danger"
               onClick={() => void handleConfirm()}
-              disabled={busy}
+              loading={task === 'confirm'}
             />
           </div>
         </Dialog>

@@ -1,8 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { toast } from '@openaxe/ui'
 import { getToasts } from '../../../../packages/ui/src/shared/Toaster/toast'
+import { getFactoryBlockPresets } from '../blockPresets/factoryBlockPresets'
 import type { RigAiBackend } from './backend'
-import { setAiBackendsForTest, useAiRigStore } from './aiStore'
+import { restoreStashedRig, setAiBackendsForTest, stashRig, useAiRigStore } from './aiStore'
 
 function createMockBackend(): RigAiBackend & {
   generateSpy: ReturnType<typeof vi.fn>
@@ -73,6 +74,23 @@ describe('useAiRigStore', () => {
     setAiBackendsForTest({ webllm: null, builtin: null })
   })
 
+  it('brings the rig back once after connecting TONE3000 left the page', async () => {
+    await useAiRigStore.getState().generate('Peavey 5150')
+    await useAiRigStore.getState().setAssetOverride('amp:A', { id: 'mine', name: 'My 5150' })
+    stashRig()
+    const blank = { open: false, prompt: '', blueprint: null, compiled: null, assetOverrides: {} }
+    useAiRigStore.setState(blank)
+    await restoreStashedRig()
+
+    const { open, prompt, compiled } = useAiRigStore.getState()
+    expect({ open, prompt }).toEqual({ open: true, prompt: 'Peavey 5150' })
+    expect(compiled?.preset.blocks.find((b) => b.id === 'amp')?.modelId).toBe('mine')
+
+    useAiRigStore.setState(blank)
+    await restoreStashedRig()
+    expect(useAiRigStore.getState().compiled).toBeNull()
+  })
+
   it('generates a compiled preset from text, supports iterative refine, and applies manual asset overrides', async () => {
     await useAiRigStore
       .getState()
@@ -95,6 +113,50 @@ describe('useAiRigStore', () => {
     state = useAiRigStore.getState()
     expect(state.compiled?.preset.name).toBe('5150 Refined')
     expect(mock.generateSpy).toHaveBeenCalledTimes(2)
+  })
+
+  it('keeps changes made by hand in the rig, and refines from them', async () => {
+    mock.generateSpy.mockResolvedValueOnce({
+      blueprint: {
+        name: 'Two paths',
+        paths: [{ name: 'Clean' }, { name: 'Dirt' }],
+        blocks: [
+          { id: 'comp', kind: 'compressor', path: 1, params: { ratio: 20 } },
+          { id: 'dly', kind: 'delay', path: 2 },
+        ],
+        scenes: [
+          { name: 'Both', on: ['comp', 'dly'] },
+          { name: 'Bass', on: ['comp'], presets: { comp: 'bass-leveler' } },
+        ],
+      },
+      warnings: [],
+    })
+    const store = useAiRigStore.getState()
+    await store.generate('two paths')
+    const id = useAiRigStore.getState().compiled!.preset.id
+
+    store.setBlockPreset('comp', 'country-squash', 0)
+    store.setPathMix(1, { levelDb: -6 })
+    store.setPathMix(1, { pan: 0.5 })
+
+    const { blueprint, compiled } = useAiRigStore.getState()
+    const expectPreset = (scene: number, slug: string) => {
+      const preset = getFactoryBlockPresets('compressor').find((p) => p.id.endsWith(slug))!
+      expect(compiled!.preset.scenes![scene]!.blocks.comp!.params).toMatchObject(preset.params)
+    }
+    // The AI's own ratio went with the preset it was meant for; scene 2 has a preset of its own.
+    expectPreset(0, 'country-squash')
+    expectPreset(1, 'bass-leveler')
+    const mixer = compiled!.preset.blocks.find((b) => b.kind === 'mixer')!
+    expect(mixer.params.in1_level).toBeCloseTo(10 ** (-6 / 20) / 2)
+    expect(mixer.params.in1_pan).toBe(0.5)
+    expect(compiled!.preset.id).toBe(id)
+
+    await store.generate('louder', { refine: true })
+    expect(mock.generateSpy).toHaveBeenLastCalledWith(
+      expect.anything(),
+      expect.objectContaining({ previousBlueprint: blueprint }),
+    )
   })
 
   it('says what it is doing, from the events of the model', async () => {

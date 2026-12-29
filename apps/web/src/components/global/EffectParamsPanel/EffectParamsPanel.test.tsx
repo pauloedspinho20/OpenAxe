@@ -108,3 +108,18 @@ describe('EffectParamsPanel mixer labels', () => {
     expect(screen.queryByRole('button')).not.toBeInTheDocument()
   })
 })
+
+describe('EffectParamsPanel dialog-only controls', () => {
+  it('shows an amp’s Match in its details, not on the main panel', () => {
+    useGraphStore.setState({
+      blocks: [{ id: 'a1', kind: 'amp', row: 0, col: 0, params: {} }],
+      edges: [],
+    })
+    const block: PresetBlock = { kind: 'amp', getParams: () => ({}), setParams: () => {} }
+    const match = { name: 'Match the loudness of captures' }
+    const { rerender } = render(<EffectParamsPanel blockId="a1" block={block} />)
+    expect(screen.queryByRole('button', match)).not.toBeInTheDocument()
+    rerender(<EffectParamsPanel blockId="a1" block={block} inDetails />)
+    expect(screen.getByRole('button', match)).toBeInTheDocument()
+  })
+})

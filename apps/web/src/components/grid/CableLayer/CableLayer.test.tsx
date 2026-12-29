@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { render, fireEvent } from '@testing-library/react'
-import { CableLayer } from './CableLayer'
+import { CABLE_ROOT_ATTR, CableLayer } from './CableLayer'
 import type { EdgeInstance } from '../../../state/graphStore'
 
 function rect(left: number, top: number, width = 8, height = 8) {
@@ -72,6 +72,40 @@ describe('components/CableLayer', () => {
     )
     fireEvent.click(container.querySelector('path')!)
     expect(onDisconnect).toHaveBeenCalledWith('e1')
+  })
+
+  it('connects the jacks of its own rig when another on the page has the same ids', () => {
+    // The first match in the document is the live grid's, which has no size here.
+    const live = document.querySelector('[data-jack-id="b:in:0"]')!
+    live.setAttribute('data-jack-id', 'live')
+    const other = document.createElement('div')
+    other.setAttribute('data-jack-id', 'b:in:0')
+    other.getBoundingClientRect = () => rect(900, 900)
+    document.body.prepend(other)
+    const { container } = render(
+      <div {...{ [CABLE_ROOT_ATTR]: '' }}>
+        <CableLayer edges={[edge]} recomputeKey={0} dragPreview={null} />
+        <div data-jack-id="a:out:0" />
+        <div data-jack-id="b:in:0" />
+      </div>,
+    )
+    expect(container.querySelector('path')!.getAttribute('d')).toMatch(/ 304 14$/)
+  })
+
+  it('runs a cable along its row and bends it at the end asked for', () => {
+    const draw = (end: 'start' | 'end') =>
+      render(
+        <CableLayer
+          edges={[edge]}
+          recomputeKey={end}
+          dragPreview={null}
+          bends={new Map([['e1', end]])}
+        />,
+      )
+        .container.querySelector('path')!
+        .getAttribute('d')
+    expect(draw('end')).toMatch(/^M 14 14 L 278 14 C/)
+    expect(draw('start')).toMatch(/^M 14 14 C .* L 304 14$/)
   })
 
   it('renders a preview cable while a connection is being dragged', () => {

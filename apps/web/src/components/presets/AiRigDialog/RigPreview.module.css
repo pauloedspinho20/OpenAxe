@@ -1,0 +1,219 @@
+.scroller {
+  min-width: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+  border-radius: var(--r-lg);
+  background: var(--panel-recessed);
+  box-shadow: var(--shadow-recessed);
+}
+
+.board {
+  position: relative;
+  display: grid;
+  grid-template-columns: 44px repeat(var(--cols), minmax(56px, 84px)) 44px;
+  grid-template-rows: repeat(var(--rows), 80px);
+  gap: 28px 18px;
+  place-content: center;
+  width: 100%;
+  min-width: min-content;
+  min-height: 100%;
+  box-sizing: border-box;
+  padding: 28px var(--sp-3) var(--sp-4);
+}
+
+.vertical {
+  grid-template-columns: repeat(var(--rows), minmax(0, 96px));
+  grid-template-rows: 28px repeat(var(--cols), 80px) 28px;
+  gap: 26px 16px;
+  min-width: 0;
+  padding: var(--sp-3);
+}
+
+.compact {
+  grid-template-columns: repeat(var(--rows), minmax(0, 1fr));
+  grid-template-rows: 26px repeat(var(--cols), 48px) 26px;
+  gap: 22px 6px;
+  padding: var(--sp-2);
+}
+
+/* The path names get a row between the shared blocks and the split. */
+.vertical[data-split] {
+  grid-template-rows:
+    28px repeat(var(--before), 80px) 14px repeat(calc(var(--cols) - var(--before)), 80px)
+    28px;
+}
+
+.compact[data-split] {
+  grid-template-rows:
+    26px repeat(var(--before), 48px) 14px repeat(calc(var(--cols) - var(--before)), 48px)
+    26px;
+}
+
+/* A plain chain is one column, which does not need a phone's whole width. */
+.compact[data-plain] {
+  grid-template-columns: minmax(0, 180px);
+}
+
+.cell {
+  position: relative;
+  z-index: 1;
+  min-width: 0;
+  min-height: 0;
+}
+
+.cell[data-muted] {
+  opacity: 0.4;
+}
+
+.needsCapture {
+  position: absolute;
+  z-index: 2;
+  top: -8px;
+  right: -8px;
+  display: grid;
+  place-items: center;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: var(--led-warn);
+  color: var(--accent-ink);
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 1;
+  pointer-events: none;
+}
+
+.downloading {
+  position: absolute;
+  z-index: 2;
+  top: -11px;
+  right: -11px;
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  box-sizing: border-box;
+  border: 1px solid var(--seam-strong);
+  border-radius: 50%;
+  background: var(--panel-raised);
+  color: var(--ink-1);
+  pointer-events: none;
+}
+
+.rail {
+  position: relative;
+  z-index: 1;
+  display: grid;
+  place-items: center;
+  align-self: center;
+  height: 40px;
+  border-radius: var(--r-md);
+  background: var(--panel);
+  box-shadow: var(--shadow-control);
+  font-family: var(--font-display);
+  font-size: 11px;
+  font-weight: 700;
+  text-transform: uppercase;
+  color: var(--ink-2);
+}
+
+.vertical .rail {
+  align-self: stretch;
+  height: auto;
+}
+
+.railJack {
+  position: absolute;
+  top: calc(50% - 6px);
+  box-sizing: border-box;
+  width: 12px;
+  height: 12px;
+  border: 2px solid var(--ink-1);
+  border-radius: 50%;
+  background: var(--panel);
+}
+
+.railOut {
+  right: -6px;
+}
+
+.railIn {
+  left: -6px;
+}
+
+.vertical .railJack {
+  inset: auto auto auto calc(50% - 6px);
+}
+
+.vertical .railOut {
+  bottom: -6px;
+}
+
+.vertical .railIn {
+  top: -6px;
+}
+
+/* Sits in the gap above its path, or on the cable when the rig runs top to bottom. */
+.pathName {
+  position: relative;
+  z-index: 2;
+  top: -19px;
+  align-self: start;
+  justify-self: start;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 14px;
+  color: var(--ink-2);
+  pointer-events: none;
+}
+
+.vertical .pathName {
+  top: 0;
+  justify-self: center;
+  box-sizing: border-box;
+  padding-inline: 3px;
+  background: var(--panel-recessed);
+}
+
+.dry {
+  position: relative;
+  z-index: 1;
+  place-self: center;
+  padding: 2px 8px;
+  border: 1px dashed var(--ink-3);
+  border-radius: var(--r-md);
+  background: var(--panel-recessed);
+  font-size: 11px;
+  line-height: 16px;
+  color: var(--ink-2);
+}
+
+/* Where the cables end, on the sides the signal goes through. */
+.dry > span {
+  position: absolute;
+  top: 50%;
+  left: 0;
+}
+
+.dry > :last-child {
+  left: 100%;
+}
+
+.vertical .dry > span {
+  top: 0;
+  left: 50%;
+}
+
+.vertical .dry > :last-child {
+  top: 100%;
+}
+
+/* Not by opacity, which would show the cable through the name. */
+.pathName[data-muted],
+.dry[data-muted] {
+  color: var(--ink-3);
+}

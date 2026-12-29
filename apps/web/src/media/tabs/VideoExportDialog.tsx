@@ -143,6 +143,21 @@ export function VideoExportDialog(p: VideoExportDialogProps) {
       open
       onClose={p.onClose}
       closeDisabled={busy}
+      loading={
+        progress === null
+          ? null
+          : {
+              // Full means every frame is in; the file is still being finished.
+              ...(progress >= 1
+                ? { message: 'Finishing the video file' }
+                : {
+                    message: caps.offline ? 'Rendering the video' : 'Recording the video',
+                    progress,
+                  }),
+              ...(!caps.offline && { detail: 'Keep this window open' }),
+              onCancel: () => abort.current?.abort(),
+            }
+      }
       title="Export video"
       width="min(760px, 94vw)"
       mobilePresentation="fullscreen"
@@ -414,27 +429,18 @@ export function VideoExportDialog(p: VideoExportDialogProps) {
         </fieldset>
       </fieldset>
       <div className={t.tapRow}>
-        {busy ? (
-          <>
-            <progress value={progress ?? 0} max={1} className={t.videoProgress} />
-            <span>{Math.round((progress ?? 0) * 100)}%</span>
-            <HardwareButton
-              size="small"
-              label="Cancel"
-              variant="danger"
-              onClick={() => abort.current?.abort()}
-            />
-          </>
-        ) : (
-          <HardwareButton
-            size="small"
-            label="Export video"
-            icon={<I.DownloadIcon size={14} />}
-            disabled={!canExport || c.tracks.length === 0}
-            onClick={start}
-          />
+        <HardwareButton
+          size="small"
+          label="Export video"
+          icon={<I.DownloadIcon size={14} />}
+          disabled={!canExport || c.tracks.length === 0}
+          onClick={start}
+        />
+        {message && (
+          <span className={styles.dim} role="status">
+            {message}
+          </span>
         )}
-        {message && <span className={styles.dim}>{message}</span>}
       </div>
     </Dialog>
   )

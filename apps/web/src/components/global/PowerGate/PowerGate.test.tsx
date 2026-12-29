@@ -183,8 +183,12 @@ describe('PowerGate', () => {
   })
 
   it('disables the power buttons while starting', () => {
-    render(<PowerGate {...baseProps} status="starting" />)
-    expect(screen.getByRole('button', { name: 'Starting' })).toBeDisabled()
+    const onPowerOn = vi.fn()
+    render(<PowerGate {...baseProps} status="starting" onPowerOn={onPowerOn} />)
+    const power = screen.getByRole('button', { name: 'POWER ON' })
+    expect(power).toHaveAttribute('aria-busy', 'true')
+    fireEvent.click(power)
+    expect(onPowerOn).not.toHaveBeenCalled()
   })
 
   it('reports a latency change', () => {

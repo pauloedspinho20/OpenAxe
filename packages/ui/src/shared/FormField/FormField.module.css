@@ -23,3 +23,15 @@
 .input:focus {
   border-color: var(--accent);
 }
+
+.textarea {
+  box-sizing: border-box;
+  width: 100%;
+  height: auto;
+  min-height: 92px;
+  padding: var(--sp-3);
+  resize: vertical;
+  font-family: inherit;
+  font-size: 14px;
+  line-height: 1.45;
+}

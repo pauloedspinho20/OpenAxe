@@ -420,6 +420,24 @@
       ]
     },
     {
+      "id": "doc-ai-rig-builder",
+      "file": "apps/landing/src/assets/screenshots/doc-ai-rig-builder.webp",
+      "mediaType": "image",
+      "scope": "modal",
+      "view": "rig",
+      "group": "docs",
+      "selector": "[role=\"dialog\"][aria-label=\"AI RIG BUILDER\"]",
+      "padding": 16,
+      "alt": "The AI rig builder with a bass rig split into three paths, and the captures for its overdrive pedal at the side",
+      "spots": [
+        {
+          "file": "apps/landing/src/content/docs/presets-and-scenes.md",
+          "kind": "markdown",
+          "section": "## Build a rig with local AI"
+        }
+      ]
+    },
+    {
       "id": "doc-output-dialog",
       "file": "apps/landing/src/assets/screenshots/doc-output-dialog.webp",
       "mediaType": "image",

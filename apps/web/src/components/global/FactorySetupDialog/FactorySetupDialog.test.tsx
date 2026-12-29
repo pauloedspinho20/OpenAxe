@@ -29,6 +29,7 @@ import { FactorySetupDialog } from './FactorySetupDialog'
 import { FACTORY_PACK } from '../../../factory/factoryPack'
 import { downloadFactoryPack } from '../../../factory/factoryDownload'
 import { setFactorySetupDone } from '../../../factory/factorySetup'
+import { importDataBundle, readDataBundleFromFile } from '../../../settings/dataBundle'
 import { flushPresetBank } from '../../../state/presetBankStore'
 
 beforeEach(() => {
@@ -106,5 +107,47 @@ describe('FactorySetupDialog', () => {
     expect(flushPresetBank).toHaveBeenCalled()
     expect(setFactorySetupDone).toHaveBeenCalled()
     expect(downloadFactoryPack).not.toHaveBeenCalled()
+  })
+
+  it('shows the download over the dialog, and Cancel stops it before the next file', async () => {
+    auth.status = 'connected'
+    vi.mocked(downloadFactoryPack).mockImplementation((onProgress, _pack, _rigs, signal) => {
+      onProgress?.({ done: 2, total: 8, name: 'Deluxe' })
+      return new Promise((_, reject) =>
+        signal!.addEventListener('abort', () => setTimeout(() => reject(signal!.reason), 50)),
+      )
+    })
+    const onDone = vi.fn()
+    render(<FactorySetupDialog open onDone={onDone} />)
+    fireEvent.click(screen.getByRole('button', { name: 'Review starter rig' }))
+    fireEvent.click(screen.getByRole('button', { name: /^Download \d+ models$/ }))
+
+    expect(await screen.findByText('Downloading Deluxe')).toBeInTheDocument()
+    expect(screen.getByText('2 of 8 files')).toBeInTheDocument()
+    expect(screen.getByRole('progressbar')).toHaveAttribute('aria-valuenow', '25')
+
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }))
+    expect(screen.getByText('Stopping after this file')).toBeInTheDocument()
+    expect(await screen.findByText(/^Download stopped\./)).toBeInTheDocument()
+    await waitFor(() => expect(screen.queryByRole('progressbar')).not.toBeInTheDocument())
+    expect(onDone).not.toHaveBeenCalled()
+  })
+
+  it('says what it is restoring, and shows the error when a backup fails', async () => {
+    vi.mocked(readDataBundleFromFile).mockResolvedValue({} as never)
+    let fail: (reason: Error) => void = () => {}
+    vi.mocked(importDataBundle).mockImplementation((_bundle, onProgress) => {
+      onProgress?.(3, 12)
+      return new Promise((_, reject) => (fail = reject))
+    })
+    render(<FactorySetupDialog open onDone={vi.fn()} />)
+    fireEvent.change(screen.getByLabelText('Session backup file'), {
+      target: { files: [new File(['{}'], 'backup.json')] },
+    })
+    expect(await screen.findByText('Restoring your amps, cabs and pedals')).toBeInTheDocument()
+    expect(screen.getByText('3 of 12 files')).toBeInTheDocument()
+
+    fail(new Error('Disk full'))
+    expect(await screen.findByText('Disk full')).toBeInTheDocument()
   })
 })
