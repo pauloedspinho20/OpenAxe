@@ -10,6 +10,7 @@
 #include <vector>
 
 #include "openaxe/api.h"
+#include "openaxe/tap_sample.h"
 
 // Forward-declared rather than #including miniaudio.h: the single-header
 // backend lives in third_party/miniaudio, and anything that just #includes
@@ -268,18 +269,21 @@ struct RtCallbackState {
   // (a reader's resize()/copy behind a plain mutex is exactly the kind of
   // unbounded work that can stall or glitch the audio callback - see issue
   // #43). tap_seq is odd while a write is in progress, even otherwise; readers
-  // retry if they observe odd or see the value change mid-read.
+  // retry if they observe odd or see the value change mid-read. Everything it
+  // guards is a relaxed atomic, because a read that will be retried still
+  // overlaps the write. packages/shared/src/monitor_tap.cpp is the plugin's copy
+  // of this ring: mirror changes there.
   static constexpr unsigned int kTapCapacity = 4096;
   std::atomic<uint64_t> tap_seq{0};
-  std::array<std::vector<float>, 2> tap_in;   // [0]=L, [1]=R, pre-graph
-  std::array<std::vector<float>, 2> tap_out;  // [0]=L, [1]=R, post-graph
+  std::array<std::vector<openaxe::TapSample>, 2> tap_in;   // [0]=L, [1]=R, pre-graph
+  std::array<std::vector<openaxe::TapSample>, 2> tap_out;  // [0]=L, [1]=R, post-graph
   // What the tuner listens to: tap_in's signal, or rail input `tuner_port`
   // when the UI points the tuner at IN 2..4.
-  std::array<std::vector<float>, 2> tap_tuner;
+  std::array<std::vector<openaxe::TapSample>, 2> tap_tuner;
   std::array<std::vector<float>, 2> tuner_scratch;
   std::atomic<int> tuner_port{0};
-  unsigned int tap_write_pos = 0;             // ring write index
-  unsigned int tap_count = 0;                 // min(total written, capacity)
+  std::atomic<unsigned int> tap_write_pos{0};  // ring write index
+  std::atomic<unsigned int> tap_count{0};      // min(total written, capacity)
 
   // Hardware duplex capture (issue #503): pre-allocated by StartHardwareCapture
   // while capture_active == false; real-time callback reads capture_send and

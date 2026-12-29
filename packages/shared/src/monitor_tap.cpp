@@ -20,9 +20,14 @@ void MonitorTap::Write(const float* const* in, const float* const* out, unsigned
     frames = kCapacity;
   }
 
-  seq_.fetch_add(1, std::memory_order_release);  // now odd: write in progress
+  seq_.fetch_add(1, std::memory_order_relaxed);  // now odd: write in progress
+  // Keeps the ring writes below from becoming visible before the odd value; a
+  // release on the increment would not (ARM64). Pairs with the fence in Read().
+  std::atomic_thread_fence(std::memory_order_release);
+  const unsigned int write_pos = write_pos_.load(std::memory_order_relaxed);
+  const unsigned int count = count_.load(std::memory_order_relaxed);
   for (unsigned int i = 0; i < frames; ++i) {
-    const unsigned int idx = (write_pos_ + i) % kCapacity;
+    const unsigned int idx = (write_pos + i) % kCapacity;
     const unsigned int s = offset + i;
     if (in) {
       if (in[0]) in_[0][idx] = in[0][s];
@@ -33,8 +38,8 @@ void MonitorTap::Write(const float* const* in, const float* const* out, unsigned
       if (out[1]) out_[1][idx] = out[1][s];
     }
   }
-  write_pos_ = (write_pos_ + frames) % kCapacity;
-  count_ = std::min(kCapacity, count_ + frames);
+  write_pos_.store((write_pos + frames) % kCapacity, std::memory_order_relaxed);
+  count_.store(std::min(kCapacity, count + frames), std::memory_order_relaxed);
   seq_.fetch_add(1, std::memory_order_release);  // even again: write complete
 }
 
@@ -44,8 +49,9 @@ TapFrame MonitorTap::Read(bool input, unsigned int max_frames) const {
   for (;;) {
     const uint64_t s1 = seq_.load(std::memory_order_acquire);
     if (s1 & 1u) continue;  // writer mid-update
-    const unsigned int write_pos = write_pos_;
-    const unsigned int n = std::min({max_frames, count_, kCapacity});
+    const unsigned int write_pos = write_pos_.load(std::memory_order_relaxed);
+    const unsigned int n =
+        std::min({max_frames, count_.load(std::memory_order_relaxed), kCapacity});
     frame.l.resize(n);
     frame.r.resize(n);
     frame.frames = n;
@@ -55,14 +61,18 @@ TapFrame MonitorTap::Read(bool input, unsigned int max_frames) const {
       frame.l[i] = src[0][idx];
       frame.r[i] = src[1][idx];
     }
-    if (seq_.load(std::memory_order_acquire) == s1) break;  // no tear
+    // Keeps the copy above from sinking past the re-check, which an acquire
+    // load would not. Pairs with the fence in Write().
+    std::atomic_thread_fence(std::memory_order_acquire);
+    if (seq_.load(std::memory_order_relaxed) == s1) break;  // no tear
   }
   return frame;
 }
 
 void MonitorTap::Clear() {
-  seq_.fetch_add(1, std::memory_order_release);
-  count_ = 0;
+  seq_.fetch_add(1, std::memory_order_relaxed);
+  std::atomic_thread_fence(std::memory_order_release);
+  count_.store(0, std::memory_order_relaxed);
   seq_.fetch_add(1, std::memory_order_release);
 }
 
