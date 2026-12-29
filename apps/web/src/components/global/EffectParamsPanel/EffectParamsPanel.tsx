@@ -23,6 +23,8 @@ export interface EffectParamsPanelProps {
   block: PresetBlock
   /** Goes after the last control: beside it if the row has room, else on a row of its own. */
   trailing?: ReactNode
+  /** In a block's details dialog: also shows the controls marked detailsOnly. */
+  inDetails?: boolean
 }
 
 function groupFields(schema: ParamFieldSchema[]): Array<[string, ParamFieldSchema[]]> {
@@ -66,7 +68,12 @@ function sortGroups(
  * very next unrelated store change (adding some other block, say) would
  * silently revert it back to the store's stale copy.
  */
-export function EffectParamsPanel({ blockId, block, trailing }: EffectParamsPanelProps) {
+export function EffectParamsPanel({
+  blockId,
+  block,
+  trailing,
+  inDetails = false,
+}: EffectParamsPanelProps) {
   // Shared with EffectDetailsDialog - see useBlockParamValues for why local
   // state, rather than block.getParams(), drives what is displayed.
   const { values, setParam } = useBlockParamValues(blockId, block)
@@ -82,7 +89,7 @@ export function EffectParamsPanel({ blockId, block, trailing }: EffectParamsPane
     [mixer, block.kind, reverbAlgorithm],
   )
   // Fields marked detailsOnly live in the block's details dialog instead.
-  const schema = shownFields(baseSchema, values).filter((f) => !f.detailsOnly)
+  const schema = shownFields(baseSchema, values).filter((f) => inDetails || !f.detailsOnly)
   // Right-click MIDI menu target - one menu per panel, retargeted per knob.
   const [midiMenu, setMidiMenu] = useState<{
     anchor: ContextMenuAnchor

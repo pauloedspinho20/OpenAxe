@@ -2,13 +2,14 @@
 import { toast } from '@openaxe/ui'
 import { create } from 'zustand'
 import type { BlockKind } from '../engine/blocks/Block'
+import { listAccountTones } from '../tone3000/accountImport'
 import { useTone3000Auth } from '../tone3000/authStore'
 import { apiGetTone } from '../tone3000/client'
 import { ensureToneModel, listToneModels, pickToneModel } from '../tone3000/importTone'
 import type { Tone3000LibraryEntry, Tone3000ToneSnapshot } from '../tone3000/library'
 import type { Tone, Tone3000Model, Tone3000Slot } from '../tone3000/types'
 import { dropStashedRig, stashRig, useAiRigStore } from './aiStore'
-import { searchTone3000ForQuery } from './assetResolver'
+import { accountToneMatches, searchTone3000ForQuery } from './assetResolver'
 import type { CompiledBlockResolution } from './blueprintToPreset'
 import type { CaptureCandidate } from './captureCandidates'
 
@@ -43,9 +44,17 @@ interface CaptureState {
   /** How far Get captures is. */
   getting: { done: number; total: number } | null
 
-  /** One search the user asked for. */
+  /** The tones the user downloaded, favorited or uploaded on TONE3000. */
+  account: Tone[]
+  /** Those lists are being read. */
+  readingAccount: boolean
+
+  /** A search of the catalog. The user's own TONE3000 lists are read first. */
   search: (kind: BlockKind, query: string) => Promise<void>
-  /** Searches for every block without a capture, and again for those that failed. */
+  /**
+   * Looks in the user's own TONE3000 lists, then searches the catalog for each block that still
+   * has no match. Repeats searches that failed.
+   */
   searchMissing: () => Promise<void>
   /** After connecting: repeats the searches that needed it. */
   retrySignedOut: () => Promise<void>
@@ -96,14 +105,55 @@ export function captureProblem(err: unknown): { problem: CaptureProblem; message
   return { problem: 'failed', message: `TONE3000 answered with an error: ${message}` }
 }
 
-const missingCaptures = (): CompiledBlockResolution[] =>
+/** The blocks with no match on this device or in the starter rig. */
+const unmatched = (): CompiledBlockResolution[] =>
   (useAiRigStore.getState().compiled?.resolutions ?? []).filter(
-    (r) => r.match.source !== 'local' && r.match.query.trim(),
+    (r) => r.match.source === 'unmatched' && r.match.query.trim(),
   )
+
+/** How long the user's TONE3000 lists are kept: they can favorite more on the site. */
+const ACCOUNT_MAX_AGE_MS = 10 * 60_000
+
+type Problem = ReturnType<typeof captureProblem>
+let accountRead: { at: number; result: Promise<Problem | null> } | null = null
+
+/** Forgets the user's TONE3000 lists. */
+export function clearAccountTones(): void {
+  accountRead = null
+  useCaptureStore.setState({ account: [], readingAccount: false })
+}
 
 let searchingMissing = false
 
 export const useCaptureStore = create<CaptureState>((set, get) => {
+  /** Reads the user's own TONE3000 lists, unless that was done lately. */
+  const readAccount = (): Promise<Problem | null> => {
+    if (accountRead && Date.now() - accountRead.at < ACCOUNT_MAX_AGE_MS) return accountRead.result
+    const read = { at: Date.now(), result: Promise.resolve<Problem | null>(null) }
+    accountRead = read
+    set({ readingAccount: true })
+    read.result = listAccountTones('all').then(
+      (account) => {
+        // Disconnecting meanwhile made these somebody else's.
+        if (accountRead === read) set({ account, readingAccount: false })
+        return null
+      },
+      (err: unknown) => {
+        const problem = captureProblem(err)
+        if (accountRead === read) {
+          set({ readingAccount: false })
+          // An error of the lists alone would only come back on every search.
+          if (problem.problem !== 'failed') accountRead = null
+        }
+        return problem
+      },
+    )
+    return read.result
+  }
+
+  const inAccount = (kind: BlockKind, query: string) =>
+    get().account.some((tone) => accountToneMatches(tone, kind, query))
+
   const setSearch = (search: ToneSearch) =>
     set((s) => ({ searches: { ...s.searches, [searchKey(search.kind, search.query)]: search } }))
   const setDownload = (key: string, download: CaptureDownload | null) =>
@@ -147,11 +197,19 @@ export const useCaptureStore = create<CaptureState>((set, get) => {
     downloads: {},
     files: {},
     getting: null,
+    account: [],
+    readingAccount: false,
 
     async search(kind, query) {
       const known = get().searches[searchKey(kind, query)]
       if (!query.trim() || known?.status === 'searching' || known?.status === 'done') return
       setSearch({ kind, query, status: 'searching' })
+      const problem = await readAccount()
+      // The catalog can still answer when only the lists could not.
+      if (problem && problem.problem !== 'failed') {
+        setSearch({ kind, query, status: 'failed', ...problem })
+        return
+      }
       try {
         setSearch({
           kind,
@@ -169,11 +227,16 @@ export const useCaptureStore = create<CaptureState>((set, get) => {
       searchingMissing = true
       const tried = new Set<string>()
       try {
+        if (unmatched().length > 0) await readAccount()
         for (;;) {
           // Read again each time: a new rig may have replaced this one.
-          const next = missingCaptures().find(({ kind, match }) => {
+          const next = unmatched().find(({ kind, match }) => {
             const key = searchKey(kind, match.query)
-            return !tried.has(key) && get().searches[key]?.status !== 'done'
+            return (
+              !tried.has(key) &&
+              get().searches[key]?.status !== 'done' &&
+              !inAccount(kind, match.query)
+            )
           })
           if (!next) return
           const key = searchKey(next.kind, next.match.query)
@@ -182,7 +245,7 @@ export const useCaptureStore = create<CaptureState>((set, get) => {
           const result = get().searches[key]
           if (result?.status !== 'failed' || result.problem === 'failed') continue
           // The others would fail in the same way, so say so without asking.
-          for (const { kind, match } of missingCaptures()) {
+          for (const { kind, match } of unmatched()) {
             const { query } = match
             if (get().searches[searchKey(kind, query)]?.status === 'done') continue
             const { problem, message } = result
@@ -196,10 +259,20 @@ export const useCaptureStore = create<CaptureState>((set, get) => {
     },
 
     async retrySignedOut() {
-      for (const search of Object.values(get().searches)) {
-        if (search.status === 'failed' && search.problem === 'signed-out') {
-          await get().search(search.kind, search.query)
+      const failed = Object.entries(get().searches).filter(
+        ([, search]) => search.status === 'failed' && search.problem === 'signed-out',
+      )
+      if (failed.length === 0) return
+      await readAccount()
+      for (const [key, { kind, query }] of failed) {
+        if (!inAccount(kind, query)) {
+          await get().search(kind, query)
+          continue
         }
+        set((s) => {
+          const { [key]: _, ...searches } = s.searches
+          return { searches }
+        })
       }
     },
 
@@ -249,6 +322,11 @@ export const useCaptureStore = create<CaptureState>((set, get) => {
       }
     },
   }
+})
+
+// The lists belong to one account.
+useTone3000Auth.subscribe(({ status }, before) => {
+  if (before.status === 'connected' && status !== 'connected') clearAccountTones()
 })
 
 /** Connects TONE3000 without losing the rig, even where that leaves the page. */

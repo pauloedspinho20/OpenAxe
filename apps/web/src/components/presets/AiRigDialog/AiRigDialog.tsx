@@ -29,7 +29,7 @@ import { usePresetBankStore } from '../../../state/presetBankStore'
 import { useSettingsStore } from '../../../state/settingsStore'
 import { useTone3000Auth } from '../../../tone3000/authStore'
 import { useTone3000Browser } from '../../../tone3000/browserStore'
-import { Tone3000Library, useTone3000Library } from '../../../tone3000/library'
+import { useTone3000Library } from '../../../tone3000/library'
 import { MAX_REQUEST_CHARS } from '../../../ai/catalogPrompt'
 import { usePresetSaving } from '../usePresetSaving'
 import { GetCapturesDialog } from './GetCapturesDialog'
@@ -110,9 +110,12 @@ export function AiRigDialog({ rig, context }: AiRigDialogProps) {
     zIndex: 350,
   })
 
+  // Captures may have been added or cleared since the rig was made.
+  const libraryEntries = useTone3000Library((s) => s.entries)
+  const refreshLibrary = useAiRigStore((s) => s.refreshLibrary)
   useEffect(() => {
-    if (open) void Tone3000Library.refresh()
-  }, [open])
+    if (open) void refreshLibrary()
+  }, [open, libraryEntries, refreshLibrary])
 
   // A new rig opens on its first scene, with a block that still needs a capture selected.
   const presetId = compiled?.preset.id
@@ -160,7 +163,9 @@ export function AiRigDialog({ rig, context }: AiRigDialogProps) {
   const scene = Math.min(previewSceneIdx, Math.max(0, scenes.length - 1))
   const blocks = useMemo(() => (compiled ? rigBlocks(compiled, scene) : []), [compiled, scene])
   const selected = blocks.find((b) => b.block.id === selectedId)
-  const library = useTone3000Library((s) => s.entries)
+  const library = useAiRigStore((s) => s.library)
+  const account = useCaptureStore((s) => s.account)
+  const readingAccount = useCaptureStore((s) => s.readingAccount)
   const searches = useCaptureStore((s) => s.searches)
   const downloads = useCaptureStore((s) => s.downloads)
   const getting = useCaptureStore((s) => s.getting)
@@ -175,13 +180,15 @@ export function AiRigDialog({ rig, context }: AiRigDialogProps) {
         const { kind, match } = capture
         const found = searches[searchKey(kind, match.query)]
         const tones = found?.status === 'done' ? found.tones : undefined
-        const candidate = bestDownload(rankCaptures(kind, match.query, library, tones))
+        const candidate = bestDownload(rankCaptures(kind, match.query, { library, account, tones }))
         return candidate ? [{ capture, candidate }] : []
       }),
-    [missing, searches, library],
+    [missing, searches, library, account],
   )
   const searching = missing.some(
-    ({ kind, match }) => searches[searchKey(kind, match.query)]?.status === 'searching',
+    ({ kind, match }) =>
+      (readingAccount && match.source === 'unmatched') ||
+      searches[searchKey(kind, match.query)]?.status === 'searching',
   )
   const downloading = useMemo(
     () =>
@@ -196,8 +203,8 @@ export function AiRigDialog({ rig, context }: AiRigDialogProps) {
   const captureStatus = getting
     ? `Downloading ${getting.done + 1} of ${getting.total}`
     : capturesNeeded > 0 &&
-      `${capturesNeeded} ${capturesNeeded === 1 ? 'capture' : 'captures'} needed${searching ? ' · Searching TONE3000' : ''}`
-  const searchable = missing.find((r) => r.match.query)
+      `${capturesNeeded} ${capturesNeeded === 1 ? 'capture' : 'captures'} needed${searching ? (readingAccount ? ' · Looking in your TONE3000 account' : ' · Searching TONE3000') : ''}`
+  const searchable = missing.find((r) => r.match.source === 'unmatched' && r.match.query)
 
   const handleGenerate = () => {
     if (!prompt.trim() || busy || blockedByCapture) return
@@ -455,9 +462,10 @@ export function AiRigDialog({ rig, context }: AiRigDialogProps) {
                 {autoSearch === null && searchable && (
                   <Callout title="Search TONE3000 for the missing captures?">
                     <p>
-                      Each time a rig needs captures, the builder can look for them by itself. Only
-                      the names of the gear are sent, such as “{searchable.match.query}”. Your
-                      description stays on this device. You can change this in Settings.
+                      Each time a rig needs captures, the builder can look for them by itself, first
+                      in your own TONE3000 lists and then in the catalog. Only the names of the gear
+                      are sent, such as “{searchable.match.query}”. Your description stays on this
+                      device. You can change this in Settings.
                     </p>
                     <div className={styles.answers}>
                       <HardwareButton

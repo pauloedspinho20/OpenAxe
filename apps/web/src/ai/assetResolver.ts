@@ -165,10 +165,31 @@ export function compatibleGearsFor(kind: BlockKind): ReadonlySet<Gear> {
   return new Set<Gear>()
 }
 
-function entryGear(entry: Tone3000LibraryEntry): Gear {
+/** What a capture is of. Null for a model file the user added: nothing says if it is an amp. */
+export function entryGear(entry: Tone3000LibraryEntry): Gear | null {
   if (entry.tone?.gear) return entry.tone.gear
-  return entry.kind === 'ir' ? 'cab' : 'amp-cab'
+  return entry.kind === 'ir' ? 'cab' : null
 }
+
+/** Whether a capture can go on a block. A model of unknown gear goes wherever a model does. */
+export function entryFits(entry: Tone3000LibraryEntry, kind: BlockKind): boolean {
+  if ((entry.kind === 'ir') !== (kind === 'cab')) return false
+  const gear = entryGear(entry)
+  const compatible = compatibleGearsFor(kind)
+  return gear ? compatible.has(gear) : compatible.size > 0
+}
+
+/** Everything a tone says about the gear it is of. */
+export const toneSearchableText = (tone: Tone): string =>
+  [tone.title, ...(tone.makes ?? []), ...(tone.tags ?? [])]
+    .map((part) => (typeof part === 'string' ? part : part.name))
+    .join(' ')
+
+/** Whether a tone from the user's own TONE3000 lists is the gear a block asks for. */
+export const accountToneMatches = (tone: Tone, kind: BlockKind, query: string): boolean =>
+  compatibleGearsFor(kind).has(tone.gear) &&
+  tone.format === (kind === 'cab' ? 'ir' : 'nam') &&
+  scoreTextMatch(query, toneSearchableText(tone)) >= MIN_MATCH_SCORE
 
 export function entrySearchableText(entry: Tone3000LibraryEntry): string {
   const parts = [entry.name, entry.toneTitle ?? '', entry.creator]
@@ -217,16 +238,15 @@ export function resolveBlueprintAsset(
   const compatible = compatibleGearsFor(kind)
 
   // Tier 1: Local cached library
-  let bestLocal: { entry: Tone3000LibraryEntry; score: number } | null = null
+  let bestLocal: { entry: Tone3000LibraryEntry; score: number; rank: number } | null = null
   for (const entry of library) {
-    const g = entryGear(entry)
-    if (!compatible.has(g)) continue
-    let score = scoreTextMatch(query, entrySearchableText(entry))
-    // Small preference for exact gear match (e.g. amp-cab over bare amp)
-    if (g === kind && score > 0) score = Math.min(1, score + 0.05)
-    if (score >= MIN_MATCH_SCORE && (!bestLocal || score > bestLocal.score)) {
-      bestLocal = { entry, score }
-    }
+    if (!entryFits(entry, kind)) continue
+    const score = scoreTextMatch(query, entrySearchableText(entry))
+    if (score < MIN_MATCH_SCORE) continue
+    // Small preference for exact gear match (e.g. amp-cab over bare amp), then for known gear.
+    const entryIs = entryGear(entry)
+    const rank = score + (entryIs === kind ? 0.05 : entryIs ? 0.02 : 0)
+    if (!bestLocal || rank > bestLocal.rank) bestLocal = { entry, score, rank }
   }
   if (bestLocal) {
     return {
@@ -235,7 +255,7 @@ export function resolveBlueprintAsset(
       name: bestLocal.entry.toneTitle ?? bestLocal.entry.name,
       score: bestLocal.score,
       query,
-      gear: entryGear(bestLocal.entry),
+      gear: entryGear(bestLocal.entry) ?? gear,
     }
   }
 

@@ -280,6 +280,8 @@ container first. Otherwise the preview's cables will attach to the live grid.
         Today it only gets a badge.
 - **R3.3** TONE3000 is searched for every block without a local match as soon as the rig is ready, with no
   click per block.
+  - What the user has comes first: captures whose file is on the device, the starter rig, then their own
+    TONE3000 lists (downloaded, favorited, created). The catalog is searched only for what is still missing.
   - Only the gear name is sent ("Boss Metal Zone"), never the prompt.
   - The first time, the builder asks once whether to do this, and remembers the answer. Off means a search
     button per block, as today. `your-data.md` currently promises that nothing leaves the computer without a

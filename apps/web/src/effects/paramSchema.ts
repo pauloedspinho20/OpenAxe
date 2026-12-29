@@ -1934,6 +1934,7 @@ const AMP_CONTROLS: ParamFieldSchema[] = [
     small: true,
     ...range('amp', 'match_level'),
     defaultValue: 0,
+    detailsOnly: true,
     description:
       'Plays every capture about equally loud, so you compare their tone and not their volume. Output still works on top.',
   },

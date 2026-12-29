@@ -82,6 +82,9 @@ describe('NamModelDetails', () => {
     expect(block.setBypass).toHaveBeenCalledWith(true)
     expect(useGraphStore.getState().blocks.find((b) => b.id === 'amp-1')?.bypass).toBe(true)
 
+    fireEvent.click(screen.getByRole('button', { name: 'Match the loudness of captures' }))
+    expect(useGraphStore.getState().blocks[0]!.params).toEqual({ match_level: 1 })
+
     const enableBtn = screen.getByRole('button', { name: 'Enable Amp' })
     expect(enableBtn).toHaveAttribute('aria-pressed', 'false')
   })

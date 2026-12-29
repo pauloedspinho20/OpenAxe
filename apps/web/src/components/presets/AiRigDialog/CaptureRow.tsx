@@ -5,6 +5,7 @@ import styles from './AiRigDialog.module.css'
 const SOURCES: Record<CaptureSource, string> = {
   library: 'Your library',
   starter: 'Starter rig',
+  account: 'Your TONE3000 account',
   tone3000: 'TONE3000',
 }
 
