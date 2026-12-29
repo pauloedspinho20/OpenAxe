@@ -7,6 +7,42 @@ All notable changes to OpenAxe are documented here. Format loosely follows
 
 ## [Unreleased]
 
+## [0.27.0] - 2026-12-29
+### Added
+- feat(visuals): add Liquid Ink scene by Sabo Sugi (f902376)
+- feat: record your own DI in the Input dialog (14d59cd)
+- feat: Drip for the spring reverb (#621) (e36d27a)
+- feat: Mic Spread for the Rotary (#620) (b70f549)
+- feat: Spread and Thru-Zero for the Flanger (#624) (acf2ba1)
+- feat: Bias and Crossover for the Tremolo (#625) (c0a4402)
+- feat: a tape machine for the Delay's Tape model (#322) (329a714)
+- feat: let the gate and compressor listen to a Send (#723) (d950412)
+- feat(presets): add CAPTURE guard, T3K import, tests, and docs for AI rig builder (#798) (63998c3)
+- feat(presets): add in-browser WebGPU AI rig preset generator (#798) (a91ca77)
+- feat: high-pass on what the compressor hears (#723) (8e86eb6)
+- feat(tone3000): add Looper/Capture Search by Audio entry points, DI track, and docs (0dbb1d2)
+- feat(tone3000): integrate Tone2Vec Search by Audio and Related Tones (605694d)
+- feat: add a multiband compressor block (ebc20ca)
+- feat(core): run captures at 2x their rate to cut aliasing (2a6ee68)
+- feat(web): add a setting to match the loudness of new blocks (#723) (5e78144)
+- feat: match the loudness of captures (#723) (5159af2)
+
+### Fixed
+- fix: no click when the compressor's Character changes (#723) (48fa45a)
+- fix(capture): say when the capture recorder can't load (9ed3d85)
+- fix(security): repair the desktop build, header CSP and path check (#799) (44a6388)
+- fix(presets): keep AI rigs from overwriting presets and dropping settings (#798) (bc0b64e)
+- fix(capture): load the re-amp worklet from a file the CSP allows (ff9fe9a)
+- fix: show Comp and Gate gain reduction on desktop and in the plugin (2a4f82c)
+
+### Changed
+- test(e2e): decode DI recording at its own sample rate (bc30f85)
+- chore(deps): Bump actions/setup-java from 4.9.1 to 6.3.0 (247ecfc)
+- security(ci,deps): pin actions/wrangler, harden Docker, and fix Dependabot alerts (#799) (88a7507)
+- security: remediate dev branch security audit findings (#799) (ff82fae)
+
+
+
 ## [0.26.0] - 2026-12-27
 ### Added
 - feat: optional true-peak limiter on the outputs (#723) (6d8b68a)
