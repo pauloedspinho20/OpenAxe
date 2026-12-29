@@ -104,6 +104,7 @@ export const DEFAULT_KNOB_SIZE = 54
  * so many controls that the default size wraps onto a second line.
  */
 export const KNOB_SIZE_BY_KIND: Partial<Record<BlockKind, number>> = {
+  delay: 40,
   eq: 40,
   mixer: 36,
   'multiband-compressor': 40,

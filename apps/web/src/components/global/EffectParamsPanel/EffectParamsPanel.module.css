@@ -144,6 +144,22 @@
   }
 }
 
+/* The Tape delay's eleven controls on one row: each knob is as wide as its name, so that
+   "Wow Depth" and "Wow Rate" don't touch. */
+.spaced .fields {
+  gap: var(--sp-4);
+}
+
+.spaced .fields > * {
+  min-width: max-content;
+}
+
+@media (max-width: 1200px) {
+  .spaced .fields {
+    gap: var(--sp-2);
+  }
+}
+
 /* A graphic-EQ band fader, as tall as its group. */
 .faderCell {
   position: relative;
@@ -154,6 +170,11 @@
 /* The compact (one-row) strips are the tightest: let the mode select shrink. */
 .compact .selectField {
   min-width: 80px;
+}
+
+/* As wide as the value it shows. */
+.spaced .selectField {
+  min-width: 0;
 }
 
 /* Knobs beside the band faders sit on the same baseline as every other knob in the strip. */
