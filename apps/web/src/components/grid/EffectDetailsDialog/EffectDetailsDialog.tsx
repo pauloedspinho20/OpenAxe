@@ -316,7 +316,7 @@ function EffectDetailsDialogBody({
     <>
       <div className={styles.body}>
         <div data-tour="block-preset-bar">
-          <BlockPresetBar kind={kind} blockId={blockId} values={values} variant="full" />
+          <BlockPresetBar kind={kind} blockId={blockId} values={values} />
         </div>
 
         {kind === 'synth' ? (

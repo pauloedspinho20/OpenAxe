@@ -29,7 +29,6 @@ import { NAM_MODEL_KINDS } from '../../../engine/blocks/blockRegistry'
 import { EffectParamsPanel } from '@/components/global/EffectParamsPanel/EffectParamsPanel'
 import { LiveMeter } from '@/components/global/LiveMeter/LiveMeter'
 import { onDemand } from '../../global/OnDemand/onDemand'
-import { LiveBlockPresetBar } from '../BlockPresetBar/BlockPresetBar'
 import {
   EFFECT_PARAM_SCHEMAS,
   GROUP_PANEL_KINDS,
@@ -451,14 +450,6 @@ export function BlockInspector({
             </div>
           )}
 
-          {block && schema.length > 0 && (
-            <LiveBlockPresetBar
-              kind={instance.kind}
-              blockId={instance.id}
-              block={block}
-              variant="compact"
-            />
-          )}
           {block &&
             (schema.length > 0 ? (
               <EffectParamsPanel
@@ -549,12 +540,6 @@ export function BlockInspector({
                 >
                   <EffectParamsPanel key={instance.id} blockId={instance.id} block={block} />
                 </div>
-                <LiveBlockPresetBar
-                  kind={instance.kind}
-                  blockId={instance.id}
-                  block={block}
-                  variant="compact"
-                />
                 {isAssetKind && channelLetters}
                 {desktopAssetButtons}
                 <div className={styles.buttons}>

@@ -1,5 +1,6 @@
 import type { BlockKind, EffectParams } from '../engine/blocks/Block'
 import { resolveBlockPresetParams } from './blockPresetParams'
+import { EFFECT_FACTORY_PRESETS } from './effectFactoryPresets'
 import type { BlockPreset } from './types'
 
 function synthFactory(
@@ -598,11 +599,11 @@ export const SYNTH_FACTORY_PRESETS: readonly BlockPreset[] = [
 ]
 
 /**
- * Registry of built-in factory presets per block kind. Other blocks (Reverb,
- * Delay, EQ, Compressor, etc.) can add factory entries here without any store
- * or UI changes.
+ * Registry of built-in factory presets per block kind: every effect
+ * (`effectFactoryPresets.ts`) and the Synth.
  */
 export const FACTORY_BLOCK_PRESETS: Partial<Record<BlockKind, readonly BlockPreset[]>> = {
+  ...EFFECT_FACTORY_PRESETS,
   synth: SYNTH_FACTORY_PRESETS,
 }
 

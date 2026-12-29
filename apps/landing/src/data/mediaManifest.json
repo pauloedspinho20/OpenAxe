@@ -283,7 +283,7 @@
       "group": "docs",
       "selector": "[data-tour=\"block-inspector\"]",
       "padding": 16,
-      "alt": "The block inspector with knobs, input/output meters, bypass and preset menu",
+      "alt": "The block inspector with knobs, input/output meters and bypass",
       "spots": [
         {
           "file": "apps/landing/src/content/docs/rig/block-details.md",
@@ -1105,7 +1105,7 @@
       "group": "docs",
       "selector": "[data-tour=\"block-inspector\"]",
       "padding": 16,
-      "alt": "The per-block preset menu inside the inspector for saving, renaming and resetting block settings",
+      "alt": "The per-block preset menu in the Details console for saving, renaming and resetting block settings",
       "spots": [
         {
           "file": "apps/landing/src/content/docs/rig/block-details.md",
