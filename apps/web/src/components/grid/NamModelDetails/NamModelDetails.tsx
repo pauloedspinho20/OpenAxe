@@ -375,7 +375,7 @@ export function NamModelDetails({
             variant="list"
           />
           <div data-tour="block-preset-bar">
-            <LiveBlockPresetBar kind={block.kind} blockId={blockId} block={block} variant="full" />
+            <LiveBlockPresetBar kind={block.kind} blockId={blockId} block={block} />
           </div>
           <div className={styles.controlsRow}>
             <div className={styles.controls}>

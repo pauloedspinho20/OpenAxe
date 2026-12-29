@@ -52,6 +52,7 @@ In `packages/core/src/engine.cpp`, each place is wrapped in `#if OPENAXE_BLOCK_<
 - Map it to the C enum's value in `KIND_TO_CORE` in `apps/web/src/engine/RigWorkletNode.ts`. It must match `api.h`.
 - Add a palette entry (kind, label, group, vendor) to `ALL_BLOCK_OPTIONS` in `apps/web/src/components/grid/blockOptions.ts`.
 - Describe its controls in `EFFECT_PARAM_SCHEMAS` in `apps/web/src/effects/paramSchema.ts`: labels, defaults, formats and the descriptions players read.
+- Give it at least four factory presets in `apps/web/src/blockPresets/effectFactoryPresets.ts`. The typecheck fails until the kind has an entry, and the test there checks every value.
 - Existing effects also have a colour, an icon and artwork: look for the tremolo entries in `blockColors.ts`, `packages/ui/src/icons/BlockIcons.tsx` and the audio-art sketches. If a parameter can follow the tempo, add it to `tempoSync.ts`.
 
 Then rebuild the WASM and commit it:

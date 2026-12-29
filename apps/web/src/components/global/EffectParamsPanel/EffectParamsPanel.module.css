@@ -56,6 +56,11 @@
   }
 }
 
+/* A select is shorter than a knob: its label sits level with the knobs' labels. */
+.selectGroup {
+  align-self: flex-end;
+}
+
 /* What follows the controls takes the rest of their row, or a whole one. */
 .groupFull {
   flex: 1 1 100%;

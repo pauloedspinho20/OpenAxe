@@ -2,6 +2,7 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { getParamSchema } from '../effects/paramSchema'
 import { synthConfigCode } from '../effects/synthConfig'
+import type { BlockKind } from '../engine/blocks/Block'
 import { useGraphStore } from '../state/graphStore'
 import { STORE_BLOCK_PRESETS } from '../storage/db'
 import { kvClear } from '../storage/kv'
@@ -116,12 +117,12 @@ describe('per-block preset system (#596)', () => {
     expect(fromDisk[0]?.params.model).toBe('tape')
 
     // Does not leak into other block kinds:
-    expect(
-      getBlockPresetsForKind('chorus', useBlockPresetStore.getState().userPresets),
-    ).toHaveLength(0)
-    expect(
-      getBlockPresetsForKind('delay', useBlockPresetStore.getState().userPresets),
-    ).toHaveLength(1)
+    const userPresetsFor = (kind: BlockKind) =>
+      getBlockPresetsForKind(kind, useBlockPresetStore.getState().userPresets).filter(
+        (p) => !p.factory,
+      )
+    expect(userPresetsFor('chorus')).toHaveLength(0)
+    expect(userPresetsFor('delay')).toHaveLength(1)
 
     // Update & rename:
     const edited = { ...customDelay, feedback: 0.72 }

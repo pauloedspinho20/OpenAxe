@@ -89,7 +89,7 @@ When all three oscillators and noise are turned down to `0%`, **External** is tu
 
 ## 3. Block Presets & Factory Patches
 
-The Synth block ships with **14 built-in factory patches** in the **Per-Block Preset System** — selectable from the **Preset** dropdown on the main inspector strip or the full preset bar at the top of **Synth Details**:
+The Synth block ships with **14 built-in factory patches** in the **Per-Block Preset System** — selectable from the preset bar at the top of **Synth Details**:
 
 - **Bass**: _Synth Bass (Oct −1)_, _Sub Octave Blend_, _Taurus Pedal Bass_
 - **Lead & Brass**: _Fat 3-Osc Lead_, _Warm Synth Brass_, _Fifths Power Stack_

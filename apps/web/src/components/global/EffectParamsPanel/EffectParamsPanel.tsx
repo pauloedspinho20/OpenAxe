@@ -36,6 +36,22 @@ function groupFields(schema: ParamFieldSchema[]): Array<[string, ParamFieldSchem
   return Array.from(groups.entries())
 }
 
+const isSelectGroup = (fields: ParamFieldSchema[]) => fields.every((f) => f.control === 'select')
+
+/**
+ * Groups holding faders (the graphic EQ bands) lead and groups of only selects
+ * (the Synth's Play From) come last; the rest keep their order.
+ */
+function sortGroups(
+  groups: Array<[string, ParamFieldSchema[]]>,
+): Array<[string, ParamFieldSchema[]]> {
+  const rank = ([, fields]: [string, ParamFieldSchema[]]) => {
+    if (fields.some((f) => f.control === 'knob' && f.fader)) return 0
+    return isSelectGroup(fields) ? 2 : 1
+  }
+  return [...groups].sort((a, b) => rank(a) - rank(b))
+}
+
 /**
  * Renders knob/select controls for one effect, driven entirely by its
  * paramSchema entry - one generic panel instead of bespoke UI per effect
@@ -50,15 +66,6 @@ function groupFields(schema: ParamFieldSchema[]): Array<[string, ParamFieldSchem
  * very next unrelated store change (adding some other block, say) would
  * silently revert it back to the store's stale copy.
  */
-/** Groups holding faders (the graphic EQ bands) lead; the rest keep their order. */
-function sortFaderGroupsFirst(
-  groups: Array<[string, ParamFieldSchema[]]>,
-): Array<[string, ParamFieldSchema[]]> {
-  const hasFader = (g: [string, ParamFieldSchema[]]) =>
-    g[1].some((f) => f.control === 'knob' && f.fader)
-  return [...groups].sort((a, b) => Number(hasFader(b)) - Number(hasFader(a)))
-}
-
 export function EffectParamsPanel({ blockId, block, trailing }: EffectParamsPanelProps) {
   // Shared with EffectDetailsDialog - see useBlockParamValues for why local
   // state, rather than block.getParams(), drives what is displayed.
@@ -193,7 +200,7 @@ export function EffectParamsPanel({ blockId, block, trailing }: EffectParamsPane
       />
     )
   }
-  const groups = sortFaderGroupsFirst(groupFields(schema))
+  const groups = sortGroups(groupFields(schema))
   // Among the knobs themselves when they are one group, so that it can end their last row.
   const inFields = trailing != null && groups.length === 1 && !groups[0]![0]
   const trailingNode = trailing != null && <div className={styles.trailing}>{trailing}</div>
@@ -229,7 +236,7 @@ export function EffectParamsPanel({ blockId, block, trailing }: EffectParamsPane
         return (
           <div
             key={groupName || '_'}
-            className={`${styles.group} ${inFields ? styles.groupFull : ''}`}
+            className={`${styles.group} ${inFields ? styles.groupFull : ''} ${isSelectGroup(fields) ? styles.selectGroup : ''}`}
           >
             {controls}
           </div>
