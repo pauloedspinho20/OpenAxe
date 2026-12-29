@@ -11,6 +11,7 @@ import { fractalStudio } from './scenes/fractalStudio/definition'
 import { glassFractal } from './scenes/glassFractal/definition'
 import { holoFish } from './scenes/holoFish/definition'
 import { holoGrid } from './scenes/holoGrid/definition'
+import { inkCollision } from './scenes/inkCollision/definition'
 import { kifsFractal } from './scenes/kifsFractal/definition'
 import { layeredMatter } from './scenes/layeredMatter/definition'
 import { liquidBlobs } from './scenes/liquidBlobs/definition'
@@ -45,6 +46,7 @@ export const SCENES: readonly SceneDefinition[] = [
   holoFish,
   liquidBlobs,
   liquidInk,
+  inkCollision,
   armillary,
   glassFractal,
   kifsFractal,
