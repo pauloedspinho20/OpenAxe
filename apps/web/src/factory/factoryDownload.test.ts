@@ -204,4 +204,18 @@ describe('downloadFactoryPack', () => {
     } finally {
     }
   })
+
+  it('stops before the next file when aborted, and places no presets', async () => {
+    const abort = new AbortController()
+    importAssetMock.mockImplementationOnce(async () => {
+      abort.abort()
+      return { id: 'x' }
+    })
+    apiGetToneMock.mockResolvedValue(tone(1))
+    apiListModelsMock.mockResolvedValue({ data: [model(1)], total_pages: 1 })
+    const two: FactoryPack = { models: [pack.models[0]!, pack.models[0]!] }
+    await expect(downloadFactoryPack(undefined, two, rigs, abort.signal)).rejects.toThrow()
+    expect(importAssetMock).toHaveBeenCalledTimes(1)
+    expect(await listPresets()).toEqual([])
+  })
 })

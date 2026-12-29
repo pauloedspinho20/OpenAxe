@@ -232,7 +232,11 @@ export function HardwareButton({
       title={tooltip}
     >
       {content}
-      {loading && <Spinner size="small" className={styles.spinner} />}
+      {loading && (
+        <span className={styles.spinner}>
+          <Spinner size="small" />
+        </span>
+      )}
     </button>
   )
 }

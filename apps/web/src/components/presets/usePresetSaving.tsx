@@ -228,7 +228,7 @@ export function usePresetSaving(
             value={newName}
             onChange={(e) => setNewName(e.target.value)}
           />
-          <HardwareButton label="SAVE" onClick={() => void saveNew()} disabled={saveBusy} />
+          <HardwareButton label="SAVE" onClick={() => void saveNew()} loading={saveBusy} />
         </form>
       </Dialog>
     </>

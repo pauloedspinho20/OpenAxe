@@ -1,6 +1,6 @@
 # PRD: AI Rig Builder v2
 
-Status: phases 1 to 4 are built (without R2.8, R2.9, R3.9 and R3.10), without the phase 0 benchmark. Written 2026-12-29 against `feat/effect-factory-presets`
+Status: phases 1 to 5 are built (without R2.8, R2.9, R3.9 and R3.10), without the phase 0 benchmark. Written 2026-12-29 against `feat/effect-factory-presets`
 (`0e183f35`). Tracked in
 [#827](https://github.com/pauloedspinho20/OpenAxe/issues/827). Follows the [first version](./ai-rig-preset-generator.md)
 ([#798](https://github.com/pauloedspinho20/OpenAxe/issues/798)), which left parallel rigs out of scope.
@@ -280,6 +280,8 @@ container first. Otherwise the preview's cables will attach to the live grid.
         Today it only gets a badge.
 - **R3.3** TONE3000 is searched for every block without a local match as soon as the rig is ready, with no
   click per block.
+  - What the user has comes first: captures whose file is on the device, the starter rig, then their own
+    TONE3000 lists (downloaded, favorited, created). The catalog is searched only for what is still missing.
   - Only the gear name is sent ("Boss Metal Zone"), never the prompt.
   - The first time, the builder asks once whether to do this, and remembers the answer. Off means a search
     button per block, as today. `your-data.md` currently promises that nothing leaves the computer without a

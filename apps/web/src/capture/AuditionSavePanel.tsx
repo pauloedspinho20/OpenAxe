@@ -389,11 +389,12 @@ export function AuditionSavePanel({ rig, context, onSwitchToRig }: AuditionSaveP
           onClick={() => void handleLoadIntoRig()}
         />
         <HardwareButton
-          label={busySave ? 'Saving' : savedAssetId ? 'Saved to Library' : 'Save to Library'}
+          label={savedAssetId ? 'Saved to Library' : 'Save to Library'}
+          loading={busySave}
           size="medium"
           active={Boolean(savedAssetId)}
           tone="on"
-          disabled={!hasModel || busySave}
+          disabled={!hasModel}
           onClick={() => void handleSaveToLibrary()}
         />
         <HardwareButton

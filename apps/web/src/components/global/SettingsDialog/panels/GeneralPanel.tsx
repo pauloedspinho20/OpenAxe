@@ -121,8 +121,8 @@ export function GeneralPanel() {
             onChange={setCheckForUpdates}
           />
           <HardwareButton
-            label={checking ? 'Checking' : 'Check now'}
-            disabled={checking}
+            label="Check now"
+            loading={checking}
             onClick={() => void handleCheckNow()}
           />
         </div>

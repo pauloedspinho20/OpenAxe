@@ -2,7 +2,7 @@ import { getFactoryBlockPresets } from '../blockPresets/factoryBlockPresets'
 import { getParamSchema } from '../effects/paramSchema'
 import { FACTORY_PACK } from '../factory/factoryPack'
 import type { Tone3000LibraryEntry } from '../tone3000/library'
-import { rankLibraryForRequest } from './assetResolver'
+import { entryGear, rankLibraryForRequest } from './assetResolver'
 import type { GenerateRigParams } from './backend'
 import { AI_ALLOWED_BLOCK_KINDS, MAX_PATHS, type RigBlueprint } from './blueprint'
 
@@ -61,8 +61,7 @@ function summarizeCaptures(
       : [
           "The user's captures",
           rankLibraryForRequest(request, library).map(
-            (e) =>
-              `${e.tone?.gear ?? (e.kind === 'ir' ? 'cab' : 'amp-cab')}: ${(e.toneTitle ?? e.name).slice(0, 60)}`,
+            (e) => `${entryGear(e) ?? 'amp or pedal'}: ${(e.toneTitle ?? e.name).slice(0, 60)}`,
           ),
         ]
   let line = `${intro}, to prefer when they suit the request:`

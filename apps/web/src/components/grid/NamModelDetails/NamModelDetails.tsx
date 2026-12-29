@@ -18,7 +18,7 @@ import type {
   Tone3000Model,
   Tone3000Slot,
 } from '../../../tone3000/types'
-import { Dialog, HardwareButton, HelpIcon, OutlineButton } from '@openaxe/ui'
+import { Dialog, HardwareButton, HelpIcon, OutlineButton, Spinner } from '@openaxe/ui'
 import { startTour } from '../../../onboarding/tourRunner'
 import { EffectParamsPanel } from '../../global/EffectParamsPanel/EffectParamsPanel'
 import type { PresetBlock } from '../../../presets/types'
@@ -260,13 +260,22 @@ export function NamModelDetails({
     setBulkDownloading(true)
     setBulkSummary(null)
     try {
-      const result = await bulkDownloadToneModels({ tone, models: missing, slot: resolvedSlot })
+      const result = await bulkDownloadToneModels({
+        tone,
+        models: missing,
+        slot: resolvedSlot,
+        onProgress: (p) => {
+          setDownloadingId(p.status === 'downloading' ? String(p.modelId) : null)
+          setBulkSummary(`Downloading ${p.modelName}, ${p.current} of ${p.total}`)
+        },
+      })
       setBulkSummary(`${result.ok} downloaded, ${result.skipped} skipped, ${result.failed} failed`)
       if (result.failed > 0 && result.errors.length > 0) setModelsError(result.errors.join('; '))
     } catch (err) {
       setModelsError(err instanceof Error ? err.message : String(err))
     } finally {
       setBulkDownloading(false)
+      setDownloadingId(null)
     }
   }
 
@@ -364,7 +373,7 @@ export function NamModelDetails({
           </div>
           <div className={styles.controlsRow}>
             <div className={styles.controls}>
-              <EffectParamsPanel key={blockId} blockId={blockId} block={block} />
+              <EffectParamsPanel inDetails key={blockId} blockId={blockId} block={block} />
             </div>
             <div className={styles.group} data-tour="block-monitor">
               <BlockMonitorControls
@@ -389,15 +398,21 @@ export function NamModelDetails({
                   {displayModels ? `Tone Variants (${displayModels.length})` : 'Tone Variants'}
                 </span>
                 {missingCount > 0 && (
-                  <OutlineButton
-                    disabled={bulkDownloading}
+                  <HardwareButton
+                    size="small"
+                    label={`Download all (${missingCount})`}
+                    loading={bulkDownloading}
+                    disabled={downloadingId !== null}
                     onClick={() => void handleDownloadMissing()}
-                  >
-                    {bulkDownloading ? 'Downloading' : `Download all (${missingCount})`}
-                  </OutlineButton>
+                  />
                 )}
               </div>
-              {bulkSummary && <p className={`label ${styles.bulkSummary}`}>{bulkSummary}</p>}
+              {bulkSummary && (
+                <p className={`label ${styles.bulkSummary}`} role="status">
+                  {bulkSummary}
+                </p>
+              )}
+              {modelsLoading && !displayModels?.length && <Spinner label="Loading the file list" />}
 
               {modelsError && <p className={styles.error}>{modelsError}</p>}
               {visibleModels && visibleModels.length > 0 && (
@@ -425,10 +440,12 @@ export function NamModelDetails({
                           ) : !cached ? (
                             <HardwareButton
                               size="small"
-                              label={downloadingId === String(m.id) ? 'Downloading' : 'Download'}
-                              disabled={downloadingId === String(m.id) || !m.model_url}
+                              label="Download"
+                              ariaLabel={`Download ${m.name}`}
+                              loading={downloadingId === String(m.id)}
+                              disabled={bulkDownloading || !m.model_url}
                               onClick={() => void handleDownloadOne(m)}
-                            ></HardwareButton>
+                            />
                           ) : (
                             <HardwareButton
                               size="small"

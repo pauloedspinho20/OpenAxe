@@ -1,4 +1,4 @@
-import { HardwareButton } from '@openaxe/ui'
+import { HardwareButton, Spinner } from '@openaxe/ui'
 import { useEffect, useRef, useState } from 'react'
 
 import { type MidiEngineId, useSettingsStore } from '../../state/settingsStore'
@@ -151,8 +151,8 @@ export function MidiSoundEnginePanel({ compact = false }: MidiSoundEnginePanelPr
             <span className={styles.subLabel}>SoundFont Library</span>
             <HardwareButton
               size="small"
-              label={importing ? 'Importing' : 'Import .sf2 / .sf3'}
-              disabled={importing}
+              label="Import .sf2 / .sf3"
+              loading={importing}
               onClick={() => fileInputRef.current?.click()}
             />
             <input
@@ -184,11 +184,12 @@ export function MidiSoundEnginePanel({ compact = false }: MidiSoundEnginePanelPr
                   <div className={styles.presetActions}>
                     {isDownloading ? (
                       <>
-                        <span className={styles.presetMeta}>
-                          {downloadProgress !== null
-                            ? `${Math.round(downloadProgress * 100)}%`
-                            : 'Downloading'}
-                        </span>
+                        <Spinner size="small" label={`Downloading ${preset.name}`} />
+                        {downloadProgress !== null && (
+                          <span className={styles.presetMeta}>
+                            {Math.round(downloadProgress * 100)}%
+                          </span>
+                        )}
                         <HardwareButton
                           size="small"
                           label="Cancel"

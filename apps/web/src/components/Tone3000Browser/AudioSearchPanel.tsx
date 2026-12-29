@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { HardwareButton, OutlineButton, PauseIcon, PlayIcon } from '@openaxe/ui'
+import { HardwareButton, OutlineButton, PauseIcon, PlayIcon, Spinner } from '@openaxe/ui'
 import { CloseIcon } from '../../../../../packages/ui/src/icons/GeneraIcons'
 import { apiFindSimilarModels, embedAudioWav } from '../../tone3000/client'
 import {
@@ -39,11 +39,11 @@ interface Props {
 type BusyStage = 'decoding' | 'preparing' | 'uploading' | 'analyzing' | 'searching' | null
 
 const STAGE_LABELS: Record<Exclude<BusyStage, null>, string> = {
-  decoding: 'Decoding audio…',
-  preparing: 'Preparing 48 kHz mono WAV…',
-  uploading: 'Uploading clip to TONE3000…',
-  analyzing: 'Analyzing tone with Tone2Vec…',
-  searching: 'Finding similar captures…',
+  decoding: 'Decoding audio',
+  preparing: 'Preparing 48 kHz mono WAV',
+  uploading: 'Uploading clip to TONE3000',
+  analyzing: 'Analyzing tone with Tone2Vec',
+  searching: 'Finding similar captures',
 }
 
 function formatTime(sec: number): string {
@@ -443,8 +443,8 @@ export function AudioSearchPanel({
             </div>
             <HardwareButton
               variant="accent"
-              label={busy ? 'Matching…' : 'Find matching tones'}
-              disabled={busy}
+              label="Find matching tones"
+              loading={busy}
               onClick={() => void handleSearch()}
             />
           </div>
@@ -457,7 +457,8 @@ export function AudioSearchPanel({
 
       {busy && stage && (
         <div className={styles.statusRow} role="status" aria-live="polite">
-          <span>{STAGE_LABELS[stage]}</span>
+          <Spinner size="small" />
+          <span className={styles.statusText}>{STAGE_LABELS[stage]}</span>
           <OutlineButton onClick={handleCancel}>Cancel</OutlineButton>
         </div>
       )}

@@ -202,6 +202,24 @@ test('splits a bass rig into three paths and mutes two of them in the clean scen
 })
 
 /** A signed-in TONE3000 that has one capture for every search. Returns what was searched for. */
+const tone = (id: number, title: string, gear: string) => ({
+  id,
+  title,
+  url: `https://www.tone3000.com/tones/${id}`,
+  user: { id: 'u', username: 'sam', avatar_url: null, url: '' },
+  gear,
+  format: 'nam',
+  license: 't3k',
+  images: null,
+  sizes: ['standard'],
+  makes: [],
+  tags: [],
+  description: null,
+  models_count: 1,
+  downloads_count: 1,
+  favorites_count: 0,
+})
+
 async function mockTone3000(page: Page): Promise<string[]> {
   const searched: string[] = []
   await page.addInitScript(() => {
@@ -216,26 +234,13 @@ async function mockTone3000(page: Page): Promise<string[]> {
       const query = url.searchParams.get('query') ?? ''
       if (!searched.includes(query)) searched.push(query)
       const id = 100 + searched.indexOf(query)
-      return list([
-        {
-          id,
-          title: `${query} capture`,
-          url: `https://www.tone3000.com/tones/${id}`,
-          user: { id: 'u', username: 'sam', avatar_url: null, url: '' },
-          gear: url.searchParams.get('gears')?.split('_')[0] ?? 'pedal',
-          format: 'nam',
-          license: 't3k',
-          images: null,
-          sizes: ['standard'],
-          makes: [],
-          tags: [],
-          description: null,
-          models_count: 1,
-          downloads_count: 1,
-          favorites_count: 0,
-        },
-      ])
+      const gear = url.searchParams.get('gears')?.split('_')[0] ?? 'pedal'
+      return list([tone(id, `${query} capture`, gear)])
     }
+    if (url.pathname.endsWith('/tones/favorited')) {
+      return list([tone(90, 'My Boss Metal Zone', 'pedal')])
+    }
+    if (/\/tones\/(downloaded|created)$/.test(url.pathname)) return list([])
     if (url.pathname.endsWith('/models')) {
       const id = Number(url.searchParams.get('tone_id'))
       return list([
@@ -273,10 +278,12 @@ test('finds the missing captures on TONE3000, gets them at once, and takes one f
   expect(searched).toEqual([])
   await dialog.getByRole('button', { name: 'Search automatically' }).click()
   await dialog.getByRole('button', { name: 'Get captures' }).click()
-  expect(searched).toEqual(['Darkglass bass preamp', 'Ampeg bass amp', 'Boss Metal Zone'])
+  // The third is one of the user's favorites, so the catalog isn't asked for it.
+  expect(searched).toEqual(['Darkglass bass preamp', 'Ampeg bass amp'])
 
   const confirm = page.getByRole('dialog', { name: 'GET CAPTURES' })
   await expect(confirm.getByRole('listitem')).toHaveCount(3)
+  await expect(confirm.getByText(/Your TONE3000 account/)).toHaveCount(1)
   await confirm.getByRole('button', { name: 'Download 3' }).click()
   await expect(dialog.getByText(/captures? needed/)).toBeHidden()
 

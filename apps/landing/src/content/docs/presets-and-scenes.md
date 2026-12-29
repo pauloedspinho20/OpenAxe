@@ -89,11 +89,18 @@ Click **AI RIG** in the preset bar (or **AI BUILDER** inside **PRESETS**) to gen
 
 ### Captures for an AI rig
 
-Amps, pedals and cabs use a matching capture from your library if you have one. For the rest, you need a [TONE3000](/docs/amps-and-cabs/tone3000) account:
+The builder uses what you already have before it searches for more. For each amp, pedal and cab it looks in this order, and stops at the first match:
 
-- **Search automatically:** The first time a rig needs captures, the builder asks if it can search TONE3000 for them by itself. It sends only the names of the gear, never your description. Change your answer in **Settings → Tone3000 → AI Rig Builder**. If you say no, click **Search** on a block.
+1. The captures on this device: downloaded, imported or made in CAPTURE.
+2. The starter rig.
+3. Your own [TONE3000](/docs/amps-and-cabs/tone3000) lists: downloads, favorites and uploads.
+4. The TONE3000 catalog.
+
+A capture on this device goes on its block right away. The others have to be downloaded, for which you need a TONE3000 account:
+
+- **Search automatically:** The first time a rig needs captures, the builder asks if it can look in your TONE3000 lists and search the catalog by itself. It sends only the names of the gear, never your description. Change your answer in **Settings → Tone3000 → AI Rig Builder**. If you say no, click **Search** on a block.
 - **Get captures** downloads the best match for every block that needs one. It first shows each capture with its creator and license. If one fails, the others still download, and you can try that one again from its block.
-- **Use** puts one capture on the selected block. The list has your library, the starter rig and TONE3000 together, with the closest matches first.
+- **Use** puts one capture on the selected block. The list shows matches in the order above, and each says where it comes from. **Search** always searches the catalog too, for when you want something else.
 - **Files:** When a capture has several files, the builder takes an Architecture 2 file in standard size if there is one. Choose another under **File**.
 - **Browse TONE3000** opens the full catalog on the same search. Click **USE** on a capture to put it on the block and return to your rig.
 
