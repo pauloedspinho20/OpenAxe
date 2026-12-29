@@ -3,7 +3,7 @@
 Thanks for your interest in contributing! This project is free and open source (GPLv3), and
 contributions of all sizes are welcome.
 
-> **New here?** Start with [`README.md`](./README.md#development) for setup + task catalog and [`AGENTS.md`](./AGENTS.md) for verification/drift guards. This file adds branching, DCO, and release details.
+> **New here?** Start with [`docs/developer-guide.md`](./docs/developer-guide.md#development) for setup + task catalog and [`AGENTS.md`](./AGENTS.md) for verification/drift guards. This file adds branching, DCO, and release details.
 
 ## Before you start
 
@@ -29,7 +29,7 @@ This project ships under **GPLv3**. That means:
 
 ## Development setup
 
-This is a pnpm + Turborepo monorepo. `apps/web` is the live product, `packages/ui` the design system, `apps/desktop` the native shell (C++ + webview.h + miniaudio), `packages/vst3` the plugin (iPlug2), `packages/core` the shared C++ engine. `apps/ios`/`apps/android` are scaffolding (#17). See [`README.md`](./README.md#project-structure) for the full layout.
+This is a pnpm + Turborepo monorepo. `apps/web` is the live product, `packages/ui` the design system, `apps/desktop` the native shell (C++ + webview.h + miniaudio), `packages/vst3` the plugin (iPlug2), `packages/core` the shared C++ engine. `apps/ios`/`apps/android` are scaffolding (#17). See [`docs/developer-guide.md`](./docs/developer-guide.md#project-structure) for the full layout.
 
 **One-command setup (idempotent — repairs wrong-arch binaries):**
 
@@ -62,13 +62,13 @@ git submodule update --init -- packages/core/third_party/dspark
 - `pnpm test` / `pnpm test:run` — Vitest (watch / single run)
 - `pnpm test:e2e` — Playwright e2e (real `AudioContext` — needs browsers installed, see above)
 - `pnpm build` — typecheck + production build (web + `packages/ui`; desktop is `pnpm build:desktop` / `build:all`)
-- `pnpm dev:desktop` / `pnpm dev:all` — native desktop app / web + desktop side by side (see [`README.md`](./README.md#development))
+- `pnpm dev:desktop` / `pnpm dev:all` — native desktop app / web + desktop side by side (see [`docs/developer-guide.md`](./docs/developer-guide.md#development))
 - `pnpm storybook` / `pnpm build-storybook` — Storybook dev server / static build (`packages/ui`)
 - Drift guards: `node scripts/gen-param-schema.mjs --check` (add `--target=automation-map` for plugin), `node scripts/check-grid-dims.mjs --check`, `node scripts/check-wasm-exports.mjs --check`, `node scripts/sync-version.mjs --check`, `node packages/ui/scripts/generate-tokens.mjs --check`, `node scripts/sync-licenses.mjs --check`
 
-All checks must pass before merge — CI runs them on every push/PR to `main`/`dev` (see [`AGENTS.md`](./AGENTS.md#verification-commands) + `README.md#Verification`).
+All checks must pass before merge — CI runs them on every push/PR to `main`/`dev` (see [`AGENTS.md`](./AGENTS.md#verification-commands) + [the developer guide](./docs/developer-guide.md#verification-what-ci-runs)).
 
-**VS Code:** Use `Terminal → Run Task` (`⇧⌘B`) — 46 tasks mirror every command above (`Setup: everything`, `Web: Dev server`, `C++: Configure/Build/Test`, `Desktop: …`, `VST: …`, drift/WASM tasks). See [`README.md`](./README.md#development) and [`.vscode/tasks.json`](./.vscode/tasks.json).
+**VS Code:** Use `Terminal → Run Task` (`⇧⌘B`) — 46 tasks mirror every command above (`Setup: everything`, `Web: Dev server`, `C++: Configure/Build/Test`, `Desktop: …`, `VST: …`, drift/WASM tasks). See [`docs/developer-guide.md`](./docs/developer-guide.md#development) and [`.vscode/tasks.json`](./.vscode/tasks.json).
 
 ## Changing how an effect sounds
 

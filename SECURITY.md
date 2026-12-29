@@ -2,10 +2,7 @@
 
 ## Supported Versions
 
-| Version | Supported          |
-| ------- | ------------------ |
-| 0.3.x   | :white_check_mark: |
-| < 0.3   | :x:                |
+Only the [latest release](https://github.com/pauloedspinho20/OpenAxe/releases/latest) gets security fixes. Please update before reporting.
 
 ## Reporting a Vulnerability
 
