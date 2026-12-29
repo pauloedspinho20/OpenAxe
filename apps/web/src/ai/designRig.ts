@@ -2,7 +2,7 @@ import type { GenerateRigParams, GenerateRigResult, RetryReason } from './backen
 import { describeMisfit, parseRigBlueprint } from './blueprint'
 import { buildRigPrompts, dropExampleText } from './catalogPrompt'
 import { asksForSeveralAmps, missingFromRig } from './requestCheck'
-import { repairChannels } from './rigChannels'
+import { repairRig } from './rigChannels'
 
 export interface RigPrompts {
   system: string
@@ -27,7 +27,7 @@ export async function designRig(
   const prompts = buildRigPrompts(params)
   const read = (reply: string): Draft => {
     const { blueprint: written, warnings } = parseRigBlueprint(reply)
-    const blueprint = dropExampleText(repairChannels(written, params.prompt))
+    const blueprint = dropExampleText(repairRig(written, params.prompt))
     return {
       blueprint,
       warnings,

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { RigBlueprint } from './blueprint'
-import { ampsByScene, asksForSeveralAmps, missingFromRig } from './requestCheck'
+import { ampsByScene, asksForSeveralAmps, effectsByScene, missingFromRig } from './requestCheck'
 
 const rig = (
   amp: string,
@@ -85,4 +85,42 @@ it('counts an amp that no scene plays as missing', () => {
     scenes: [{ name: '1', on: ['amp'] }],
   }
   expect(missingFromRig('5150 and a Vox', unheard)).toEqual(['Vox'])
+})
+
+describe('effectsByScene', () => {
+  const names = ['Clean', 'Crunch', 'Lead']
+  const ALL = [0, 1, 2]
+  it.each<[string, [effect: string, scenes: number[], only?: true][]]>([
+    ['Plexi for the crunch and the lead, with delay only on the lead', [['delay', [2], true]]],
+    [
+      'compressor and reverb for scene 1, slapback for scene 2',
+      [
+        ['reverb', [0]],
+        ['compressor', [0]],
+        ['delay', [1]],
+      ],
+    ],
+    ['a 5150 with delay for scene 1 and a Marshall for scene 2', [['delay', [0]]]],
+    ['delay in scenes 2 and 3', [['delay', [1, 2]]]],
+    ['chorus on scene 1 only', [['chorus', [0], true]]],
+    [
+      '80s tone with chorus and delay',
+      [
+        ['delay', ALL],
+        ['chorus', ALL],
+      ],
+    ],
+    ['a Fender Twin Reverb', []],
+    // What is not wanted, or can't be told, is the model's to decide.
+    ['no chorus or delay in scene 1', []],
+    ['delay on everything except scene 1', []],
+    ['turn the delay off in scene 2', []],
+    ['remove the delay', []],
+    ['three scenes with chorus', []],
+    ['delay for scene 9', []],
+  ])('%s', (request, wanted) => {
+    expect(effectsByScene(request, names).map((e) => [e.kinds[0], e.scenes, e.only])).toEqual(
+      wanted.map(([effect, scenes, only]) => [effect, scenes, Boolean(only)]),
+    )
+  })
 })

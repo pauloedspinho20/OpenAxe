@@ -9,7 +9,7 @@ import {
   type RigBlueprint,
 } from './blueprint'
 import type { CompiledBlockResolution } from './blueprintToPreset'
-import { ampMakers, ampsByScene } from './requestCheck'
+import { ampMakers, ampsByScene, effectsByScene } from './requestCheck'
 
 type AssetOverrides = Record<string, { id: string; name: string }>
 
@@ -189,7 +189,7 @@ function foldRepeatedAmps(rig: RigBlueprint): RigBlueprint {
  * Puts the amp a request names for a scene on that scene, whatever the model chose. An amp the
  * rig lacks gets a free channel. With paths, amps can play together, so those are left alone.
  */
-function followRequest(rig: RigBlueprint, request: string): RigBlueprint {
+function followAmps(rig: RigBlueprint, request: string): RigBlueprint {
   const amps = rig.blocks.filter(isAmp)
   if (rig.paths || amps.length !== 1) return rig
   const [amp] = amps as [BlueprintBlock]
@@ -222,6 +222,42 @@ function followRequest(rig: RigBlueprint, request: string): RigBlueprint {
     scenes,
     blocks: rig.blocks.map((b) => (b === amp ? { ...rest, channelQueries: queries } : b)),
   }
+}
+
+/**
+ * Models also add an effect and then turn it on in no scene, or not in the one it was meant for.
+ * Turns it on where the request wants it, and off elsewhere if it says "only". With paths, a
+ * scene can also mute the path, so those are left alone.
+ */
+function followEffects(rig: RigBlueprint, request: string): RigBlueprint {
+  if (rig.paths) return rig
+  let { scenes } = rig
+  const wanted = effectsByScene(
+    request,
+    scenes.map((s) => s.name),
+  )
+  const turn = (i: number, change: (on: string[]) => string[]) => {
+    scenes = scenes.map((s, at) => (at === i ? { ...s, on: change(s.on) } : s))
+  }
+  // Off first: another part of the request can still ask for it.
+  for (const { kinds, scenes: where, only } of wanted) {
+    if (!only) continue
+    // A Space block can be there for its other half.
+    const ids = rig.blocks
+      .filter((b) => b.kind !== 'space' && kinds.includes(b.kind))
+      .map((b) => b.id)
+    for (const i of scenes.keys()) {
+      if (!where.includes(i)) turn(i, (on) => on.filter((id) => !ids.includes(id)))
+    }
+  }
+  for (const { kinds, scenes: where } of wanted) {
+    const ids = rig.blocks.filter((b) => kinds.includes(b.kind)).map((b) => b.id)
+    if (ids.length === 0) continue
+    for (const i of where) {
+      turn(i, (on) => (ids.some((id) => on.includes(id)) ? on : [...on, ids[0]!]))
+    }
+  }
+  return { ...rig, scenes }
 }
 
 /**
@@ -309,6 +345,8 @@ function matchScenesToChannels(rig: RigBlueprint): RigBlueprint {
   return { ...rig, scenes }
 }
 
-/** Puts right what a model gets wrong about channels, where its meaning is clear. */
-export const repairChannels = (rig: RigBlueprint, request = ''): RigBlueprint =>
-  followRequest(matchScenesToChannels(mergeAlternateAmps(foldRepeatedAmps(rig))), request)
+/** Puts right what a model gets wrong about channels and scenes, where the meaning is clear. */
+export function repairRig(rig: RigBlueprint, request = ''): RigBlueprint {
+  const matched = matchScenesToChannels(mergeAlternateAmps(foldRepeatedAmps(rig)))
+  return followEffects(followAmps(matched, request), request)
+}

@@ -63,6 +63,22 @@ function ampName(phrase: string): string {
     .slice(0, 80)
 }
 
+/** "scenes 2 and 3" as "scene 2 scene 3", so that each number is next to the word. */
+const spellOutScenes = (text: string): string =>
+  text.replace(/\bscenes?\s+(\d)\s*(?:and|&|,)\s*(?:scene\s+)?(\d)\b/gi, 'scene $1 scene $2')
+
+/** The scenes a phrase is about, from 0: by number, or else by a name like "lead". */
+function scenesNamed(phrase: string, sceneNames: readonly string[]): number[] {
+  const numbers = [...phrase.matchAll(/\bscene\s+(\w+)/gi)].map(([, word]) => sceneNumber(word!))
+  if (numbers.length > 0) {
+    return numbers.map((n) => n - 1).filter((i) => i >= 0 && i < sceneNames.length)
+  }
+  const roles = (phrase.match(ROLES) ?? []).map((role) => role.toLowerCase())
+  return sceneNames.flatMap((name, i) =>
+    roles.some((role) => name.toLowerCase().split(/\W+/).includes(role)) ? [i] : [],
+  )
+}
+
 /**
  * The amp a request names for each scene, by scene from 0: "a JCM 900 for scene 2", or "a Plexi
  * for the crunch" when a scene has that name. Leaves out what can be read in two ways.
@@ -73,23 +89,13 @@ export function ampsByScene(
 ): Map<number, { maker: string; gear: string }> {
   const found = new Map<number, { maker: string; gear: string }>()
   const unclear = new Set<number>()
-  const phrases = wantedText(request)
-    .replace(/\bscenes?\s+(\d)\s*(?:and|&|,)\s*(?:scene\s+)?(\d)\b/gi, 'scene $1 scene $2')
+  const phrases = spellOutScenes(wantedText(request))
     .split(/[,;.\n]+/)
     .flatMap((part) => (ampMakers(part).length > 1 ? part.split(/\band\b/i) : [part]))
   for (const phrase of phrases) {
     const makers = ampMakers(phrase)
     if (makers.length !== 1) continue
-    const numbers = [...phrase.matchAll(/\bscene\s+(\w+)/gi)].map(([, word]) => sceneNumber(word!))
-    const roles = (phrase.match(ROLES) ?? []).map((role) => role.toLowerCase())
-    const scenes =
-      numbers.length > 0
-        ? numbers.map((n) => n - 1)
-        : sceneNames.flatMap((name, i) =>
-            roles.some((role) => name.toLowerCase().split(/\W+/).includes(role)) ? [i] : [],
-          )
-    for (const scene of scenes) {
-      if (scene < 0 || scene >= sceneNames.length) continue
+    for (const scene of scenesNamed(phrase, sceneNames)) {
       const before = found.get(scene)
       if (before && before.maker !== makers[0]) unclear.add(scene)
       found.set(scene, { maker: makers[0]!, gear: ampName(phrase) })
@@ -97,6 +103,54 @@ export function ampsByScene(
   }
   for (const scene of unclear) found.delete(scene)
   return found
+}
+
+/** Words that say where an effect is not wanted. Such a phrase is left to the model. */
+const NEGATION =
+  /\b(no|not|without|never|off|except|but|unless|remove|less|instead|mute|bypass|disable)\b|n't\b/i
+
+export interface EffectRequest {
+  kinds: readonly BlockKind[]
+  /** The scenes to hear it in, from 0. */
+  scenes: number[]
+  /** Whether it is for those scenes alone, as in "delay only on the lead". */
+  only: boolean
+}
+
+/**
+ * The effects a request names for some scenes, or for all of them when it says nothing about
+ * scenes. Leaves out what can be read in two ways.
+ */
+export function effectsByScene(request: string, sceneNames: readonly string[]): EffectRequest[] {
+  const text = spellOutScenes(request).replace(/\b(twin|deluxe) reverb\b/gi, '$1')
+  const isScene = (part: string) => scenesNamed(part, sceneNames).length > 0
+  const isGear = (part: string) =>
+    ampMakers(part).length > 0 || EFFECTS.some(([, pattern]) => pattern.test(part))
+  const phrases = text.split(/[,;.\n]+/).flatMap((sentence) =>
+    // "Delay for scene 1 and chorus for scene 2" is two, "delay and chorus for scene 1" is one.
+    sentence.split(/\band\b/i).reduce<string[]>((parts, part) => {
+      const last = parts.at(-1)
+      if (last === undefined || (isScene(last) && isScene(part) && isGear(part))) {
+        return [...parts, part]
+      }
+      return [...parts.slice(0, -1), `${last} and ${part}`]
+    }, []),
+  )
+  const found = phrases.flatMap((phrase): EffectRequest[] => {
+    const scenes = scenesNamed(phrase, sceneNames)
+    if (scenes.length === 0 || NEGATION.test(phrase)) return []
+    const only =
+      /\bonly\s+(on|in|for|during)\b/i.test(phrase) ||
+      /\b(scene \w+|clean|crunch|rhythm|lead|solo) only\b/i.test(phrase)
+    return EFFECTS.flatMap(([, pattern, kinds]) =>
+      pattern.test(phrase) ? [{ kinds, scenes, only }] : [],
+    )
+  })
+  if (found.length > 0 || /\bscenes?\b/i.test(request) || NEGATION.test(request)) return found
+  const all = sceneNames.map((_, i) => i)
+  return EFFECTS.flatMap(([, pattern, kinds]) =>
+    pattern.test(text) ? [{ kinds, scenes: all, only: false }] : [],
+  )
 }
 
 const NUMBER_WORDS = ['one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight']

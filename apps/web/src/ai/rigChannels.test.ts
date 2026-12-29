@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { presetFromJson, presetToJson } from '../presets/presetIO'
 import type { RigBlueprint } from './blueprint'
 import { compileBlueprintToPreset, isMissing } from './blueprintToPreset'
-import { keepOverrides, moveSceneToChannel, repairChannels, type ChannelEdit } from './rigChannels'
+import { keepOverrides, moveSceneToChannel, repairRig, type ChannelEdit } from './rigChannels'
 
 const compile = ({ blueprint, assetOverrides }: ChannelEdit) =>
   compileBlueprintToPreset(blueprint, [], {
@@ -89,7 +89,7 @@ describe('moveSceneToChannel', () => {
   })
 })
 
-describe('repairChannels', () => {
+describe('repairRig', () => {
   const amps = (on: string[][]): RigBlueprint => ({
     name: 'R',
     blocks: [
@@ -101,7 +101,7 @@ describe('repairChannels', () => {
   })
 
   it('makes amps that take turns channels of one block', () => {
-    const { blocks, scenes } = repairChannels(amps([['hi'], ['lo', 'dly'], ['hi', 'dly']]))
+    const { blocks, scenes } = repairRig(amps([['hi'], ['lo', 'dly'], ['hi', 'dly']]))
     expect(blocks.map((b) => b.id)).toEqual(['hi', 'dly'])
     expect(blocks[0]!.channelQueries).toEqual({ A: 'Peavey 5150', B: 'Fender Twin' })
     expect(scenes.map((s) => [s.on, s.channels?.hi, s.params?.hi])).toEqual([
@@ -113,7 +113,7 @@ describe('repairChannels', () => {
 
   it.each([[[['hi', 'lo'], ['lo']]], [[['hi'], ['hi', 'dly']]]])(
     'leaves amps alone that play together, or that no scene plays: %j',
-    (on) => expect(repairChannels(amps(on)).blocks).toHaveLength(3),
+    (on) => expect(repairRig(amps(on)).blocks).toHaveLength(3),
   )
 
   // What Qwen 2.5 1.5B wrote in the benchmark.
@@ -137,7 +137,7 @@ describe('repairChannels', () => {
         { name: '4', on: ['pedal'] },
       ],
     }
-    const { blocks, scenes } = repairChannels(rig)
+    const { blocks, scenes } = repairRig(rig)
     expect(blocks.map((b) => b.id)).toEqual(['amp-cab', 'pedal'])
     expect(scenes.map((s) => [s.on, s.channels?.['amp-cab']])).toEqual([
       [['amp-cab'], 'A'],
@@ -158,7 +158,7 @@ describe('repairChannels', () => {
       ],
       scenes: [{ name: 'S', on: ['a', 'b'] }],
     }
-    expect(repairChannels(rig, 'a JCM 900 for scene 1')).toEqual(rig)
+    expect(repairRig(rig, 'a JCM 900 for scene 1')).toEqual(rig)
   })
 
   it('puts the amps on the scenes the request names, and adds one that is missing', () => {
@@ -170,7 +170,7 @@ describe('repairChannels', () => {
         { name: '2', on: [] },
       ],
     }
-    const { blocks, scenes } = repairChannels(rig, 'use a Marshall JCM 900 in scene 2')
+    const { blocks, scenes } = repairRig(rig, 'use a Marshall JCM 900 in scene 2')
     expect(blocks[0]).toEqual({
       id: 'amp',
       kind: 'amp-cab',
@@ -180,7 +180,36 @@ describe('repairChannels', () => {
       [['amp'], undefined],
       [['amp'], 'B'],
     ])
-    expect(repairChannels(rig, 'Peavey 5150 with a delay in scene 2')).toEqual(rig)
+    expect(repairRig(rig, 'Peavey 5150 with a delay in scene 2')).toEqual(rig)
+  })
+
+  it('turns effects on in the scenes the request wants them in', () => {
+    const rig = (...on: string[][]): RigBlueprint => ({
+      name: 'R',
+      blocks: [
+        { id: 'amp', kind: 'amp-cab', assetQuery: 'Marshall Plexi' },
+        { id: 'delay', kind: 'delay' },
+        { id: 'grains', kind: 'granular-delay' },
+      ],
+      scenes: on.map((ids, i) => ({ name: ['Crunch', 'Lead'][i]!, on: ids })),
+    })
+    const on = (request: string, ...scenes: string[][]) =>
+      repairRig(rig(...scenes), request).scenes.map((s) => s.on)
+    // What Qwen 2.5 1.5B left off in the benchmark.
+    expect(on('with delay only on the lead', ['amp'], ['amp'])).toEqual([['amp'], ['amp', 'delay']])
+    expect(on('with delay only on the lead', ['amp', 'delay'], ['amp'])).toEqual([
+      ['amp'],
+      ['amp', 'delay'],
+    ])
+    // Without "only", the other scenes stay as they are, and one delay is enough.
+    expect(on('delay on the lead', ['amp', 'delay'], ['amp', 'grains'])).toEqual([
+      ['amp', 'delay'],
+      ['amp', 'grains'],
+    ])
+    expect(on('Plexi with a delay', ['amp'], ['amp'])).toEqual([
+      ['amp', 'delay'],
+      ['amp', 'delay'],
+    ])
   })
 
   it('gives each scene a channel when the model wrote one for each and chose none', () => {
@@ -192,9 +221,9 @@ describe('repairChannels', () => {
         { name: '2', on: ['amp'] },
       ],
     }
-    expect(repairChannels(rig).scenes.map((s) => s.channels?.amp)).toEqual(['A', 'B'])
+    expect(repairRig(rig).scenes.map((s) => s.channels?.amp)).toEqual(['A', 'B'])
     const one = { ...rig, scenes: [{ ...rig.scenes[0]!, channels: { amp: 'D' as const } }] }
-    expect(repairChannels(one).scenes[0]!.channels).toEqual({})
+    expect(repairRig(one).scenes[0]!.channels).toEqual({})
   })
 })
 
