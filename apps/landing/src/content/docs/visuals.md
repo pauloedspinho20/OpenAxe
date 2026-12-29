@@ -30,7 +30,7 @@ Pick a scene from the list on the left. Search it by name, creator or descriptio
 | Procedural Fire       | A campfire with coals, flames and sparks                               |
 | Physarum              | A slime-mould network carried by a swirling fluid                      |
 | Ferrofluid            | Spikes that rise and fall with your pitch                              |
-| Singularity           | A black hole with a lensed accretion disk and starfield                |
+| Event Horizon         | A black hole bending the light of its glowing disk and the stars       |
 | Cloud Lab             | Volumetric clouds with light shafts                                    |
 | Cinematic DoF         | Streams of light through a cinema lens with soft bokeh                 |
 | Phase Transition      | A sphere of water that freezes, cracks and shatters                    |

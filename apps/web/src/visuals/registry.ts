@@ -6,6 +6,7 @@ import { cymatics } from './scenes/cymatics/definition'
 import { digitalCore } from './scenes/digitalCore/definition'
 import { distilledCube } from './scenes/distilledCube/definition'
 import { fluidSim } from './scenes/fluidSim/definition'
+import { eventHorizon } from './scenes/eventHorizon/definition'
 import { ferrofluid } from './scenes/ferrofluid/definition'
 import { fractalStudio } from './scenes/fractalStudio/definition'
 import { glassFractal } from './scenes/glassFractal/definition'
@@ -22,7 +23,6 @@ import { physarum } from './scenes/physarum/definition'
 import { plasmaGlobe } from './scenes/plasmaGlobe/definition'
 import { proceduralFire } from './scenes/proceduralFire/definition'
 import { quantumCore } from './scenes/quantumCore/definition'
-import { singularity } from './scenes/singularity/definition'
 import type { SceneDefinition } from './types'
 
 /**
@@ -48,6 +48,8 @@ export const SCENES: readonly SceneDefinition[] = [
   armillary,
   glassFractal,
   kifsFractal,
+  // OpenAxe
+  eventHorizon,
   // Robert Leitl
   ferrofluid,
   phaseTransition,
@@ -58,7 +60,6 @@ export const SCENES: readonly SceneDefinition[] = [
   cinematicDof, // kajukabla
   proceduralFire, // Leon Lin
   cloudLab, // Lovis Odin
-  singularity, // MisterPrada
   fluidSim, // Pavel Dobryakov
   cymatics, // Sidmaz666
 ]

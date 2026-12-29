@@ -11,7 +11,7 @@ mockupAlt: 'The VISUALS view in a tablet browser: a glowing cube with the scene 
 mockupCaption: Visuals on an iPad, in the browser.
 highlights:
   - title: 25 scenes
-    text: Cymatics, Plasma Globe, Fluid Simulation, Procedural Fire, Ferrofluid, Singularity and more.
+    text: Cymatics, Plasma Globe, Fluid Simulation, Procedural Fire, Ferrofluid, Event Horizon and more.
   - title: Driven by your playing
     text: Volume, note onsets, pitch, vibrato, bends, brightness, grit and four frequency bands can each drive any scene setting.
   - title: Listen to the right signal

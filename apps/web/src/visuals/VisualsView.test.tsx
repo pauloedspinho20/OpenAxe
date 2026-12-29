@@ -168,8 +168,8 @@ describe('VisualsView', () => {
     fireEvent.change(search, { target: { value: 'black hole' } })
     const nav = screen.getByRole('navigation', { name: 'Visuals' })
     expect(within(nav).getAllByRole('button')).toHaveLength(1)
-    fireEvent.click(within(nav).getByRole('button', { name: 'Singularity' }))
-    expect(useVisualsStore.getState().sceneId).toBe('singularity')
+    fireEvent.click(within(nav).getByRole('button', { name: 'Event Horizon' }))
+    expect(useVisualsStore.getState().sceneId).toBe('event-horizon')
 
     fireEvent.change(search, { target: { value: 'zzz' } })
     expect(screen.getByText('No visuals match.')).toBeInTheDocument()
