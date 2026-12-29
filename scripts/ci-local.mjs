@@ -259,7 +259,8 @@ function main() {
           'exec',
           'playwright',
           'install',
-          '--with-deps',
+          // Needs root. The Linux image is non-root and already has them.
+          ...(process.env.OPENAXE_CI_BROWSER_DEPS_INSTALLED === '1' ? [] : ['--with-deps']),
           'chromium',
         ]) || false
       if (!browsers) return false
