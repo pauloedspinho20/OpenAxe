@@ -19,7 +19,7 @@
 #   the tag can't change under us. Dependabot (docker) proposes updates.
 # - Containers run as the image's own `ubuntu` user (UID 1000), not root. On a
 #   Linux host whose user has another UID, the /work mount is not writable.
-FROM ubuntu:24.04@sha256:541f4bc68ba6724c7bbf055e3f8e9fd1be134f690a5521a22e7904249ed82f09
+FROM ubuntu:26.04@sha256:a8417def3fc37c2d8cf513fe69ef871d415a45a27847779fae461c5047710edd
 
 ENV DEBIAN_FRONTEND=noninteractive
 
