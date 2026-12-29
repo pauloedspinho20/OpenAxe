@@ -70,7 +70,6 @@ export function CapturePicker({ capture, showChannel }: CapturePickerProps) {
       role="group"
       aria-label={showChannel ? `Capture on channel ${channel}` : 'Capture'}
     >
-      {showChannel && <h5 className={styles.channelTitle}>Channel {channel}</h5>}
       {match.query && <p className={styles.text}>Asked for: {match.query}</p>}
       <p className={styles.captureStatus}>
         <Led on color={match.source === 'local' ? 'statusGreen' : 'statusAmber'} />

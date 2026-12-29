@@ -116,7 +116,9 @@ export class WebLlmRigBackend implements RigAiBackend {
           { role: 'system', content: system },
           { role: 'user', content: user },
         ],
-        temperature: 0.35,
+        // The same request gives the same rig. Without a seed, WebLLM takes the time as one.
+        temperature: 0,
+        seed: 0,
         max_tokens: MAX_REPLY_TOKENS,
         response_format: { type: 'json_object', schema },
         stream: true,

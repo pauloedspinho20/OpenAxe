@@ -30,6 +30,13 @@ describe('buildRigPrompts', () => {
     expect(system).not.toContain('number 250')
   })
 
+  it('leaves out captures the request is not about, so a download does not change the rig', () => {
+    const prompt = 'Peavey 5150 with delay'
+    const before = buildRigPrompts({ prompt, library: [] })
+    expect(buildRigPrompts({ prompt, library: [capture('Vox AC30')] })).toEqual(before)
+    expect(buildRigPrompts({ prompt, library: [capture('My 5150')] })).not.toEqual(before)
+  })
+
   it('stays inside the context window with a long request, a big rig and a big library', () => {
     const previousBlueprint: RigBlueprint = {
       name: 'x'.repeat(60),
@@ -54,6 +61,7 @@ describe('buildRigPrompts', () => {
   it.each([
     ['split into 3 flows', true],
     ['Peavey 5150 with delay', false],
+    ['5150 for scene 1 and a Fender Twin for scene 2', false],
   ])('shows an example shaped like "%s", which parses cleanly', (prompt, parallel) => {
     const { system } = buildRigPrompts({ prompt, library: [] })
     const example = /Example output:\n(.*)/.exec(system)![1]!

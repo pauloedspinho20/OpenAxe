@@ -14,7 +14,7 @@ import {
 import { AI_MODEL_OPTIONS, BUILTIN_AI_OPTION, type AiModelTier } from '../../../ai/backend'
 import { useAiRigStore } from '../../../ai/aiStore'
 import type { RigBlueprint } from '../../../ai/blueprint'
-import { createAiPresetId } from '../../../ai/blueprintToPreset'
+import { createAiPresetId, isMissing } from '../../../ai/blueprintToPreset'
 import { bestDownload, rankCaptures } from '../../../ai/captureCandidates'
 import { downloadOf, searchKey, useCaptureStore } from '../../../ai/captureStore'
 import { useCaptureActivity } from '../../../capture/captureActivity'
@@ -169,10 +169,7 @@ export function AiRigDialog({ rig, context }: AiRigDialogProps) {
   const searches = useCaptureStore((s) => s.searches)
   const downloads = useCaptureStore((s) => s.downloads)
   const getting = useCaptureStore((s) => s.getting)
-  const missing = useMemo(
-    () => compiled?.resolutions.filter((r) => r.match.source !== 'local') ?? [],
-    [compiled],
-  )
+  const missing = useMemo(() => compiled?.resolutions.filter(isMissing) ?? [], [compiled])
   const capturesNeeded = missing.length
   const wanted = useMemo(
     () =>

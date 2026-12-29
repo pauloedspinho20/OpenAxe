@@ -11,11 +11,12 @@ import {
   type RetryReason,
   type RigAiBackend,
 } from './backend'
-import type { BlueprintPath, RigBlueprint } from './blueprint'
+import type { BlueprintPath, ChannelLetter, RigBlueprint } from './blueprint'
 import type { DesignStep } from './designProgress'
 import { compileBlueprintToPreset, type CompileBlueprintResult } from './blueprintToPreset'
 import { BuiltinAiRigBackend } from './builtinAiBackend'
 import { AI_TIER_STORAGE_KEY } from './modelCache'
+import { fixChannels, keepOverrides, moveSceneToChannel } from './rigChannels'
 import { WebLlmRigBackend } from './webllmBackend'
 
 /** What a running generation is doing. Set only by events from the model, never by a timer. */
@@ -104,6 +105,8 @@ export interface AiRigState {
   generate: (promptText: string, options?: { refine?: boolean }) => Promise<void>
   cancel: () => void
   setAssetOverride: (key: string, asset: { id: string; name: string }) => Promise<void>
+  /** Puts a block on another channel in one scene. An empty one starts as a copy. */
+  setSceneChannel: (blockId: string, channel: ChannelLetter, scene: number) => void
   /** Matches the rig again with the captures there are now. */
   refreshLibrary: () => Promise<void>
   /** Change what the AI designed. A later refine starts from the changed rig. */
@@ -262,15 +265,20 @@ export const useAiRigStore = create<AiRigState>((set, get) => ({
       // Read again: captures can be downloaded, or deleted, while the model works.
       await readLibrary()
       if (controller.signal.aborted) return
-      const overrideMap = new Map(Object.entries(isRefine ? get().assetOverrides : {}))
+      // A capture chosen by hand gives way when the change asks for other gear.
+      const assetOverrides =
+        isRefine && prevBlueprint
+          ? keepOverrides(get().assetOverrides, prevBlueprint, res.blueprint)
+          : {}
       const compiled = compileBlueprintToPreset(res.blueprint, get().library, {
-        assetOverrides: overrideMap,
+        assetOverrides: new Map(Object.entries(assetOverrides)),
       })
 
       set({
         status: 'ready',
         activity: null,
         blueprint: res.blueprint,
+        assetOverrides,
         compiled,
         warnings: [...res.warnings, ...compiled.warnings],
         cachedByTier: { ...get().cachedByTier, [tier]: true },
@@ -307,16 +315,33 @@ export const useAiRigStore = create<AiRigState>((set, get) => ({
   },
 
   async setAssetOverride(key, asset) {
-    const nextOverrides = { ...get().assetOverrides, [key]: asset }
-    const blueprint = get().blueprint
+    const { blueprint, compiled, assetOverrides } = get()
     if (!blueprint) {
-      set({ assetOverrides: nextOverrides })
+      set({ assetOverrides: { ...assetOverrides, [key]: asset } })
       return
     }
+    const resolutions = compiled?.resolutions ?? []
+    const shared = resolutions.find((r) => r.copyOf && `${r.blockId}:${r.channel}` === key)
+    const edit = shared
+      ? fixChannels({ blueprint, assetOverrides }, resolutions, shared.blockId)
+      : { blueprint, assetOverrides }
     // Before the wait, so that a second choice made during it builds on this one.
-    set({ assetOverrides: nextOverrides })
+    set({ ...edit, assetOverrides: { ...edit.assetOverrides, [key]: asset } })
     await readLibrary()
     set(recompile(get()))
+  },
+
+  setSceneChannel(blockId, channel, scene) {
+    const { blueprint, compiled, assetOverrides } = get()
+    if (!blueprint || !compiled) return
+    const edit = moveSceneToChannel(
+      { blueprint, assetOverrides },
+      compiled.resolutions,
+      blockId,
+      scene,
+      channel,
+    )
+    set({ ...edit, ...recompile({ ...get(), ...edit }) })
   },
 
   async refreshLibrary() {

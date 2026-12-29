@@ -4,6 +4,7 @@ import { findFactoryPreset, type CompileBlueprintResult } from '../../../ai/blue
 import type { RigBlueprint } from '../../../ai/blueprint'
 import { getFactoryBlockPresets } from '../../../blockPresets/factoryBlockPresets'
 import { CapturePicker } from './CapturePicker'
+import { ChannelPicker } from './ChannelPicker'
 import { mutedPaths, type RigBlock } from './rigBlocks'
 import styles from './AiRigDialog.module.css'
 
@@ -27,14 +28,24 @@ export function RigBlockPanel(props: RigBlockPanelProps) {
   if (block.id === compiled.paths?.mixerId) return <PathLevels {...props} />
 
   const captures = compiled.resolutions.filter((r) => r.blockId === block.id)
-  if (captures.length > 0) {
-    return captures.map((capture) => (
-      <CapturePicker
-        key={`${block.id}:${capture.channel}`}
-        capture={capture}
-        showChannel={captures.length > 1}
-      />
-    ))
+  const current = captures.find((r) => r.scenes.includes(scene))
+  if (current) {
+    return (
+      <>
+        <ChannelPicker
+          captures={captures}
+          current={current}
+          scene={scene}
+          sceneCount={blueprint.scenes.length}
+        />
+        <CapturePicker
+          // A refine can ask for other gear on the same channel, which is a new search.
+          key={`${block.id}:${current.channel}:${current.match.query}`}
+          capture={current}
+          showChannel={captures.length > 1}
+        />
+      </>
+    )
   }
   return <PresetPicker rig={rig} blueprint={blueprint} scene={scene} />
 }

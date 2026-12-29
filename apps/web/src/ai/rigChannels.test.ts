@@ -1,0 +1,142 @@
+import { describe, expect, it } from 'vitest'
+import { presetFromJson, presetToJson } from '../presets/presetIO'
+import type { RigBlueprint } from './blueprint'
+import { compileBlueprintToPreset, isMissing } from './blueprintToPreset'
+import { keepOverrides, moveSceneToChannel, repairChannels, type ChannelEdit } from './rigChannels'
+
+const compile = ({ blueprint, assetOverrides }: ChannelEdit) =>
+  compileBlueprintToPreset(blueprint, [], {
+    id: 'x',
+    now: 1,
+    assetOverrides: new Map(Object.entries(assetOverrides)),
+  })
+const move = (edit: ChannelEdit, scene: number, letter: 'A' | 'B' | 'C' | 'D') =>
+  moveSceneToChannel(edit, compile(edit).resolutions, 'amp', scene, letter)
+/** What each scene plays on the amp after a save: its channel, model and input level. */
+const played = (edit: ChannelEdit) => {
+  const saved = presetFromJson(presetToJson(compile(edit).preset))
+  const amp = saved.blocks.find((b) => b.id === 'amp')!
+  return edit.blueprint.scenes.map((_, i) => {
+    const channel = saved.scenes![i]!.blocks.amp!.channel!
+    const { modelId, params } = amp.channels![channel]!
+    return ['ABCD'[channel], modelId, params.input_level]
+  })
+}
+
+const rig = (...inputs: (number | undefined)[]): ChannelEdit => ({
+  blueprint: {
+    name: 'R',
+    blocks: [{ id: 'amp', kind: 'amp-cab', assetQuery: 'Peavey 5150' }],
+    scenes: inputs.map((input, i) => ({
+      name: `S${i + 1}`,
+      on: ['amp'],
+      ...(input !== undefined && { params: { amp: { input_level: input } } }),
+    })),
+  },
+  assetOverrides: { 'amp:A': { id: 'five', name: '5150' } },
+})
+const withAsset = (edit: ChannelEdit, letter: string, id: string): ChannelEdit => ({
+  ...edit,
+  assetOverrides: { ...edit.assetOverrides, [`amp:${letter}`]: { id, name: id } },
+})
+
+describe('moveSceneToChannel', () => {
+  it('gives each of four scenes an amp of its own', () => {
+    let edit = rig(undefined, undefined, undefined, undefined)
+    edit = withAsset(move(edit, 1, 'B'), 'B', 'jcm')
+    edit = withAsset(move(edit, 2, 'C'), 'C', 'twin')
+    edit = withAsset(move(edit, 3, 'D'), 'D', 'vox')
+    expect(played(edit)).toEqual([
+      ['A', 'five', 1],
+      ['B', 'jcm', 1],
+      ['C', 'twin', 1],
+      ['D', 'vox', 1],
+    ])
+  })
+
+  it('starts an empty channel as a copy, and leaves the scenes on others alone', () => {
+    // Scene 2 has its own settings, so the compiler already put it on B.
+    const edit = move(rig(undefined, 1.5, undefined), 2, 'C')
+    expect(played(edit)).toEqual([
+      ['A', 'five', 1],
+      ['B', 'five', 1.5],
+      ['C', 'five', 1],
+    ])
+  })
+
+  it('brings the settings of a channel that is in use, and goes back', () => {
+    const joined = move(rig(undefined, 1.5), 0, 'B')
+    expect(played(joined)).toEqual([
+      ['B', 'five', 1.5],
+      ['B', 'five', 1.5],
+    ])
+    expect(played(move(joined, 0, 'A'))).toEqual([
+      ['A', 'five', 1],
+      ['B', 'five', 1.5],
+    ])
+  })
+
+  it('does not ask for a capture on a channel no scene uses, or twice for a shared one', () => {
+    const none = { ...rig(undefined, 1.5), assetOverrides: {} }
+    expect(compile(none).resolutions.map((r) => [r.channel, r.copyOf, r.scenes])).toEqual([
+      ['A', undefined, [0]],
+      ['B', 'A', [1]],
+    ])
+    expect(compile(none).resolutions.filter(isMissing)).toHaveLength(1)
+    const left = move(move({ ...rig(undefined), assetOverrides: {} }, 0, 'B'), 0, 'A')
+    expect(compile(left).resolutions).toHaveLength(2)
+    expect(compile(left).resolutions.filter(isMissing)).toHaveLength(1)
+  })
+})
+
+describe('repairChannels', () => {
+  const amps = (on: string[][]): RigBlueprint => ({
+    name: 'R',
+    blocks: [
+      { id: 'hi', kind: 'amp-cab', assetQuery: 'Peavey 5150', params: { input_level: 1.2 } },
+      { id: 'lo', kind: 'amp-cab', assetQuery: 'Fender Twin' },
+      { id: 'dly', kind: 'delay' },
+    ],
+    scenes: on.map((ids, i) => ({ name: `S${i}`, on: ids })),
+  })
+
+  it('makes amps that take turns channels of one block', () => {
+    const { blocks, scenes } = repairChannels(amps([['hi'], ['lo', 'dly'], ['hi', 'dly']]))
+    expect(blocks.map((b) => b.id)).toEqual(['hi', 'dly'])
+    expect(blocks[0]!.channelQueries).toEqual({ A: 'Peavey 5150', B: 'Fender Twin' })
+    expect(scenes.map((s) => [s.on, s.channels?.hi, s.params?.hi])).toEqual([
+      [['hi'], 'A', { input_level: 1.2 }],
+      [['hi', 'dly'], 'B', undefined],
+      [['hi', 'dly'], 'A', { input_level: 1.2 }],
+    ])
+  })
+
+  it.each([[[['hi', 'lo'], ['lo']]], [[['hi'], ['hi', 'dly']]]])(
+    'leaves amps alone that play together, or that no scene plays: %j',
+    (on) => expect(repairChannels(amps(on)).blocks).toHaveLength(3),
+  )
+
+  it('gives each scene a channel when the model wrote one for each and chose none', () => {
+    const rig: RigBlueprint = {
+      name: 'R',
+      blocks: [{ id: 'amp', kind: 'amp', channelQueries: { A: '5150', B: 'Twin' } }],
+      scenes: [
+        { name: '1', on: ['amp'] },
+        { name: '2', on: ['amp'] },
+      ],
+    }
+    expect(repairChannels(rig).scenes.map((s) => s.channels?.amp)).toEqual(['A', 'B'])
+    const one = { ...rig, scenes: [{ ...rig.scenes[0]!, channels: { amp: 'D' as const } }] }
+    expect(repairChannels(one).scenes[0]!.channels).toEqual({})
+  })
+})
+
+it('keeps a capture chosen by hand after a refine only while the gear asked for is the same', () => {
+  const { blueprint, assetOverrides } = rig(undefined)
+  const changed = {
+    ...blueprint,
+    blocks: [{ ...blueprint.blocks[0]!, assetQuery: 'Marshall JCM 900' }],
+  }
+  expect(keepOverrides(assetOverrides, blueprint, blueprint)).toEqual(assetOverrides)
+  expect(keepOverrides(assetOverrides, blueprint, changed)).toEqual({})
+})

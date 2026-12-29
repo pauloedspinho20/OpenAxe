@@ -433,6 +433,44 @@ describe('AiRigDialog', () => {
     expect(await pedal.findByText('Using My TS9')).toBeInTheDocument()
   })
 
+  it('puts another capture on a channel of its own for one scene', async () => {
+    vi.mocked(searchTone3000ForQuery).mockResolvedValue([
+      { ...tone(9, 'JCM 900 stack'), gear: 'amp-cab' } as Tone,
+    ])
+    await review()
+    const rig = within(screen.getByRole('group', { name: 'Generated rig' }))
+    fireEvent.click(rig.getByRole('button', { name: /^Amp/ }))
+    const amp = within(screen.getByRole('region', { name: /^Amp.* settings/ }))
+    fireEvent.click(amp.getByRole('button', { name: 'Use: Full Rig Peavey 5150 + Mesa 4x12' }))
+    const first = (await amp.findByText(/^Using/)).textContent
+
+    fireEvent.click(screen.getByRole('radio', { name: /2 Lead/ }))
+    fireEvent.click(amp.getByRole('radio', { name: 'Channel B, empty, starts as a copy of A' }))
+    expect(amp.getByText(first!)).toBeInTheDocument()
+    fireEvent.change(amp.getByRole('textbox', { name: 'Search TONE3000' }), {
+      target: { value: 'JCM 900' },
+    })
+    fireEvent.click(amp.getByRole('button', { name: 'Search' }))
+    fireEvent.click(await amp.findByRole('button', { name: 'Use: JCM 900 stack' }))
+    expect(await amp.findByText('Using JCM 900 stack')).toBeInTheDocument()
+    expect(amp.getByText('Channel B: Scene 2')).toBeInTheDocument()
+
+    fireEvent.click(screen.getByRole('radio', { name: /1 Rhythm/ }))
+    expect(amp.getByText(first!)).toBeInTheDocument()
+    const block = useAiRigStore.getState().compiled!.preset.blocks.find((b) => b.id === 'amp')!
+    expect(block.channels!.filter(Boolean)).toHaveLength(2)
+    expect(block.channels![0]!.modelId).not.toBe(block.channels![1]!.modelId)
+  })
+
+  it('searches for the new gear after a refine changes it', async () => {
+    const pedal = await review(UNKNOWN_GEAR)
+    expect(pedal.getByRole('textbox')).toHaveValue('Darkglass B7K')
+    setAiBackendsForTest({ webllm: createMockBackend(['Klon Centaur', 'Zorblax 9']) })
+    await act(() => useAiRigStore.getState().generate('use a klon', { refine: true }))
+    const after = within(screen.getByRole('region', { name: 'Pedal settings' }))
+    expect(after.getByRole('textbox')).toHaveValue('Klon Centaur')
+  })
+
   it('shows the model on one line once it is downloaded', () => {
     const { rerender } = render(<AiRigDialog rig={null} context={null} />)
     expect(screen.getByLabelText('AI model', { selector: 'button, select' })).toBeInTheDocument()
