@@ -1,6 +1,7 @@
 import { useCallback, useState } from 'react'
 import {
   downloadFactoryPack,
+  type FactoryDownloadProgress,
   type FactoryDownloadSummary,
 } from '../../../../factory/factoryDownload'
 import { refreshBanks, setFactorySetupDone } from '../../../../factory/factorySetup'
@@ -14,7 +15,7 @@ import { Tone3000Library } from '../../../../tone3000/library'
 
 export interface Tone3000Jobs {
   factoryBusy: boolean
-  factoryProgress: { done: number; total: number } | null
+  factoryProgress: FactoryDownloadProgress | null
   factorySummary: FactoryDownloadSummary | null
   factoryError: string | null
   downloadFactory: () => Promise<void>
@@ -42,9 +43,7 @@ export interface Tone3000Jobs {
  */
 export function useTone3000Jobs(onCacheChanged: () => void): Tone3000Jobs {
   const [factoryBusy, setFactoryBusy] = useState(false)
-  const [factoryProgress, setFactoryProgress] = useState<{ done: number; total: number } | null>(
-    null,
-  )
+  const [factoryProgress, setFactoryProgress] = useState<FactoryDownloadProgress | null>(null)
   const [factorySummary, setFactorySummary] = useState<FactoryDownloadSummary | null>(null)
   const [factoryError, setFactoryError] = useState<string | null>(null)
   const [accountScope, setAccountScope] = useState<AccountImportScope>('all')
@@ -59,9 +58,7 @@ export function useTone3000Jobs(onCacheChanged: () => void): Tone3000Jobs {
     setFactoryError(null)
     setFactorySummary(null)
     try {
-      const result = await downloadFactoryPack((p) =>
-        setFactoryProgress({ done: p.done, total: p.total }),
-      )
+      const result = await downloadFactoryPack(setFactoryProgress)
       setFactorySummary(result)
       // Mark first-run setup handled and re-read both banks in place, so the
       // newly placed presets and scene appear without a reload — the same

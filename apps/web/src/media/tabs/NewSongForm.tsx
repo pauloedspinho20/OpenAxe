@@ -116,12 +116,7 @@ export function NewSongForm({ onDone }: { onDone: (created?: boolean) => void })
         </Select>
       </label>
       <div className={tabStyles.paletteGroup}>
-        <HardwareButton
-          type="submit"
-          variant="accent"
-          label={busy ? 'Creating' : 'Create'}
-          disabled={busy}
-        />
+        <HardwareButton type="submit" variant="accent" label="Create" loading={busy} />
         <HardwareButton label="Cancel" onClick={() => onDone(false)} />
       </div>
     </form>

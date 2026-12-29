@@ -369,7 +369,10 @@ async function clearRigStores(): Promise<void> {
  * immediately after (every store-backed hook/zustand cache hydrates once at
  * boot; there's no live re-hydration path for an external bulk write).
  */
-export async function importDataBundle(bundle: DataBundle): Promise<void> {
+export async function importDataBundle(
+  bundle: DataBundle,
+  onProgress?: (filesDone: number, files: number) => void,
+): Promise<void> {
   // Cancel any pending debounced saves and mark the in-memory banks unhydrated
   // so neither a timer firing mid-import nor the `pagehide` event on reload
   // can overwrite the imported banks with stale pre-import state.
@@ -382,7 +385,8 @@ export async function importDataBundle(bundle: DataBundle): Promise<void> {
   await kvClear(STORE_LIBRARY)
   await clearRigStores()
 
-  for (const asset of bundle.assets) {
+  for (const [index, asset] of bundle.assets.entries()) {
+    onProgress?.(index, bundle.assets.length)
     await putCachedAsset(asset.id, base64ToBlob(asset.base64, asset.type))
   }
   for (const preset of bundle.presets) await savePreset(preset)

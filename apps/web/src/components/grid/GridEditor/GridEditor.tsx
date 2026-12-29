@@ -18,7 +18,7 @@ import {
 import type { BlockKind } from '../../../engine/blocks/Block'
 import { BlockCard, REMOVE_TARGET_ATTR, type BlockDragInfo } from '../BlockCard/BlockCard'
 import { BlockPalette, type PaletteDragInfo } from '../BlockPalette/BlockPalette'
-import { CableLayer, type DragPreview } from '../CableLayer/CableLayer'
+import { CABLE_ROOT_ATTR, CableLayer, type DragPreview } from '../CableLayer/CableLayer'
 import { AddBlockMenu } from '../AddBlockMenu/AddBlockMenu'
 import { InputDeviceDialog } from '../InputDeviceDialog/InputDeviceDialog'
 import { OutputDeviceDialog } from '../OutputDeviceDialog/OutputDeviceDialog'
@@ -528,7 +528,7 @@ export function GridEditor({
         onPointerUp={handlePointerUp}
         onClick={handleWrapClick}
       >
-        <div className={styles.boardInner}>
+        <div className={styles.boardInner} {...{ [CABLE_ROOT_ATTR]: '' }}>
           <CableLayer
             edges={edges}
             recomputeKey={cableRecomputeKey}

@@ -82,6 +82,9 @@ describe('NamModelDetails', () => {
     expect(block.setBypass).toHaveBeenCalledWith(true)
     expect(useGraphStore.getState().blocks.find((b) => b.id === 'amp-1')?.bypass).toBe(true)
 
+    fireEvent.click(screen.getByRole('button', { name: 'Match the loudness of captures' }))
+    expect(useGraphStore.getState().blocks[0]!.params).toEqual({ match_level: 1 })
+
     const enableBtn = screen.getByRole('button', { name: 'Enable Amp' })
     expect(enableBtn).toHaveAttribute('aria-pressed', 'false')
   })
@@ -216,7 +219,7 @@ describe('NamModelDetails', () => {
       await screen.findByText('GA-9 Vol2 EdgeOfBreakup VeryLongModelFilenameWithoutSpaces'),
     ).toBeInTheDocument()
     expect(screen.getByText('standard · A2')).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Download' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: /^Download GA-9/ })).toBeInTheDocument()
   })
 
   describe('Load', () => {

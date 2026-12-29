@@ -4,6 +4,7 @@ import {
   Drawer,
   HardwareButton,
   InputField,
+  LoadingState,
   PlusIcon,
   Select,
   Stepper,
@@ -270,8 +271,8 @@ export function MediaCenter({
         <div className={styles.sideActions} data-tour="media-import">
           <HardwareButton
             size="small"
-            label={busy ? 'Importing' : 'Import'}
-            disabled={busy}
+            label="Import"
+            loading={busy}
             onClick={() => fileRef.current?.click()}
           />
           {!isMobile && (
@@ -595,7 +596,9 @@ export function MediaCenter({
             />
           ))}
         {view === 'tabs' && active?.kind === 'score' && (
-          <Suspense fallback={<div className={styles.loading}>Loading tab editor</div>}>
+          <Suspense
+            fallback={<LoadingState className={styles.loading} message="Opening the tab editor" />}
+          >
             <TabWorkspace
               key={active.id}
               item={active}

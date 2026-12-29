@@ -192,8 +192,8 @@ export function PowerGate({
           {auth.status === 'anonymous' && (
             <HardwareButton
               size="large"
-              label={auth.pendingFlow ? 'Connecting' : tone3000Text}
-              disabled={auth.pendingFlow}
+              label={tone3000Text}
+              loading={auth.pendingFlow}
               onClick={() => void auth.connect()}
             />
           )}
@@ -304,7 +304,7 @@ export function PowerGate({
           <HardwareButton
             label="Retry"
             onClick={() => onPowerOn()}
-            disabled={starting}
+            loading={starting}
             size="large"
           />
         ) : (
@@ -313,11 +313,11 @@ export function PowerGate({
                 button starts muted and the small one is the way to start
                 live - the two swap roles rather than adding a third. */}
             <HardwareButton
-              label={starting ? 'Starting' : 'POWER ON'}
+              label="POWER ON"
               iconOnly
               icon={<PowerIcon />}
               onClick={powerOnMuted ? startMuted : startLive}
-              disabled={starting}
+              loading={starting}
               size="large"
               title={
                 powerOnMuted

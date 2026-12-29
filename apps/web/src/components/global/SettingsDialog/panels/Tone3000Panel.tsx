@@ -2,8 +2,14 @@ import { useState } from 'react'
 import { useTone3000Auth } from '../../../../tone3000/authStore'
 import { FACTORY_PACK } from '../../../../factory/factoryPack'
 import type { AccountImportScope } from '../../../../tone3000/accountImport'
+import {
+  accountImportCount,
+  describeAccountImport,
+  describeFactoryDownload,
+} from '../../../../tone3000/importLoading'
 import { FactoryPackDisclosure } from '../../FactorySetupDialog/FactoryPackDisclosure'
-import { HardwareButton, Select } from '@openaxe/ui'
+import { HardwareButton, HardwareSwitch, Select } from '@openaxe/ui'
+import { useSettingsStore } from '../../../../state/settingsStore'
 import { PanelMessages } from './PanelMessages'
 import type { Tone3000Jobs } from './useTone3000Jobs'
 import styles from '../SettingsDialog.module.css'
@@ -11,6 +17,8 @@ import styles from '../SettingsDialog.module.css'
 /** Tone3000 account connection, the factory pack, and bulk account import. */
 export function Tone3000Panel({ jobs }: { jobs: Tone3000Jobs }) {
   const auth = useTone3000Auth()
+  const aiToneSearch = useSettingsStore((s) => s.aiToneSearch)
+  const setAiToneSearch = useSettingsStore((s) => s.setAiToneSearch)
   const [factoryConfirming, setFactoryConfirming] = useState(false)
   const {
     factoryBusy,
@@ -41,6 +49,23 @@ export function Tone3000Panel({ jobs }: { jobs: Tone3000Jobs }) {
         </div>
       </section>
 
+      <section className={styles.section}>
+        <span className={`label ${styles.sectionLabel}`}>AI Rig Builder</span>
+        <div className={styles.row}>
+          <HardwareSwitch
+            label="Search for captures automatically"
+            labelPosition="left"
+            checked={aiToneSearch === true}
+            onChange={setAiToneSearch}
+          />
+        </div>
+        <p className={styles.sectionHint}>
+          {aiToneSearch
+            ? 'When a rig needs captures, the builder looks in your own TONE3000 lists, then searches the catalog, by itself. Only the names of the gear are sent.'
+            : 'The builder searches TONE3000 only when you click Search on a block.'}
+        </p>
+      </section>
+
       {/* Factory pack — the curated starter rig, downloadable after first run.
           It is offered in the first-run dialog, but that dialog is shown once
           and never again, so skipping it (or clearing data later) used to
@@ -54,17 +79,18 @@ export function Tone3000Panel({ jobs }: { jobs: Tone3000Jobs }) {
         </p>
         <div className={styles.actions}>
           <HardwareButton
-            label={
-              factoryProgress
-                ? `Downloading ${factoryProgress.done}/${factoryProgress.total}`
-                : 'Download Factory Pack'
-            }
-            disabled={
-              factoryBusy || auth.status !== 'connected' || FACTORY_PACK.models.length === 0
-            }
+            label="Download Factory Pack"
+            loading={factoryBusy}
+            disabled={auth.status !== 'connected' || FACTORY_PACK.models.length === 0}
             onClick={() => setFactoryConfirming(true)}
           />
         </div>
+        {factoryBusy && (
+          <p className={styles.sectionHint} role="status">
+            {describeFactoryDownload(factoryProgress)}
+            {factoryProgress && `, ${factoryProgress.done} of ${factoryProgress.total} files done`}
+          </p>
+        )}
         {auth.status !== 'connected' && (
           <p className={styles.sectionHint}>
             Connect your Tone3000 account above to download the pack.
@@ -134,26 +160,19 @@ export function Tone3000Panel({ jobs }: { jobs: Tone3000Jobs }) {
             <option value="created">My models</option>
           </Select>
           <HardwareButton
-            label={
-              accountProgress
-                ? `IMPORTING ${accountProgress.currentTone}/${accountProgress.totalTones}`
-                : 'IMPORT FROM TONE3000'
-            }
-            disabled={accountBusy || auth.status !== 'connected'}
+            label="IMPORT FROM TONE3000"
+            loading={accountBusy}
+            disabled={auth.status !== 'connected'}
             onClick={() => void jobs.importAccount()}
           />
         </div>
         {auth.status !== 'connected' && (
           <p className={styles.sectionHint}>Connect your Tone3000 account above to import.</p>
         )}
-        {accountProgress && (
-          <p className={styles.sectionHint}>
-            {accountProgress.status === 'fetching_models'
-              ? `Fetching models for ${accountProgress.toneTitle}`
-              : accountProgress.status === 'downloading'
-                ? `Downloading ${accountProgress.toneTitle}`
-                : `${accountProgress.toneTitle} — ${accountProgress.status}`}{' '}
-            {accountProgress.currentTone}/{accountProgress.totalTones} tones
+        {accountBusy && (
+          <p className={styles.sectionHint} role="status">
+            {describeAccountImport(accountProgress)}
+            {accountProgress && `. ${accountImportCount(accountProgress)}`}
           </p>
         )}
         {accountSummary && !accountProgress && (
