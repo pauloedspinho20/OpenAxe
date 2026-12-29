@@ -7,6 +7,19 @@ import {
 } from './catalogPrompt'
 import type { AiLoadProgress, GenerateRigParams, GenerateRigResult, RigAiBackend } from './backend'
 
+/** WebLLM reports its stages only as text, e.g. "Fetching param cache[3/38]: 412MB fetched. 40% completed". */
+export function describeLoadReport(report: { progress: number; text: string }): AiLoadProgress {
+  const fetched = /(\d+)MB fetched/.exec(report.text)
+  if (fetched || report.text.startsWith('Start to fetch')) {
+    return {
+      phase: 'download',
+      progress: report.progress,
+      ...(fetched && { detail: `${fetched[1]} MB` }),
+    }
+  }
+  return { phase: 'gpu', progress: report.progress }
+}
+
 const IDLE_UNLOAD_MS = 2 * 60 * 1000
 
 /**
@@ -46,7 +59,7 @@ export class WebLlmRigBackend implements RigAiBackend {
     if (signal?.aborted) throw new DOMException('Aborted', 'AbortError')
 
     if (this.engine && this.loadedModelId === modelId) {
-      onProgress?.({ progress: 1, text: 'Model ready' })
+      onProgress?.({ phase: 'gpu', progress: 1 })
       return
     }
 
@@ -74,7 +87,7 @@ export class WebLlmRigBackend implements RigAiBackend {
       const engine = await Promise.race([
         webllm.CreateWebWorkerMLCEngine(worker, modelId, {
           initProgressCallback: (report) => {
-            onProgress?.({ progress: report.progress, text: report.text })
+            onProgress?.(describeLoadReport(report))
           },
         }),
         aborted,
@@ -135,6 +148,7 @@ export class WebLlmRigBackend implements RigAiBackend {
         return parseRigBlueprint(firstRaw)
       } catch (firstErr) {
         // Retry once with an explicit repair hint
+        params.onRetry?.()
         const retryRaw = await runOnce(
           `Your previous output was invalid (${firstErr instanceof Error ? firstErr.message : String(firstErr)}). Return ONLY valid RigBlueprint JSON.`,
         )

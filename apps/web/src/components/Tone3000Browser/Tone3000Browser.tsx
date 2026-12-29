@@ -34,6 +34,7 @@ import {
   OutlineButton,
   Pagination,
   Select,
+  Spinner,
 } from '@openaxe/ui'
 import { startTour } from '../../onboarding/tourRunner'
 import tone3000Logo from '../../assets/tone3000/tone3000-logo.svg'
@@ -731,7 +732,7 @@ export function Tone3000Browser({ target, context, rig = null }: Props) {
             </>
           ) : loading ? (
             <div className={styles.loadingWrapper} aria-busy="true" aria-live="polite">
-              <div className={styles.spinner} role="status" aria-label="Loading" />
+              <Spinner size="large" label="Loading tones" />
             </div>
           ) : (
             <>

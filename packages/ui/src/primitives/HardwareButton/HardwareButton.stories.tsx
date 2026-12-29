@@ -23,6 +23,8 @@ export const ActiveOn: Story = { args: { label: 'POWER', active: true, tone: 'on
 
 export const Disabled: Story = { args: { label: 'SAVE', disabled: true } }
 
+export const Loading: Story = { args: { label: 'IMPORT', loading: true } }
+
 export const Danger: Story = { args: { label: 'DELETE', variant: 'danger' } }
 
 export const DangerActive: Story = { args: { label: 'DELETE', variant: 'danger', active: true } }

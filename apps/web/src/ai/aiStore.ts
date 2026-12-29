@@ -1,3 +1,4 @@
+import { toast } from '@openaxe/ui'
 import { create } from 'zustand'
 import { Tone3000Library } from '../tone3000/library'
 import {
@@ -5,7 +6,6 @@ import {
   BUILTIN_AI_OPTION,
   detectAiCapabilities,
   type AiCapabilities,
-  type AiLoadProgress,
   type AiModelTier,
   type RigAiBackend,
 } from './backend'
@@ -14,6 +14,12 @@ import { compileBlueprintToPreset, type CompileBlueprintResult } from './bluepri
 import { BuiltinAiRigBackend } from './builtinAiBackend'
 import { AI_TIER_STORAGE_KEY } from './modelCache'
 import { WebLlmRigBackend } from './webllmBackend'
+
+/** What a running generation is doing. Set only by events from the model, never by a timer. */
+export type AiActivity =
+  | { phase: 'preparing' }
+  | { phase: 'download' | 'gpu'; progress: number; detail?: string }
+  | { phase: 'designing' | 'retrying'; refining: boolean }
 
 export type AiStatus = 'idle' | 'loading-model' | 'generating' | 'ready' | 'error'
 
@@ -71,7 +77,9 @@ export interface AiRigState {
   tier: AiModelTier
   cachedByTier: Partial<Record<AiModelTier, boolean>>
   status: AiStatus
-  progress: AiLoadProgress | null
+  activity: AiActivity | null
+  /** This run downloaded the model, so the download stays on its list of steps. */
+  downloadedModel: boolean
   error: string | null
   prompt: string
   blueprint: RigBlueprint | null
@@ -99,7 +107,8 @@ export const useAiRigStore = create<AiRigState>((set, get) => ({
   tier: readSavedTier(),
   cachedByTier: {},
   status: 'idle',
-  progress: null,
+  activity: null,
+  downloadedModel: false,
   error: null,
   prompt: '',
   blueprint: null,
@@ -164,7 +173,8 @@ export const useAiRigStore = create<AiRigState>((set, get) => ({
     set({
       status: 'loading-model',
       error: null,
-      progress: { progress: 0, text: 'Preparing local AI model' },
+      activity: { phase: 'preparing' },
+      downloadedModel: false,
       ...(!isRefine && { prompt: trimmed, assetOverrides: {} }),
     })
 
@@ -174,7 +184,11 @@ export const useAiRigStore = create<AiRigState>((set, get) => ({
         modelId,
         (p) => {
           if (!controller.signal.aborted) {
-            set({ status: 'loading-model', progress: p })
+            set({
+              status: 'loading-model',
+              activity: p,
+              ...(p.phase === 'download' && { downloadedModel: true }),
+            })
           }
         },
         controller.signal,
@@ -183,7 +197,7 @@ export const useAiRigStore = create<AiRigState>((set, get) => ({
       if (controller.signal.aborted) return
       set({
         status: 'generating',
-        progress: { progress: 1, text: isRefine ? 'Refining rig' : 'Designing rig & scenes' },
+        activity: { phase: 'designing', refining: isRefine },
       })
 
       const res = await backend.generate(modelId, {
@@ -191,6 +205,11 @@ export const useAiRigStore = create<AiRigState>((set, get) => ({
         library,
         previousBlueprint: isRefine ? prevBlueprint : null,
         signal: controller.signal,
+        onRetry: () => {
+          if (!controller.signal.aborted) {
+            set({ activity: { phase: 'retrying', refining: isRefine } })
+          }
+        },
       })
 
       if (controller.signal.aborted) return
@@ -201,24 +220,32 @@ export const useAiRigStore = create<AiRigState>((set, get) => ({
 
       set({
         status: 'ready',
-        progress: null,
+        activity: null,
         blueprint: res.blueprint,
         compiled,
         warnings: [...res.warnings, ...compiled.warnings],
         cachedByTier: { ...get().cachedByTier, [tier]: true },
       })
+      if (!get().open) {
+        toast.success(`"${compiled.preset.name}" is ready`, {
+          description: 'The AI rig builder finished your rig.',
+          action: { label: 'View', onClick: () => get().openDialog() },
+        })
+      }
     } catch (err) {
       // cancel(), or the generation that replaced this one, has already set the state.
       if (controller.signal.aborted) return
       if (err instanceof DOMException && err.name === 'AbortError') {
-        set({ status: get().blueprint ? 'ready' : 'idle', progress: null })
+        set({ status: get().blueprint ? 'ready' : 'idle', activity: null })
         return
       }
+      const message = err instanceof Error ? err.message : String(err)
       set({
         status: 'error',
-        progress: null,
-        error: err instanceof Error ? err.message : String(err),
+        activity: null,
+        error: message,
       })
+      if (!get().open) toast.error('The AI rig builder could not finish', { description: message })
     } finally {
       if (activeAbort === controller) activeAbort = null
     }
@@ -227,7 +254,7 @@ export const useAiRigStore = create<AiRigState>((set, get) => ({
   cancel() {
     activeAbort?.abort()
     activeAbort = null
-    set({ status: get().blueprint ? 'ready' : 'idle', progress: null })
+    set({ status: get().blueprint ? 'ready' : 'idle', activity: null })
   },
 
   async setAssetOverride(key, asset) {

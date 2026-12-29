@@ -1,10 +1,27 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { WebLlmRigBackend } from './webllmBackend'
+import { describeLoadReport, WebLlmRigBackend } from './webllmBackend'
 
 const create = vi.hoisted(() => vi.fn())
 vi.mock('@mlc-ai/web-llm', () => ({ CreateWebWorkerMLCEngine: create }))
 
 const terminate = vi.fn()
+
+describe('describeLoadReport', () => {
+  it.each([
+    ['Start to fetch params', { phase: 'download', progress: 0.4 }],
+    [
+      'Fetching param cache[3/38]: 412MB fetched. 40% completed, 9 secs elapsed.',
+      { phase: 'download', progress: 0.4, detail: '412 MB' },
+    ],
+    [
+      'Loading model from cache[3/38]: 412MB loaded. 40% completed',
+      { phase: 'gpu', progress: 0.4 },
+    ],
+    ['Loading GPU shader modules[1/80]: 40% completed', { phase: 'gpu', progress: 0.4 }],
+  ])('reads "%s"', (text, expected) => {
+    expect(describeLoadReport({ progress: 0.4, text })).toEqual(expected)
+  })
+})
 
 describe('WebLlmRigBackend cancelling', () => {
   beforeEach(() => {

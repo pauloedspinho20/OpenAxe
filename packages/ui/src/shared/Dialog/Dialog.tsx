@@ -1,7 +1,9 @@
-import { useEffect, type CSSProperties, type ReactNode } from 'react'
+import { useEffect, useLayoutEffect, useRef, type CSSProperties, type ReactNode } from 'react'
 import styles from './Dialog.module.css'
 import { HardwareButton } from '../../primitives'
 import { CloseIcon } from '../../icons/GeneraIcons'
+import { LoadingState, type LoadingStateProps } from '../LoadingState/LoadingState'
+import { useSettledLoading } from '../LoadingState/useSettledLoading'
 import { useAnimatedPresence } from '../useAnimatedPresence'
 
 export type DialogMobilePresentation = 'centered' | 'sheet' | 'fullscreen'
@@ -13,6 +15,11 @@ export interface DialogProps {
   closeDisabled?: boolean | undefined
   title: string
   children: ReactNode
+  /**
+   * For work that blocks the whole dialog: replaces the content with a spinner and text saying
+   * what is happening. The header stays, and the content stays mounted, so nothing typed is lost.
+   */
+  loading?: LoadingStateProps | null | undefined
   /** Extra header content (tabs, filters), laid out between the title and the close button. */
   headerContent?: ReactNode
   /**
@@ -32,6 +39,49 @@ export interface DialogProps {
   'data-tour'?: string | undefined
 }
 
+function DialogMain({ loading, children }: Pick<DialogProps, 'loading' | 'children'>) {
+  const shown = useSettledLoading(loading)
+  const busy = Boolean(loading) || shown !== null
+  const mainRef = useRef<HTMLDivElement>(null)
+  const loadingRef = useRef<HTMLDivElement>(null)
+  const returnFocusTo = useRef<HTMLElement | null>(null)
+
+  // Before the browser moves focus out of the content that just became inert.
+  useLayoutEffect(() => {
+    const focused = document.activeElement
+    if (busy && focused instanceof HTMLElement && mainRef.current?.contains(focused)) {
+      returnFocusTo.current = focused
+    }
+  }, [busy])
+
+  const visible = shown !== null
+  useEffect(() => {
+    if (visible) loadingRef.current?.focus({ preventScroll: true })
+  }, [visible])
+
+  useEffect(() => {
+    if (busy) return
+    const target = returnFocusTo.current
+    returnFocusTo.current = null
+    const focused = document.activeElement
+    // Only if focus went nowhere: the user may have moved it, e.g. to Close.
+    if (target?.isConnected && (!focused || focused === document.body)) {
+      target.focus({ preventScroll: true })
+      // It can be disabled by now; stay in the dialog all the same.
+      if (document.activeElement !== target) mainRef.current?.focus({ preventScroll: true })
+    }
+  }, [busy])
+
+  return (
+    <div ref={mainRef} tabIndex={-1} className={styles.main} data-loading={visible || undefined}>
+      <div className={styles.body} inert={busy}>
+        {children}
+      </div>
+      {shown && <LoadingState {...shown} ref={loadingRef} />}
+    </div>
+  )
+}
+
 export function Dialog({
   className,
   open,
@@ -39,6 +89,7 @@ export function Dialog({
   closeDisabled = false,
   title,
   children,
+  loading,
   headerContent,
   headerActions,
   width,
@@ -123,7 +174,7 @@ export function Dialog({
             />
           </div>
         </div>
-        <div className={styles.body}>{children}</div>
+        <DialogMain loading={loading}>{children}</DialogMain>
       </div>
     </div>
   )

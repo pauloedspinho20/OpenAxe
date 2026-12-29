@@ -13,9 +13,9 @@ test.beforeEach(async ({ page }) => {
       kind: 'webllm',
       async ensureLoaded(
         _id: string,
-        onProgress?: (p: { progress: number; text: string }) => void,
+        onProgress?: (p: { phase: string; progress: number }) => void,
       ) {
-        onProgress?.({ progress: 1, text: 'Mock model ready' })
+        onProgress?.({ phase: 'gpu', progress: 1 })
       },
       async generate() {
         return {

@@ -51,9 +51,13 @@ export interface AiCapabilities {
   reason?: string
 }
 
+/** Getting the model ready: its weights come from the network, or it moves onto the GPU. */
 export interface AiLoadProgress {
+  phase: 'download' | 'gpu'
+  /** 0 to 1 within the phase. */
   progress: number
-  text: string
+  /** How much has arrived, e.g. "412 MB". */
+  detail?: string
 }
 
 export interface GenerateRigParams {
@@ -62,6 +66,8 @@ export interface GenerateRigParams {
   previousBlueprint?: RigBlueprint | null
   signal?: AbortSignal
   onProgress?: (p: AiLoadProgress) => void
+  /** The first reply was unusable and the model is asked again. */
+  onRetry?: () => void
 }
 
 export interface GenerateRigResult {

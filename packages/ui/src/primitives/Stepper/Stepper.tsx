@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react'
 import { ButtonGroup } from '../ButtonGroup/ButtonGroup'
 import { HardwareButton, type HardwareButtonProps } from '../HardwareButton/HardwareButton'
+import { Spinner } from '../Spinner/Spinner'
 import styles from './Stepper.module.css'
 
 export interface StepperProps {
@@ -21,6 +22,8 @@ export interface StepperProps {
   incrementText?: string | undefined
   decrementDisabled?: boolean | undefined
   incrementDisabled?: boolean | undefined
+  /** The value is on its way: a spinner takes its place at the same width, and nothing can be pressed. */
+  loading?: boolean | undefined
   size?: HardwareButtonProps['size']
   focusableWhenDisabled?: boolean | undefined
   className?: string | undefined
@@ -48,10 +51,20 @@ export function Stepper({
   incrementText = '+',
   decrementDisabled = false,
   incrementDisabled = false,
+  loading = false,
   size = 'small',
   focusableWhenDisabled = false,
   className,
 }: StepperProps) {
+  const readout = loading ? (
+    <>
+      <span className={styles.hiddenValue}>{value}</span>
+      <Spinner size="small" className={styles.spinner} label={`Loading ${label}`} />
+    </>
+  ) : (
+    value
+  )
+
   return (
     <ButtonGroup label={label} size={size} className={className}>
       <HardwareButton
@@ -61,23 +74,24 @@ export function Stepper({
         label={decrementIcon ? decrementLabel : decrementText}
         ariaLabel={decrementLabel}
         title={decrementTitle ?? decrementLabel}
-        disabled={decrementDisabled}
-        focusableWhenDisabled={focusableWhenDisabled}
+        disabled={decrementDisabled || loading}
+        focusableWhenDisabled={focusableWhenDisabled || loading}
         onClick={onDecrement}
       />
       {onReset ? (
         <button
           type="button"
           className={styles.value}
-          onClick={onReset}
+          onClick={loading ? undefined : onReset}
+          aria-disabled={loading || undefined}
           aria-label={resetLabel ?? `Reset ${label}`}
           title={resetTitle ?? resetLabel ?? `Reset ${label}`}
         >
-          {value}
+          {readout}
         </button>
       ) : (
         <output className={styles.value} aria-label={label}>
-          {value}
+          {readout}
         </output>
       )}
       <HardwareButton
@@ -87,8 +101,8 @@ export function Stepper({
         label={incrementIcon ? incrementLabel : incrementText}
         ariaLabel={incrementLabel}
         title={incrementTitle ?? incrementLabel}
-        disabled={incrementDisabled}
-        focusableWhenDisabled={focusableWhenDisabled}
+        disabled={incrementDisabled || loading}
+        focusableWhenDisabled={focusableWhenDisabled || loading}
         onClick={onIncrement}
       />
     </ButtonGroup>

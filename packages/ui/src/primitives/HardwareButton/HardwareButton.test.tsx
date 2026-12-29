@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react'
+import { fireEvent, render, screen } from '@testing-library/react'
 import { describe, expect, it, vi } from 'vitest'
 import { HardwareButton } from './HardwareButton'
 import styles from './HardwareButton.module.css'
@@ -164,5 +164,18 @@ describe('HardwareButton', () => {
     expect(el).not.toBeNull()
     expect(el).not.toHaveAttribute('href')
     expect(el).toHaveAttribute('aria-disabled', 'true')
+  })
+
+  it('ignores clicks while loading, and keeps its name and focus', () => {
+    const onClick = vi.fn()
+    const { rerender } = render(<HardwareButton label="Import" onClick={onClick} />)
+    const button = screen.getByRole('button', { name: 'Import' })
+    button.focus()
+    rerender(<HardwareButton label="Import" onClick={onClick} loading disabled />)
+    fireEvent.click(button)
+    expect(onClick).not.toHaveBeenCalled()
+    expect(button).toHaveFocus()
+    expect(button).toHaveAccessibleName('Import')
+    expect(button).toHaveAttribute('aria-busy', 'true')
   })
 })

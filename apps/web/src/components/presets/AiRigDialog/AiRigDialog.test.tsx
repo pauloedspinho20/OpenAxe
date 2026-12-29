@@ -18,7 +18,7 @@ function createMockBackend(): RigAiBackend {
   return {
     kind: 'webllm',
     ensureLoaded: vi.fn(async (_id, onProgress) => {
-      onProgress?.({ progress: 1, text: 'Ready' })
+      onProgress?.({ phase: 'gpu', progress: 1 })
     }),
     generate: vi.fn(async (_id, params) => ({
       blueprint: {
@@ -54,7 +54,7 @@ describe('AiRigDialog', () => {
       tier: 'compact',
       cachedByTier: { compact: false, quality: false, builtin: true },
       status: 'idle',
-      progress: null,
+      activity: null,
       error: null,
       prompt: '',
       blueprint: null,
@@ -109,6 +109,46 @@ describe('AiRigDialog', () => {
     await waitFor(() => {
       expect(screen.getByText('5150 + Gate Refined')).toBeInTheDocument()
     })
+  })
+
+  it('covers the dialog while it works, and Cancel brings the prompt back', async () => {
+    const backend = createMockBackend()
+    backend.generate = vi.fn(
+      (_id, { signal }) =>
+        new Promise<never>((_, reject) =>
+          signal!.addEventListener('abort', () => reject(new DOMException('', 'AbortError'))),
+        ),
+    )
+    setAiBackendsForTest({ webllm: backend })
+    useAiRigStore.setState({ prompt: 'Three-way bass' })
+    render(<AiRigDialog rig={null} context={null} />)
+    fireEvent.click(screen.getByRole('button', { name: 'GENERATE RIG' }))
+
+    const status = await screen.findByText('Designing your rig and scenes')
+    expect(status).toHaveAttribute('role', 'status')
+    // Nothing measures the design, so no bar pretends to.
+    expect(screen.queryByRole('progressbar')).not.toBeInTheDocument()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }))
+    await waitFor(() => expect(status).not.toBeInTheDocument())
+    expect(screen.getByRole('textbox', { name: /Describe the guitar/i })).toHaveValue(
+      'Three-way bass',
+    )
+  })
+
+  it('keeps the refine text when refining fails', async () => {
+    const backend = createMockBackend()
+    setAiBackendsForTest({ webllm: backend })
+    await useAiRigStore.getState().generate('Peavey 5150')
+    backend.generate = vi.fn(async () => {
+      throw new Error('GPU lost')
+    })
+    render(<AiRigDialog rig={null} context={null} />)
+    const field = screen.getByPlaceholderText(/Refine this rig/i)
+    fireEvent.change(field, { target: { value: 'add a gate' } })
+    fireEvent.click(screen.getByRole('button', { name: 'REFINE' }))
+    expect(await screen.findByRole('alert')).toHaveTextContent('GPU lost')
+    expect(field).toHaveValue('add a gate')
   })
 
   it('blocks WebGPU generation while CAPTURE training is active', () => {
