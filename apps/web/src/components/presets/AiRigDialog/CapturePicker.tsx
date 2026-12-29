@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react'
 import { HardwareButton, InputField, Led, Select, Spinner } from '@openaxe/ui'
 import type { CompiledBlockResolution } from '../../../ai/blueprintToPreset'
+import { useAiRigStore } from '../../../ai/aiStore'
 import { rankCaptures } from '../../../ai/captureCandidates'
 import {
   captureProblem,
@@ -30,7 +31,7 @@ export interface CapturePickerProps {
 /** The capture on one channel of an amp, pedal or cab, with every other one that could be. */
 export function CapturePicker({ capture, showChannel }: CapturePickerProps) {
   const { blockId, kind, channel, match } = capture
-  const library = useTone3000Library((s) => s.entries)
+  const library = useAiRigStore((s) => s.library)
   const download = useCaptureStore((s) => downloadOf(s.downloads, capture))
   const choose = useCaptureStore((s) => s.choose)
   const search = useCaptureStore((s) => s.search)
@@ -43,15 +44,23 @@ export function CapturePicker({ capture, showChannel }: CapturePickerProps) {
   const [showAll, setShowAll] = useState(false)
   const found = useCaptureStore((s) => s.searches[searchKey(kind, query)])
 
+  const account = useCaptureStore((s) => s.account)
+  const readingAccount = useCaptureStore((s) => s.readingAccount)
+
   const tones = found?.status === 'done' ? found.tones : undefined
   const captures = useMemo(
-    () => rankCaptures(kind, query, library, tones, match.assetId),
-    [kind, query, library, tones, match.assetId],
+    () => rankCaptures(kind, query, { library, account, tones, usedId: match.assetId }),
+    [kind, query, library, account, tones, match.assetId],
   )
   const isUsed = (id: string | undefined) => id !== undefined && id === match.assetId
   const used = captures.find((c) => isUsed(c.entry?.id))
   const likely = captures.filter((c) => c !== used && (c.matches || c.source !== 'library'))
-  const short = [...(used ? [used] : []), ...likely].slice(0, SHORT_LIST)
+  // What a search found stays in view, however much the user already has.
+  const found3k = likely.filter((c) => c.source === 'tone3000')
+  const owned = likely
+    .filter((c) => c.source !== 'tone3000')
+    .slice(0, Math.max(3, SHORT_LIST - found3k.length))
+  const short = [...(used ? [used] : []), ...owned, ...found3k].slice(0, SHORT_LIST)
   const shown = showAll ? [...short, ...captures.filter((c) => !short.includes(c))] : short
   const downloading = download !== undefined && !download.problem
 
@@ -124,10 +133,10 @@ export function CapturePicker({ capture, showChannel }: CapturePickerProps) {
             }
           />
         </div>
-      ) : found?.status === 'searching' ? (
+      ) : found?.status === 'searching' || (readingAccount && match.source === 'unmatched') ? (
         <p className={styles.captureStatus} role="status">
           <Spinner size="small" />
-          Searching TONE3000
+          {readingAccount ? 'Looking in your TONE3000 account' : 'Searching TONE3000'}
         </p>
       ) : (
         tones?.length === 0 && (

@@ -1,7 +1,7 @@
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { searchTone3000ForQuery } from '../../../ai/assetResolver'
-import { useCaptureStore } from '../../../ai/captureStore'
+import { clearAccountTones, useCaptureStore } from '../../../ai/captureStore'
 import { setAiBackendsForTest, useAiRigStore } from '../../../ai/aiStore'
 import type { RigAiBackend } from '../../../ai/backend'
 import { useCaptureActivity } from '../../../capture/captureActivity'
@@ -10,6 +10,8 @@ import { listPresets, savePreset } from '../../../presets/presetStore'
 import type { Preset } from '../../../presets/types'
 import { useCurrentPresetStore } from '../../../state/currentPresetStore'
 import { useSettingsStore } from '../../../state/settingsStore'
+import { clearAssetCache } from '../../../settings/dataBundle'
+import { listAccountTones } from '../../../tone3000/accountImport'
 import { useTone3000Auth } from '../../../tone3000/authStore'
 import { useTone3000Browser } from '../../../tone3000/browserStore'
 import { apiDownloadModel, apiGetTone, apiListModels } from '../../../tone3000/client'
@@ -28,11 +30,16 @@ vi.mock('../../../tone3000/client', async (original) => ({
   apiDownloadModel: vi.fn(),
   apiGetTone: vi.fn(),
 }))
+vi.mock('../../../tone3000/accountImport', () => ({ listAccountTones: vi.fn() }))
 vi.mock('../../../presets/apply', () => ({
   applyPreset: vi.fn(async () => ({ missingAssets: [] })),
 }))
 
-function createMockBackend(): RigAiBackend {
+/** Both are in the starter rig. */
+const STARTER_GEAR = ['Ibanez TS9 Tube Screamer', 'Peavey 5150'] as const
+const UNKNOWN_GEAR = ['Darkglass B7K', 'Zorblax 9'] as const
+
+function createMockBackend([pedal, amp]: readonly [string, string] = STARTER_GEAR): RigAiBackend {
   return {
     kind: 'webllm',
     ensureLoaded: vi.fn(async (_id, onProgress) => {
@@ -44,8 +51,8 @@ function createMockBackend(): RigAiBackend {
         tags: ['metal'],
         notes: 'Tight rhythm on Scene 1; delay and reverb on Scene 2.',
         blocks: [
-          { id: 'ts', kind: 'pedal' as const, assetQuery: 'Ibanez TS9 Tube Screamer' },
-          { id: 'amp', kind: 'amp-cab' as const, assetQuery: 'Peavey 5150' },
+          { id: 'ts', kind: 'pedal' as const, assetQuery: pedal },
+          { id: 'amp', kind: 'amp-cab' as const, assetQuery: amp },
           { id: 'dly', kind: 'delay' as const, params: { model: 'digital', time: 400 } },
           { id: 'rev', kind: 'reverb' as const, params: { reverbAlgorithm: 'hall', wetLevel: 35 } },
         ],
@@ -85,6 +92,8 @@ describe('AiRigDialog', () => {
   beforeEach(async () => {
     for (const entry of await Tone3000Library.list()) await Tone3000Library.remove(entry.id)
     vi.mocked(searchTone3000ForQuery).mockReset().mockResolvedValue([])
+    vi.mocked(listAccountTones).mockReset().mockResolvedValue([])
+    clearAccountTones()
     vi.mocked(apiListModels)
       .mockReset()
       .mockImplementation(async (id) => page([model(id * 10, '2', 'standard')]))
@@ -259,7 +268,8 @@ describe('AiRigDialog', () => {
     expect(await screen.findByText('5150 Rhythm & Lead')).toBeInTheDocument()
   })
 
-  const review = async () => {
+  const review = async (gear?: readonly [string, string]) => {
+    setAiBackendsForTest({ webllm: createMockBackend(gear) })
     await useAiRigStore.getState().generate('Peavey 5150')
     render(<AiRigDialog rig={null} context={null} />)
     return within(screen.getByRole('region', { name: 'Pedal settings' }))
@@ -267,21 +277,66 @@ describe('AiRigDialog', () => {
 
   it('asks once before it searches TONE3000 by itself, then sends only the gear names', async () => {
     useSettingsStore.setState({ aiToneSearch: null })
-    await review()
+    await review(UNKNOWN_GEAR)
     expect(searchTone3000ForQuery).not.toHaveBeenCalled()
     fireEvent.click(screen.getByRole('button', { name: 'Search automatically' }))
     await waitFor(() => expect(searchTone3000ForQuery).toHaveBeenCalledTimes(2))
+    expect(listAccountTones).toHaveBeenCalledExactlyOnceWith('all')
     expect(vi.mocked(searchTone3000ForQuery).mock.calls).toEqual([
-      ['pedal', 'Ibanez TS9 Tube Screamer'],
-      ['amp-cab', 'Peavey 5150'],
+      ['pedal', 'Darkglass B7K'],
+      ['amp-cab', 'Zorblax 9'],
     ])
     expect(screen.queryByRole('button', { name: 'Search automatically' })).not.toBeInTheDocument()
     expect(useSettingsStore.getState().aiToneSearch).toBe(true)
   })
 
+  it('takes a match from the user’s TONE3000 lists without searching the catalog for it', async () => {
+    useSettingsStore.setState({ aiToneSearch: true })
+    vi.mocked(listAccountTones).mockResolvedValue([tone(7, 'My Darkglass B7K')])
+    const pedal = await review(UNKNOWN_GEAR)
+    expect(await pedal.findByText(/Your TONE3000 account/)).toBeInTheDocument()
+    await waitFor(() => expect(searchTone3000ForQuery).toHaveBeenCalledTimes(1))
+    expect(searchTone3000ForQuery).toHaveBeenCalledWith('amp-cab', 'Zorblax 9')
+    fireEvent.click(pedal.getByRole('button', { name: 'Use: My Darkglass B7K' }))
+    expect(await pedal.findByText('Using My Darkglass B7K')).toBeInTheDocument()
+  })
+
+  it('searches the catalog when only the lists of the account fail', async () => {
+    useSettingsStore.setState({ aiToneSearch: true })
+    vi.mocked(listAccountTones).mockRejectedValue(new Error('API 500 on /tones'))
+    await review(UNKNOWN_GEAR)
+    await waitFor(() => expect(searchTone3000ForQuery).toHaveBeenCalledTimes(2))
+    expect(listAccountTones).toHaveBeenCalledTimes(1)
+  })
+
+  it('forgets the lists when TONE3000 is disconnected', async () => {
+    useCaptureStore.setState({ account: [tone(7, 'My TS9')] })
+    useTone3000Auth.setState({ status: 'connected' })
+    useTone3000Auth.setState({ status: 'anonymous' })
+    expect(useCaptureStore.getState().account).toEqual([])
+  })
+
+  it('does not search for what the starter rig has', async () => {
+    useSettingsStore.setState({ aiToneSearch: true })
+    await review()
+    expect(screen.getByText('2 captures needed')).toBeInTheDocument()
+    expect(listAccountTones).not.toHaveBeenCalled()
+    expect(searchTone3000ForQuery).not.toHaveBeenCalled()
+  })
+
+  it('needs a capture again once its file was cleared', async () => {
+    const pedal = await review()
+    fireEvent.click(pedal.getByRole('button', { name: 'Use: Ibanez TS9 Tube Screamer' }))
+    expect(await pedal.findByText('Using Tone 86314')).toBeInTheDocument()
+    await clearAssetCache()
+    await act(() => useAiRigStore.getState().refreshLibrary())
+    expect(pedal.getByText('Needs a capture')).toBeInTheDocument()
+    expect(screen.getByText('2 captures needed')).toBeInTheDocument()
+  })
+
   it('searches only on a click when the user said no', async () => {
     useSettingsStore.setState({ aiToneSearch: null })
-    const pedal = await review()
+    const pedal = await review(UNKNOWN_GEAR)
     fireEvent.click(screen.getByRole('button', { name: 'No, I’ll search' }))
     expect(searchTone3000ForQuery).not.toHaveBeenCalled()
     fireEvent.click(pedal.getByRole('button', { name: 'Search' }))
@@ -334,7 +389,7 @@ describe('AiRigDialog', () => {
   it('offers to connect in place, and searches by itself once connected', async () => {
     useSettingsStore.setState({ aiToneSearch: true })
     vi.mocked(searchTone3000ForQuery).mockRejectedValue(new Error('Not authenticated'))
-    const pedal = await review()
+    const pedal = await review(UNKNOWN_GEAR)
     expect(await pedal.findByRole('button', { name: 'Connect TONE3000' })).toBeInTheDocument()
     // The second block would fail in the same way.
     expect(searchTone3000ForQuery).toHaveBeenCalledTimes(1)

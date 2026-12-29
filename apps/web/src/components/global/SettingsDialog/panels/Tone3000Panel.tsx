@@ -61,7 +61,7 @@ export function Tone3000Panel({ jobs }: { jobs: Tone3000Jobs }) {
         </div>
         <p className={styles.sectionHint}>
           {aiToneSearch
-            ? 'When a rig needs captures, the builder searches TONE3000 for them by itself. Only the names of the gear are sent.'
+            ? 'When a rig needs captures, the builder looks in your own TONE3000 lists, then searches the catalog, by itself. Only the names of the gear are sent.'
             : 'The builder searches TONE3000 only when you click Search on a block.'}
         </p>
       </section>

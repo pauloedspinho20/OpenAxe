@@ -67,7 +67,8 @@ function listFnForScope(scope: Exclude<AccountImportScope, 'all'>): ListFn {
   }
 }
 
-async function collectAllTones(scope: AccountImportScope): Promise<Tone[]> {
+/** The tones in the user's own TONE3000 lists, each once. Downloads nothing. */
+export async function listAccountTones(scope: AccountImportScope): Promise<Tone[]> {
   if (scope !== 'all') {
     const list = listFnForScope(scope)
     const all: Tone[] = []
@@ -117,7 +118,7 @@ export async function importAccountTones(
   const { scope, onProgress, signal } = options
 
   // 1. Collect tones for the selected scope (paginated, deduped for "all")
-  const allTones = await collectAllTones(scope)
+  const allTones = await listAccountTones(scope)
 
   const totalTones = allTones.length
 
