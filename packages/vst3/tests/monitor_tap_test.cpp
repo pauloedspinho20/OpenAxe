@@ -9,7 +9,7 @@
 
 #include "openaxe/monitor_tap.h"
 #include <atomic>
-#include <cmath>
+#include <chrono>
 #include <cstdio>
 #include <thread>
 #include <vector>
@@ -71,26 +71,36 @@ int main() {
     CHECK(t.Read(false, 32).frames == 32);
   }
   // 6. The point of the seqlock: hammer it from two threads. The reader must
-  //    always terminate and always return a self-consistent length; the writer
-  //    must never be blocked by it.
+  //    always terminate and always return a self-consistent window: the writer
+  //    plays an endless ramp, so each sample is one more than the last. The
+  //    writer must never be blocked by it.
   {
     openaxe::MonitorTap t;
-    std::atomic<bool> stop{false};
+    constexpr unsigned kRamp = 1u << 16;  // exact in a float, longer than the ring
+    std::atomic<bool> stop{false}, torn{false};
     std::atomic<long> writes{0}, reads{0};
     std::thread w([&] {
       std::vector<float> v(256);
       const float* p[2] = {v.data(), v.data()};
+      unsigned next = 0;
       while (!stop.load()) {
-        static float phase = 0;
-        for (auto& s : v) { s = std::sin(phase); phase += 0.01f; }
+        for (auto& s : v) s = float(next++ % kRamp);
         t.Write(p, p, 256);
         writes.fetch_add(1);
+        // A real callback leaves gaps. Without one the reader, which retries
+        // until a copy fits between two writes, can starve on a slow machine.
+        const auto resume = std::chrono::steady_clock::now() + std::chrono::microseconds(10);
+        while (std::chrono::steady_clock::now() < resume) {}
       }
     });
     std::thread rd([&] {
       while (!stop.load()) {
         auto f = t.Read(false, 2048);
-        if (f.l.size() != f.frames || f.r.size() != f.frames) { ++fails; }
+        if (f.l.size() != f.frames || f.r.size() != f.frames) torn.store(true);
+        for (unsigned i = 0; i < f.frames; ++i) {
+          if (f.r[i] != f.l[i]) torn.store(true);
+          if (i > 0 && unsigned(f.l[i]) != (unsigned(f.l[i - 1]) + 1) % kRamp) torn.store(true);
+        }
         reads.fetch_add(1);
       }
     });
@@ -98,6 +108,7 @@ int main() {
     stop.store(true);
     w.join(); rd.join();
     std::printf("  contention: %ld writes, %ld reads\n", writes.load(), reads.load());
+    CHECK(!torn.load());
     CHECK(writes.load() > 100);
     CHECK(reads.load() > 100);
   }

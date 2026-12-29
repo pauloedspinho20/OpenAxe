@@ -51,17 +51,22 @@ void CaptureTap(RtCallbackState& state, const float* const* in, float* const* ou
   // SetGraph) are never written - the audio thread must not allocate.
   if (state.tap_in[0].size() != RtCallbackState::kTapCapacity) return;
   // Mark "write in progress" (odd) before touching the ring buffer, and
-  // "stable" (even) after. release ordering keeps these two updates from
-  // being reordered around the plain writes between them, so a reader who
-  // observes an even sequence either side of its own read is guaranteed a
-  // consistent snapshot. No lock is ever taken here - this thread never waits
-  // on a reader, no matter how long the reader takes.
+  // "stable" (even) after. The fence keeps the ring writes from becoming
+  // visible before the odd value: a release on the increment itself would only
+  // order what comes before it, which ARM64 takes advantage of. It pairs with
+  // the acquire fence in ReadTapRing, so a reader who observes the same even
+  // sequence either side of its own read has a consistent snapshot. No lock is
+  // ever taken here - this thread never waits on a reader, no matter how long
+  // the reader takes.
   const float* const* tuner_src = tuner ? tuner : in;
   const bool has_tuner = state.tap_tuner[0].size() == RtCallbackState::kTapCapacity;
-  state.tap_seq.fetch_add(1, std::memory_order_release);
+  state.tap_seq.fetch_add(1, std::memory_order_relaxed);
+  std::atomic_thread_fence(std::memory_order_release);
   const unsigned int cap = RtCallbackState::kTapCapacity;
+  const unsigned int write_pos = state.tap_write_pos.load(std::memory_order_relaxed);
+  const unsigned int count = state.tap_count.load(std::memory_order_relaxed);
   for (unsigned int i = 0; i < n_frames; ++i) {
-    const unsigned int idx = (state.tap_write_pos + i) % cap;
+    const unsigned int idx = (write_pos + i) % cap;
     if (in && in[0]) state.tap_in[0][idx] = in[0][i];
     if (in && in[1]) state.tap_in[1][idx] = in[1][i];
     if (has_tuner && tuner_src && tuner_src[0]) state.tap_tuner[0][idx] = tuner_src[0][i];
@@ -69,8 +74,8 @@ void CaptureTap(RtCallbackState& state, const float* const* in, float* const* ou
     if (out && out[0]) state.tap_out[0][idx] = out[0][i];
     if (out && out[1]) state.tap_out[1][idx] = out[1][i];
   }
-  state.tap_write_pos = (state.tap_write_pos + n_frames) % cap;
-  state.tap_count = std::min(cap, state.tap_count + n_frames);
+  state.tap_write_pos.store((write_pos + n_frames) % cap, std::memory_order_relaxed);
+  state.tap_count.store(std::min(cap, count + n_frames), std::memory_order_relaxed);
   state.tap_seq.fetch_add(1, std::memory_order_release);
 }
 
@@ -410,7 +415,7 @@ std::string FormatOutputChannelRoute(OutputChannelMode mode, int ch_l, int ch_r)
 }  // namespace
 
 static TapFrame ReadTapRing(const RtCallbackState& state,
-                            const std::array<std::vector<float>, 2>& src,
+                            const std::array<std::vector<openaxe::TapSample>, 2>& src,
                             unsigned int max_frames) {
   const unsigned int cap = RtCallbackState::kTapCapacity;
   TapFrame out;
@@ -420,8 +425,9 @@ static TapFrame ReadTapRing(const RtCallbackState& state,
   for (;;) {
     const uint64_t s1 = state.tap_seq.load(std::memory_order_acquire);
     if (s1 & 1u) continue;
-    const unsigned int write_pos = state.tap_write_pos;
-    const unsigned int n = std::min({max_frames, state.tap_count, cap});
+    const unsigned int write_pos = state.tap_write_pos.load(std::memory_order_relaxed);
+    const unsigned int n =
+        std::min({max_frames, state.tap_count.load(std::memory_order_relaxed), cap});
     out.l.resize(n);
     out.r.resize(n);
     out.frames = n;
@@ -431,7 +437,10 @@ static TapFrame ReadTapRing(const RtCallbackState& state,
       out.l[i] = src[0][idx];
       out.r[i] = src[1][idx];
     }
-    const uint64_t s2 = state.tap_seq.load(std::memory_order_acquire);
+    // Keeps the copy above from sinking past the re-check: an acquire load
+    // would only order what comes after it. Pairs with CaptureTap's fence.
+    std::atomic_thread_fence(std::memory_order_acquire);
+    const uint64_t s2 = state.tap_seq.load(std::memory_order_relaxed);
     if (s1 == s2) break;
   }
   return out;

@@ -268,15 +268,16 @@ void TestCallbackSilenceWhenNoGraph() {
 // must never block (no locks anywhere in its path) and the reader must never
 // observe a torn snapshot.
 //
-// Each simulated callback stamps its whole buffer with one value `v` on the
-// left channel and `2v` on the right (a passthrough graph carries that
-// straight to the output tap too), so `r[i] == 2 * l[i]` at every index is an
-// invariant that holds for any single completed write - and is exactly what a
-// torn read (mixing two different writes within one snapshot) would break.
+// The writer plays one endless ramp on the left channel and twice it on the
+// right (a passthrough graph carries that straight to the output tap too). In
+// any consistent snapshot each sample is therefore one more than the last, and
+// `r[i] == 2 * l[i]`. A read that mixes two writes, or pairs the samples of one
+// with the write position of another, breaks the ramp.
 void TestTapConcurrentReadWrite() {
   constexpr double kRate = 48000.0;
   constexpr int kFrames = 128;
   constexpr int kBlock = 512;
+  constexpr unsigned int kRamp = 1u << 16;  // exact in a float, longer than the ring
 
   OpenAxeGraph* graph = MakePassthroughGraph(kRate, kBlock);
   openaxe_desktop::RtCallbackState state;
@@ -297,15 +298,14 @@ void TestTapConcurrentReadWrite() {
     float in0[kFrames], in1[kFrames], out0[kFrames], out1[kFrames];
     float* in[2] = {in0, in1};
     float* out[2] = {out0, out1};
-    unsigned int k = 0;
+    unsigned int next = 0;
     while (!stop.load(std::memory_order_relaxed)) {
-      const float value = static_cast<float>(k % 1000);
       for (int i = 0; i < kFrames; ++i) {
+        const float value = static_cast<float>(next++ % kRamp);
         in0[i] = value;
         in1[i] = value * 2.0f;
       }
       openaxe_desktop::RtProcessCallback(out, in, kFrames, &state);
-      ++k;
       callbacks_done.fetch_add(1, std::memory_order_relaxed);
     }
   });
@@ -315,7 +315,12 @@ void TestTapConcurrentReadWrite() {
       for (const bool input : {true, false}) {
         const openaxe_desktop::TapFrame tap = openaxe_desktop::ReadTap(state, input, kFrames * 4);
         for (unsigned int i = 0; i < tap.frames; ++i) {
-          if (tap.r[i] != tap.l[i] * 2.0f) reader_failed.store(true, std::memory_order_relaxed);
+          const bool follows =
+              i == 0 ||
+              static_cast<unsigned int>(tap.l[i]) == (static_cast<unsigned int>(tap.l[i - 1]) + 1) % kRamp;
+          if (!follows || tap.r[i] != tap.l[i] * 2.0f) {
+            reader_failed.store(true, std::memory_order_relaxed);
+          }
         }
       }
       reads_done.fetch_add(1, std::memory_order_relaxed);

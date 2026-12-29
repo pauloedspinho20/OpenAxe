@@ -22,15 +22,13 @@
 // a write is in progress and even otherwise; the reader retries if it observes
 // odd, or sees the value change across its copy. The writer never retries and
 // never waits.
-//
-// A reader can therefore see a torn window under heavy contention. That is the
-// right trade for a meter or a scope: a slightly mixed frame is invisible,
-// whereas a glitch in the audio is not.
 
 #include <array>
 #include <atomic>
 #include <cstdint>
 #include <vector>
+
+#include "openaxe/tap_sample.h"
 
 namespace openaxe {
 
@@ -65,10 +63,10 @@ class MonitorTap {
 
  private:
   std::atomic<uint64_t> seq_{0};
-  std::array<std::vector<float>, 2> in_;
-  std::array<std::vector<float>, 2> out_;
-  unsigned int write_pos_ = 0;
-  unsigned int count_ = 0;
+  std::array<std::vector<TapSample>, 2> in_;
+  std::array<std::vector<TapSample>, 2> out_;
+  std::atomic<unsigned int> write_pos_{0};
+  std::atomic<unsigned int> count_{0};
 };
 
 }  // namespace openaxe
