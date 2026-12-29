@@ -27,9 +27,16 @@ export interface CableLayerProps {
   vertical?: boolean
   /** The phone grid: rows are close together, and cables are changed in cable mode, not by a tap. */
   compact?: boolean
-  /** Called when the user clicks one of the drawn cables to unhook it. */
-  onDisconnect: (edgeId: string) => void
+  /** Cables that run along their row and bend only at one end, by edge id. */
+  bends?: ReadonlyMap<string, 'start' | 'end'> | undefined
+  /** Cables to draw dimmed, by edge id. */
+  mutedEdges?: ReadonlySet<string> | undefined
+  /** Called when the user clicks one of the drawn cables to unhook it. Left out, they are only shown. */
+  onDisconnect?: ((edgeId: string) => void) | undefined
 }
+
+/** How far from its end a cable with a bend leaves its row. */
+const BEND_PX = 26
 
 function cablePath(from: Point, to: Point, vertical = false, compact = false): string {
   if (vertical) {
@@ -41,6 +48,26 @@ function cablePath(from: Point, to: Point, vertical = false, compact = false): s
   const d = Math.max(24, dx / 2)
   return `M ${from.x} ${from.y} C ${from.x + d} ${from.y}, ${to.x - d} ${to.y}, ${to.x} ${to.y}`
 }
+
+/** A cable that stays in its row and changes rows only at one end, so it passes no other block. */
+function bentCablePath(from: Point, to: Point, end: 'start' | 'end', vertical: boolean): string {
+  const along = vertical ? 'y' : 'x'
+  const length = to[along] - from[along]
+  if (length <= BEND_PX) return cablePath(from, to, vertical, true)
+  const turn =
+    end === 'end'
+      ? { ...from, [along]: to[along] - BEND_PX }
+      : { ...to, [along]: from[along] + BEND_PX }
+  return end === 'end'
+    ? `M ${from.x} ${from.y} L ${cablePath(turn, to, vertical, true).slice(2)}`
+    : `${cablePath(from, turn, vertical, true)} L ${to.x} ${to.y}`
+}
+
+/**
+ * Marks the element whose jacks a CableLayer inside it connects. A preview of a rig can hold
+ * the same block ids as the live grid behind it, so each looks for jacks in its own root.
+ */
+export const CABLE_ROOT_ATTR = 'data-cable-root'
 
 /**
  * Purely presentational SVG overlay: draws one bezier cable per store edge
@@ -57,6 +84,8 @@ export function CableLayer({
   pendingConnection,
   vertical = false,
   compact = false,
+  bends,
+  mutedEdges,
   onDisconnect,
 }: CableLayerProps) {
   const svgRef = useRef<SVGSVGElement>(null)
@@ -66,7 +95,8 @@ export function CableLayer({
 
   const pointFor = useCallback((elementId: string) => {
     const svg = svgRef.current
-    const el = document.querySelector(`[data-jack-id="${elementId}"]`)
+    const root = svg?.closest(`[${CABLE_ROOT_ATTR}]`) ?? document
+    const el = root.querySelector(`[data-jack-id="${elementId}"]`)
     if (!svg || !el) return null
     const containerRect = svg.getBoundingClientRect()
     const r = el.getBoundingClientRect()
@@ -81,7 +111,12 @@ export function CableLayer({
     for (const edge of edges) {
       const from = pointFor(jackElementId(edge.from.blockId, 'out', edge.from.port))
       const to = pointFor(jackElementId(edge.to.blockId, 'in', edge.to.port))
-      if (from && to) next.push({ id: edge.id, d: cablePath(from, to, vertical, compact) })
+      if (!from || !to) continue
+      const bend = bends?.get(edge.id)
+      const d = bend
+        ? bentCablePath(from, to, bend, vertical)
+        : cablePath(from, to, vertical, compact)
+      next.push({ id: edge.id, d })
     }
     setPaths((prev) => {
       if (
@@ -92,7 +127,7 @@ export function CableLayer({
       }
       return next
     })
-  }, [edges, pointFor, vertical, compact])
+  }, [edges, pointFor, vertical, compact, bends])
 
   useLayoutEffect(() => {
     recompute()
@@ -161,12 +196,21 @@ export function CableLayer({
       {paths.map((p) => (
         <g key={p.id}>
           <path
-            className={styles.cable}
+            className={[
+              styles.cable,
+              onDisconnect ? '' : styles.fixed,
+              mutedEdges?.has(p.id) ? styles.muted : '',
+            ]
+              .filter(Boolean)
+              .join(' ')}
             d={p.d}
-            onClick={(e) => {
-              e.stopPropagation()
-              onDisconnect(p.id)
-            }}
+            onClick={
+              onDisconnect &&
+              ((e) => {
+                e.stopPropagation()
+                onDisconnect(p.id)
+              })
+            }
           />
         </g>
       ))}

@@ -23,7 +23,9 @@ describe('describeLoadReport', () => {
   })
 })
 
-describe('WebLlmRigBackend cancelling', () => {
+const chunk = (content: string) => ({ choices: [{ delta: { content } }] })
+
+describe('WebLlmRigBackend', () => {
   beforeEach(() => {
     vi.stubGlobal(
       'Worker',
@@ -38,6 +40,37 @@ describe('WebLlmRigBackend cancelling', () => {
     vi.clearAllMocks()
   })
 
+  it('reads the reply as it arrives and reports each block and scene once', async () => {
+    const reply = JSON.stringify({
+      name: 'R',
+      blocks: [{ id: 'g', kind: 'noise-gate' }],
+      scenes: [{ name: 'Main', on: ['g'] }],
+    })
+    create.mockResolvedValue({
+      chat: {
+        completions: {
+          create: async () =>
+            (async function* () {
+              for (const letter of reply) yield chunk(letter)
+            })(),
+        },
+      },
+      interruptGenerate: vi.fn(),
+      unload: vi.fn(async () => undefined),
+    })
+    const onDesignStep = vi.fn()
+    const { blueprint } = await new WebLlmRigBackend().generate('m', {
+      prompt: 'x',
+      library: [],
+      onDesignStep,
+    })
+    expect(blueprint.blocks).toHaveLength(1)
+    expect(onDesignStep.mock.calls.flat()).toEqual([
+      { type: 'block', kind: 'noise-gate' },
+      { type: 'scene', number: 1, name: 'Main' },
+    ])
+  })
+
   it('rejects and stops the worker when cancelled while the model loads', async () => {
     create.mockReturnValue(new Promise(() => {}))
     const controller = new AbortController()
@@ -49,11 +82,15 @@ describe('WebLlmRigBackend cancelling', () => {
   })
 
   it('interrupts the model when cancelled while it generates, without a retry', async () => {
-    let finish = (_: unknown) => {}
-    const complete = vi.fn(() => new Promise((resolve) => (finish = resolve)))
-    const interruptGenerate = vi.fn(() =>
-      finish({ choices: [{ message: { content: '{"name": "cut' } }] }),
+    let finish = () => {}
+    const interrupted = new Promise<void>((resolve) => (finish = resolve))
+    const complete = vi.fn(async () =>
+      (async function* () {
+        yield chunk('{"name": "cut')
+        await interrupted
+      })(),
     )
+    const interruptGenerate = vi.fn(finish)
     create.mockResolvedValue({
       chat: { completions: { create: complete } },
       interruptGenerate,

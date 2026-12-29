@@ -96,6 +96,21 @@ describe('PresetManager', () => {
     expect(screen.getByRole('button', { name: 'Load Clean' })).toBeEnabled()
   })
 
+  it('shows a spinner on the preset being loaded, and only on that one', async () => {
+    await savePreset(makePreset('a', 'Lead'))
+    await savePreset(makePreset('b', 'Clean'))
+    let finish: (v: unknown) => void = () => {}
+    applyPresetMock.mockReturnValue(new Promise((resolve) => (finish = resolve)))
+    act(() => usePresetManager.setState({ open: true }))
+    render(<PresetManager rig={fakeRig} context={{} as AudioContext} />)
+    fireEvent.click(await screen.findByRole('button', { name: 'Load Clean' }, { timeout: 5000 }))
+    expect(screen.getByRole('button', { name: 'Load Clean' })).toHaveAttribute('aria-busy', 'true')
+    expect(screen.getByRole('button', { name: 'Load Lead' })).not.toHaveAttribute('aria-busy')
+    expect(screen.getByRole('button', { name: 'Load Lead' })).toBeDisabled()
+    await act(async () => finish({ missingAssets: [] }))
+    expect(usePresetManager.getState().open).toBe(false)
+  })
+
   it('renders the 512-slot bank grid with empty slots', async () => {
     act(() => usePresetManager.setState({ open: true }))
     render(<PresetManager rig={null} context={null} />)

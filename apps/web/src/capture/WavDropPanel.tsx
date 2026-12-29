@@ -120,8 +120,9 @@ export function WavDropPanel({ onRunAnalysis }: WavDropPanelProps) {
             title="Download a 48 kHz profiling sweep with calibration blips to re-amp in your DAW"
           />
           <HardwareButton
-            label={busyDemo ? 'LOADING' : 'LOAD DEMO'}
-            disabled={isLocked || busyDemo}
+            label="LOAD DEMO"
+            loading={busyDemo}
+            disabled={isLocked}
             onClick={() => void handleLoadDemo()}
             title="Load a synthetic tube-amp dry/wet pair (+96 sample delay) to try the full pipeline"
           />

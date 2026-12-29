@@ -1,10 +1,8 @@
 import type { MLCEngineInterface } from '@mlc-ai/web-llm'
-import { parseRigBlueprint, RIG_BLUEPRINT_JSON_SCHEMA } from './blueprint'
-import {
-  buildGenerateUserPrompt,
-  buildRefineUserPrompt,
-  buildRigSystemPrompt,
-} from './catalogPrompt'
+import { RIG_BLUEPRINT_JSON_SCHEMA } from './blueprint'
+import { MAX_REPLY_TOKENS } from './catalogPrompt'
+import { readDesignStep } from './designProgress'
+import { designRig, type RigPrompts } from './designRig'
 import type { AiLoadProgress, GenerateRigParams, GenerateRigResult, RigAiBackend } from './backend'
 
 /** WebLLM reports its stages only as text, e.g. "Fetching param cache[3/38]: 412MB fetched. 40% completed". */
@@ -109,51 +107,42 @@ export class WebLlmRigBackend implements RigAiBackend {
     if (!engine) throw new Error('WebLLM engine is not initialized')
 
     this.clearIdleTimer()
-    const systemPrompt = buildRigSystemPrompt(params.library)
-    const userPrompt = params.previousBlueprint
-      ? buildRefineUserPrompt(params.previousBlueprint, params.prompt)
-      : buildGenerateUserPrompt(params.prompt)
+    const schema = JSON.stringify(RIG_BLUEPRINT_JSON_SCHEMA)
 
-    const schemaStr = JSON.stringify(RIG_BLUEPRINT_JSON_SCHEMA)
-
-    const runOnce = async (extraRepairNote?: string): Promise<string> => {
+    const ask = async ({ system, user }: RigPrompts): Promise<string> => {
       if (params.signal?.aborted) throw new DOMException('Aborted', 'AbortError')
-      const messages: Array<{ role: 'system' | 'user'; content: string }> = [
-        { role: 'system', content: systemPrompt },
-        {
-          role: 'user',
-          content: extraRepairNote ? `${userPrompt}\n\n${extraRepairNote}` : userPrompt,
-        },
-      ]
-      const completion = await engine.chat.completions.create({
-        messages,
+      const chunks = await engine.chat.completions.create({
+        messages: [
+          { role: 'system', content: system },
+          { role: 'user', content: user },
+        ],
         temperature: 0.35,
-        max_tokens: 768,
-        response_format: {
-          type: 'json_object',
-          schema: schemaStr,
-        },
+        max_tokens: MAX_REPLY_TOKENS,
+        response_format: { type: 'json_object', schema },
+        stream: true,
       })
-      // An interrupted generation still resolves, with the text it had so far.
+      let reply = ''
+      let reported = ''
+      for await (const chunk of chunks) {
+        const added = chunk.choices[0]?.delta.content ?? ''
+        reply += added
+        // Only these end a value, so nothing new can be read in between.
+        if (!/[,}\]]/.test(added) || params.signal?.aborted) continue
+        const step = readDesignStep(reply)
+        const key = JSON.stringify(step)
+        if (step && key !== reported) params.onDesignStep?.(step)
+        reported = key
+      }
+      // An interrupted generation still ends normally, with the text it had so far.
       if (params.signal?.aborted) throw new DOMException('Aborted', 'AbortError')
-      return completion.choices[0]?.message?.content ?? ''
+      return reply
     }
 
     const interrupt = () => void engine.interruptGenerate()
     params.signal?.addEventListener('abort', interrupt, { once: true })
     this.running++
     try {
-      const firstRaw = await runOnce()
-      try {
-        return parseRigBlueprint(firstRaw)
-      } catch (firstErr) {
-        // Retry once with an explicit repair hint
-        params.onRetry?.()
-        const retryRaw = await runOnce(
-          `Your previous output was invalid (${firstErr instanceof Error ? firstErr.message : String(firstErr)}). Return ONLY valid RigBlueprint JSON.`,
-        )
-        return parseRigBlueprint(retryRaw)
-      }
+      return await designRig(params, ask)
     } finally {
       params.signal?.removeEventListener('abort', interrupt)
       this.running--

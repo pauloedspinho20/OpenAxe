@@ -1,12 +1,30 @@
 import type { LoadingStateProps, LoadingStep } from '@openaxe/ui'
 import type { AiActivity } from '../../../ai/aiStore'
+import type { DesignStep } from '../../../ai/designProgress'
+import { BLOCK_KIND_LABELS } from '../../grid/blockOptions'
 
-const MESSAGES: Record<AiActivity['phase'], string> = {
+const MESSAGES = {
   preparing: 'Starting the AI model',
   download: 'Downloading the AI model',
   gpu: 'Loading the model onto your GPU',
-  designing: 'Designing your rig and scenes',
-  retrying: 'The first rig was not usable, trying again',
+}
+
+function describeStep(step: DesignStep): string {
+  if (step.type === 'scene') return `Setting up scene ${step.number}, ${step.name}`
+  const label =
+    step.gear ?? (BLOCK_KIND_LABELS as Record<string, string | undefined>)[step.kind] ?? step.kind
+  return `Adding ${label}${step.path ? ` to path ${step.path}` : ''}`
+}
+
+function describeActivity(activity: AiActivity): string {
+  if (activity.phase === 'retrying') {
+    return activity.reason === 'misfit'
+      ? 'The rig did not fit the grid, trying again'
+      : 'The first rig was not usable, trying again'
+  }
+  if (activity.phase !== 'designing') return MESSAGES[activity.phase]
+  if (activity.step) return describeStep(activity.step)
+  return activity.refining ? 'Reading your change' : 'Reading your request'
 }
 
 /** Puts what the generation is doing into words and steps for the dialog. */
@@ -15,7 +33,6 @@ export function rigLoadingState(
   { downloadedModel, onCancel }: { downloadedModel: boolean; onCancel: () => void },
 ): LoadingStateProps {
   const designing = activity.phase === 'designing' || activity.phase === 'retrying'
-  const refining = designing && activity.refining
   const steps: LoadingStep[] = [
     { id: 'gpu', label: 'Load the AI model', status: designing ? 'done' : 'active' },
     { id: 'design', label: 'Design the rig', status: designing ? 'active' : 'pending' },
@@ -30,8 +47,7 @@ export function rigLoadingState(
     })
   }
   return {
-    message:
-      activity.phase === 'designing' && refining ? 'Refining your rig' : MESSAGES[activity.phase],
+    message: describeActivity(activity),
     steps,
     // Full means this part is over and the next has not reported yet.
     ...('progress' in activity && activity.progress < 1 && { progress: activity.progress }),

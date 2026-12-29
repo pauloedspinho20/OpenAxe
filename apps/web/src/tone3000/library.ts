@@ -5,7 +5,12 @@
  * source url) which the partner terms require when a tone is used.
  */
 import { create } from 'zustand'
-import { getCachedAsset, hasCachedAsset, putCachedAsset } from '../engine/assetCache'
+import {
+  getCachedAsset,
+  hasCachedAsset,
+  listCachedAssetIds,
+  putCachedAsset,
+} from '../engine/assetCache'
 import { STORE_LIBRARY } from '../storage/db'
 import { kvDelete, kvGetAll, kvPut } from '../storage/kv'
 import { apiDownloadModel } from './client'
@@ -67,6 +72,8 @@ export interface Tone3000LibraryEntry {
 interface LibraryQuery {
   /** Query the cached library list. */
   list(): Promise<Tone3000LibraryEntry[]>
+  /** Those whose file is still here. Settings → Clear Cache deletes the files, not the list. */
+  listCached(): Promise<Tone3000LibraryEntry[]>
   /** Whether an asset id is already cached locally (offline-usable). */
   has(id: string): Promise<boolean>
   /** The cached blob for an id, or null if not cached. */
@@ -111,6 +118,14 @@ async function getLibrary(): Promise<Tone3000LibraryEntry[]> {
 export const Tone3000Library: LibraryQuery = {
   async list() {
     return getLibrary()
+  },
+
+  async listCached() {
+    const [entries, ids] = await Promise.all([getLibrary(), listCachedAssetIds().catch(() => null)])
+    // Unknown is not missing: a capture that turns out to be gone is reported when it loads.
+    if (!ids) return entries
+    const cached = new Set(ids)
+    return entries.filter((entry) => cached.has(entry.id))
   },
 
   async has(id) {

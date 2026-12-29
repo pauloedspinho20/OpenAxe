@@ -88,7 +88,7 @@ export function SoundPanel({ rig }: { rig: GraphRig | null }) {
         <p className={styles.sectionHint}>
           {matchNewBlocks
             ? 'Every amp, pedal, outboard or space block you add starts with Match on, so captures play about equally loud. Blocks already on the grid and saved presets keep their own setting.'
-            : 'Blocks you add play each capture at its own level. Match on the block turns loudness matching on for that block alone.'}
+            : 'Blocks you add play each capture at its own level. Match in a block’s Model Details turns loudness matching on for that block alone.'}
         </p>
       </section>
 

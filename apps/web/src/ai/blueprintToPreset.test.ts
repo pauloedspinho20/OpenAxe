@@ -3,7 +3,7 @@ import { presetFromJson, presetToJson } from '../presets/presetIO'
 import type { Tone3000LibraryEntry } from '../tone3000/library'
 import { parseRigBlueprint } from './blueprint'
 import { compileBlueprintToPreset } from './blueprintToPreset'
-import { buildRigSystemPrompt } from './catalogPrompt'
+import { buildRigPrompts } from './catalogPrompt'
 
 function makeLibraryEntry(
   id: string,
@@ -205,7 +205,10 @@ describe('parseRigBlueprint & compileBlueprintToPreset', () => {
   })
 
   it('builds a concise grounded system prompt', () => {
-    const prompt = buildRigSystemPrompt(sampleLibrary)
+    const prompt = buildRigPrompts({
+      prompt: 'Peavey 5150',
+      library: sampleLibrary,
+    }).system
     expect(prompt).toContain('RigBlueprint')
     expect(prompt).toContain('amp-cab')
     expect(prompt).toContain('Peavey 5150')

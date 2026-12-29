@@ -58,3 +58,11 @@
   stroke-width: 3;
   pointer-events: none;
 }
+
+.cable.fixed {
+  pointer-events: none;
+}
+
+.muted {
+  opacity: 0.3;
+}

@@ -1,9 +1,9 @@
 import type { BlockKind } from '../engine/blocks/Block'
 import { NAM_MODEL_KINDS } from '../engine/blocks/blockRegistry'
 import { FACTORY_PACK, type FactoryPackModel } from '../factory/factoryPack'
-import { apiListModels, apiSearchTones } from '../tone3000/client'
-import { Tone3000Library, type Tone3000LibraryEntry } from '../tone3000/library'
-import type { Gear, Tone, Tone3000Slot } from '../tone3000/types'
+import { apiSearchTones } from '../tone3000/client'
+import type { Tone3000LibraryEntry } from '../tone3000/library'
+import type { Gear, Tone } from '../tone3000/types'
 
 export type AssetResolutionSource = 'local' | 'factory-pack' | 'unmatched'
 
@@ -46,9 +46,14 @@ const STOP_WORDS = new Set([
   'sound',
 ])
 
+/** Words that say what gear is for, not which gear it is. */
+const DESCRIPTIVE_WORDS = new Set(['bass', 'guitar', 'preamp', 'pre', 'head', 'combo', 'cabinet'])
+
 /** Makers. Sharing only the maker doesn't make two pieces of gear a match. */
 const BRANDS = new Set([
+  'aguilar',
   'ampeg',
+  'ashdown',
   'bogner',
   'boogie',
   'boss',
@@ -59,15 +64,20 @@ const BRANDS = new Set([
   'evh',
   'fender',
   'friedman',
+  'gallien',
+  'hartke',
   'hiwatt',
   'ibanez',
+  'krueger',
   'laney',
+  'markbass',
   'marshall',
   'mesa',
   'mxr',
   'orange',
   'peavey',
   'soldano',
+  'tech21',
   'vox',
 ])
 
@@ -82,17 +92,32 @@ const SYNONYMS = new Map<string, readonly string[]>([
   ['sd1', ['sd 1']],
   ['ac30', ['ac 30']],
   ['v30', ['vintage 30']],
+  ['metalzone', ['mt2', 'mt 2', 'metal zone']],
+  ['mt2', ['mt 2', 'metalzone', 'metal zone']],
+  ['heavymetal', ['hm2', 'hm 2', 'heavy metal']],
+  ['hm2', ['hm 2', 'heavymetal', 'heavy metal']],
+  ['bluesdriver', ['bd2', 'bd 2', 'blues driver']],
+  ['bd2', ['bd 2', 'bluesdriver', 'blues driver']],
+  ['bigmuff', ['big muff']],
+  ['ds1', ['ds 1']],
+  ['b7k', ['b 7k', 'b7k ultra']],
 ])
 
 function words(text: string): string[] {
-  return text
+  const split = text
     .toLowerCase()
+    .replace(/electro[\s-]*harmonix/g, 'ehx')
     .split(/[^a-z0-9]+/)
     .filter(Boolean)
+  // "Dark Glass" and "Tech 21" are one maker's name written as two words.
+  return split.flatMap((word, i) => {
+    if (BRANDS.has(split[i - 1] + word)) return []
+    return BRANDS.has(word + split[i + 1]) ? [word + split[i + 1]] : [word]
+  })
 }
 
 function tokenize(text: string): string[] {
-  return words(text).filter((t) => !STOP_WORDS.has(t))
+  return words(text).filter((t) => !STOP_WORDS.has(t) && !DESCRIPTIVE_WORDS.has(t))
 }
 
 /** A model number such as 5150 or JCM800, but not a cab size such as 4x12. */
@@ -100,7 +125,7 @@ const isModelNumber = (token: string): boolean =>
   token.length > 1 && /\d/.test(token) && !/^\d+x\d+$/.test(token)
 
 /** How well a capture's text names the gear asked for, from 0 to 1. */
-function scoreTextMatch(query: string, candidateText: string): number {
+export function scoreTextMatch(query: string, candidateText: string): number {
   const text = ` ${words(candidateText).join(' ')} `
   const asked = words(query).join(' ')
   if (!asked) return 0
@@ -110,7 +135,11 @@ function scoreTextMatch(query: string, candidateText: string): number {
   const brands = tokens.filter((t) => BRANDS.has(t))
   const models = tokens.filter((t) => !BRANDS.has(t))
   const names = (phrase: string) => text.includes(` ${phrase} `)
-  if (models.length === 0) return brands.some(names) ? 0.8 : 0
+  if (models.length === 0) {
+    if (!brands.some(names)) return 0
+    // "Ampeg bass amp": any Ampeg will do, one that says bass is better.
+    return words(query).some((w) => DESCRIPTIVE_WORDS.has(w) && names(w)) ? 0.85 : 0.8
+  }
 
   const isNamed = (token: string) => names(token) || (SYNONYMS.get(token)?.some(names) ?? false)
   const hits = models.map(
@@ -129,19 +158,40 @@ function scoreTextMatch(query: string, candidateText: string): number {
   return brands.length > 0 && !brands.some(names) ? score * 0.9 : score
 }
 
-function compatibleGearsFor(kind: BlockKind): ReadonlySet<Gear> {
+export function compatibleGearsFor(kind: BlockKind): ReadonlySet<Gear> {
   if (kind === 'cab') return new Set<Gear>(['cab'])
   if (kind === 'amp' || kind === 'amp-cab') return new Set<Gear>(['amp', 'amp-cab'])
   if (NAM_MODEL_KINDS.has(kind)) return new Set<Gear>([kind as Gear])
   return new Set<Gear>()
 }
 
-function entryGear(entry: Tone3000LibraryEntry): Gear {
+/** What a capture is of. Null for a model file the user added: nothing says if it is an amp. */
+export function entryGear(entry: Tone3000LibraryEntry): Gear | null {
   if (entry.tone?.gear) return entry.tone.gear
-  return entry.kind === 'ir' ? 'cab' : 'amp-cab'
+  return entry.kind === 'ir' ? 'cab' : null
 }
 
-function entrySearchableText(entry: Tone3000LibraryEntry): string {
+/** Whether a capture can go on a block. A model of unknown gear goes wherever a model does. */
+export function entryFits(entry: Tone3000LibraryEntry, kind: BlockKind): boolean {
+  if ((entry.kind === 'ir') !== (kind === 'cab')) return false
+  const gear = entryGear(entry)
+  const compatible = compatibleGearsFor(kind)
+  return gear ? compatible.has(gear) : compatible.size > 0
+}
+
+/** Everything a tone says about the gear it is of. */
+export const toneSearchableText = (tone: Tone): string =>
+  [tone.title, ...(tone.makes ?? []), ...(tone.tags ?? [])]
+    .map((part) => (typeof part === 'string' ? part : part.name))
+    .join(' ')
+
+/** Whether a tone from the user's own TONE3000 lists is the gear a block asks for. */
+export const accountToneMatches = (tone: Tone, kind: BlockKind, query: string): boolean =>
+  compatibleGearsFor(kind).has(tone.gear) &&
+  tone.format === (kind === 'cab' ? 'ir' : 'nam') &&
+  scoreTextMatch(query, toneSearchableText(tone)) >= MIN_MATCH_SCORE
+
+export function entrySearchableText(entry: Tone3000LibraryEntry): string {
   const parts = [entry.name, entry.toneTitle ?? '', entry.creator]
   if (entry.tone) {
     parts.push(...entry.tone.makes, ...entry.tone.tags)
@@ -150,7 +200,30 @@ function entrySearchableText(entry: Tone3000LibraryEntry): string {
   return parts.join(' ')
 }
 
-const MIN_MATCH_SCORE = 0.6
+export const MIN_MATCH_SCORE = 0.6
+
+/** The library with the captures a request names first, for a prompt that cannot list them all. */
+export function rankLibraryForRequest(
+  request: string,
+  library: readonly Tone3000LibraryEntry[],
+): Tone3000LibraryEntry[] {
+  const asked = new Set(
+    tokenize(request).flatMap((token, i, all) => [
+      token,
+      ...[token, token + all[i + 1]].flatMap((name) => SYNONYMS.get(name) ?? []).flatMap(words),
+    ]),
+  )
+  const isBass = words(request).includes('bass')
+  const relevance = (entry: Tone3000LibraryEntry) => {
+    const text = new Set(words(entrySearchableText(entry)))
+    const named = [...asked].filter((word) => text.has(word)).length
+    return named * 2 + (isBass && text.has('bass') ? 1 : 0)
+  }
+  return library
+    .map((entry) => ({ entry, score: relevance(entry) }))
+    .toSorted((a, b) => b.score - a.score)
+    .map(({ entry }) => entry)
+}
 
 /**
  * Resolves a natural-language gear query against the user's local library first,
@@ -165,16 +238,15 @@ export function resolveBlueprintAsset(
   const compatible = compatibleGearsFor(kind)
 
   // Tier 1: Local cached library
-  let bestLocal: { entry: Tone3000LibraryEntry; score: number } | null = null
+  let bestLocal: { entry: Tone3000LibraryEntry; score: number; rank: number } | null = null
   for (const entry of library) {
-    const g = entryGear(entry)
-    if (!compatible.has(g)) continue
-    let score = scoreTextMatch(query, entrySearchableText(entry))
-    // Small preference for exact gear match (e.g. amp-cab over bare amp)
-    if (g === kind && score > 0) score = Math.min(1, score + 0.05)
-    if (score >= MIN_MATCH_SCORE && (!bestLocal || score > bestLocal.score)) {
-      bestLocal = { entry, score }
-    }
+    if (!entryFits(entry, kind)) continue
+    const score = scoreTextMatch(query, entrySearchableText(entry))
+    if (score < MIN_MATCH_SCORE) continue
+    // Small preference for exact gear match (e.g. amp-cab over bare amp), then for known gear.
+    const entryIs = entryGear(entry)
+    const rank = score + (entryIs === kind ? 0.05 : entryIs ? 0.02 : 0)
+    if (!bestLocal || rank > bestLocal.rank) bestLocal = { entry, score, rank }
   }
   if (bestLocal) {
     return {
@@ -183,7 +255,7 @@ export function resolveBlueprintAsset(
       name: bestLocal.entry.toneTitle ?? bestLocal.entry.name,
       score: bestLocal.score,
       query,
-      gear: entryGear(bestLocal.entry),
+      gear: entryGear(bestLocal.entry) ?? gear,
     }
   }
 
@@ -216,77 +288,20 @@ export function resolveBlueprintAsset(
   }
 }
 
-/**
- * Opt-in TONE3000 catalog lookup for an unresolved gear query.
- * Only called when the user explicitly clicks "Search TONE3000" in the preview UI.
- */
+/** The TONE3000 captures for a piece of gear, best match first. Only the gear's name is sent. */
 export async function searchTone3000ForQuery(
   kind: BlockKind,
   query: string,
-  pageSize = 3,
+  pageSize = 6,
 ): Promise<Tone[]> {
   const gears = Array.from(compatibleGearsFor(kind))
   if (gears.length === 0) return []
-  const format = kind === 'cab' ? 'ir' : 'nam'
   const res = await apiSearchTones({
     query,
     gears,
-    format,
+    format: kind === 'cab' ? 'ir' : 'nam',
     sort: 'best-match',
     pageSize,
   })
   return res.data
-}
-
-/**
- * Downloads and caches a user-chosen TONE3000 search hit into the local library,
- * returning the cached library entry so the previewed rig block can bind to it immediately.
- */
-export async function importTone3000Hit(
-  tone: Tone,
-  kind: BlockKind,
-): Promise<Tone3000LibraryEntry> {
-  const slot: Tone3000Slot = kind === 'cab' ? 'ir' : 'model'
-  const modelsRes = await apiListModels(tone.id, { pageSize: 5 })
-  const picked = modelsRes.data[0]
-  if (!picked) {
-    throw new Error(
-      `No downloadable ${slot === 'ir' ? 'IR' : 'model'} files found for "${tone.title}"`,
-    )
-  }
-  const assetId = `tone3000:${slot}:${picked.id}`
-  return Tone3000Library.importAsset({
-    id: assetId,
-    kind: slot,
-    name: picked.name || tone.title,
-    creator: tone.user.username,
-    sourceUrl: tone.url,
-    toneTitle: tone.title,
-    imageUrl: tone.images?.[0] ?? null,
-    modelUrl: picked.model_url,
-    tone: {
-      id: tone.id,
-      title: tone.title,
-      description: tone.description,
-      gear: tone.gear,
-      format: tone.format,
-      license: tone.license,
-      images: tone.images,
-      sizes: tone.sizes,
-      makes: tone.makes.map((m) => m.name),
-      tags: tone.tags.map((t) => t.name),
-      downloads_count: tone.downloads_count,
-      favorites_count: tone.favorites_count,
-      models_count: tone.models_count,
-      user: tone.user,
-      created_at: tone.created_at ?? null,
-      url: tone.url,
-    },
-    model: {
-      id: picked.id,
-      name: picked.name,
-      size: picked.size,
-      architecture_version: picked.architecture_version,
-    },
-  })
 }
