@@ -103,7 +103,9 @@ describe('PresetManager', () => {
     applyPresetMock.mockReturnValue(new Promise((resolve) => (finish = resolve)))
     act(() => usePresetManager.setState({ open: true }))
     render(<PresetManager rig={fakeRig} context={{} as AudioContext} />)
-    fireEvent.click(await screen.findByRole('button', { name: 'Load Clean' }, { timeout: 5000 }))
+    // Only the used slots: each search by role over all 512 rows takes seconds on CI.
+    fireEvent.click(screen.getByText('All slots'))
+    fireEvent.click(await screen.findByRole('button', { name: 'Load Clean' }))
     expect(screen.getByRole('button', { name: 'Load Clean' })).toHaveAttribute('aria-busy', 'true')
     expect(screen.getByRole('button', { name: 'Load Lead' })).not.toHaveAttribute('aria-busy')
     expect(screen.getByRole('button', { name: 'Load Lead' })).toBeDisabled()
