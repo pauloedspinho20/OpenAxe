@@ -7,7 +7,7 @@ sidebar:
 
 import EffectParams from '../../../components/EffectParams.astro'
 
-![Flanger Details console showing rate, depth, delay, feedback, mix, polarity and sync controls](../../../assets/screenshots/effect-flanger.webp)
+![Flanger Details console showing rate, depth, delay, feedback, mix, polarity, spread, through-zero and sync controls](../../../assets/screenshots/effect-flanger.webp)
 
 ## Controls
 
@@ -17,4 +17,6 @@ import EffectParams from '../../../components/EffectParams.astro'
 
 - **Delay** sets the base of the sweep and **Depth** how far it moves; **Rate** sets the speed.
 - Raise **Feedback** for a stronger, more metallic jet, or set **Polarity** to Negative for a hollower sweep. The more feedback, the bigger the difference.
+- **Spread** moves the right side's sweep ahead of the left, for a wide, swirling flange. At 0 both sides sweep together.
+- **Thru-Zero** flanges the way two tape machines do: the effect catches up with your dry sound and passes it. **Add** peaks as they meet, and **Cancel** drops out for a moment. The drop is deepest with **Mix** near 99% and **Feedback** low. At 100% there is no dry sound left to flange against.
 - Set **Sync** to a note value (1/1 to 1/16, dotted or triplet) to lock it to the metronome's tempo. Change the tempo, or **Tap** it, by right-clicking the metronome in the header.

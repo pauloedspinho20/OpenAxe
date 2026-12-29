@@ -38,6 +38,41 @@ std::string OpenAxePlugin::InputChannelModeNameValue() const { return "stereo"; 
 int OpenAxePlugin::LoadIrWavFromBytes(int32_t, const std::vector<uint8_t>&, std::string*, int32_t,
                                       const openaxe::AssetSource&) { return -1; }
 
+// The Comp and Gate meters read what the blocks are doing to the sound.
+static void TestDynamicsMeters() {
+  OpenAxeGraph* graph = openaxe_graph_create();
+  openaxe_reset(graph, 48000.0, 512);
+  g_graph = graph;
+  OpenAxePlugin plugin{iplug::InstanceInfo{}};
+  openaxe_vst3::VstBridge bridge(&plugin, graph);
+  const auto call = [&](const std::string& method, const json& args) {
+    return json::parse(bridge.HandleMessage(json{{"method", "openAxe." + method}, {"args", args}, {"id", 1}}.dump()));
+  };
+  CHECK(call("addBlock", {{"kind", "noise-gate"}, {"row", 0}, {"col", 0}, {"id", "g"}})["ok"] == true);
+  CHECK(call("addBlock", {{"kind", "compressor"}, {"row", 0}, {"col", 1}, {"id", "c"}})["ok"] == true);
+  CHECK(call("connect", {{"fromId", "IN"}, {"toId", "g"}})["ok"] == true);
+  CHECK(call("connect", {{"fromId", "g"}, {"toId", "c"}})["ok"] == true);
+  CHECK(call("connect", {{"fromId", "c"}, {"toId", "OUT"}})["ok"] == true);
+
+  // Two seconds of a square wave at `level`, then what one block's meter says.
+  const auto after = [&](float level, const char* id) {
+    float in[512], left[512], right[512];
+    for (int i = 0; i < 512; ++i) in[i] = (i / 64) % 2 ? level : -level;
+    const float* ins[2] = {in, in};
+    float* outs[2] = {left, right};
+    for (int i = 0; i < 190; ++i) openaxe_process(graph, ins, 2, outs, 2, 512);
+    for (const json& meter : call("meters", json::array())) {
+      if (meter["id"] == id) return meter;
+    }
+    return json::object();
+  };
+  CHECK(after(0.9f, "c").value("gainReduction", 0.0) < -3.0);
+  CHECK(after(0.9f, "g").value("gateGain", 0.0) > 0.9);
+  CHECK(after(0.0f, "c").value("gainReduction", -99.0) > -0.5);
+  CHECK(after(0.0f, "g").value("gateGain", 1.0) < 0.1);
+  openaxe_graph_destroy(graph);
+}
+
 // Loading a model (issue #730) pauses audio once, for a moment, and never on a rig
 // with channels.
 static void TestLoads() {
@@ -130,6 +165,7 @@ static void TestChangedScenes() {
 
 int main() {
   TestLoads();
+  TestDynamicsMeters();
   TestChangedScenes();
   OpenAxeGraph* graph = openaxe_graph_create();
   openaxe_reset(graph, 48000.0, 128);
@@ -232,6 +268,15 @@ int main() {
   CHECK(plugin.HeldMidi() == MidiHold::kAll);
   bridge.WindowClosed();
   CHECK(plugin.HeldMidi() == MidiHold::kNone);
+
+  // Oversampling (issue #574): the instance's own, so the window asks for it.
+  const auto oversampling = [&] { return call("getConfig", json::object())["modelOversampling"]; };
+  CHECK(oversampling() == false);
+  g_suspends = 0;
+  for (int twice = 0; twice < 2; ++twice) CHECK(call("setModelOversampling", {{"on", true}})["ok"] == true);
+  CHECK(g_suspends == 1);
+  CHECK(oversampling() == true);
+  CHECK(call("setModelOversampling", {{"on", false}})["ok"] == true);
 
   // What the DAW saves, opened in another instance.
   OpenAxeGraph* opened = openaxe_graph_create();

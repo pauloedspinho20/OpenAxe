@@ -58,6 +58,11 @@ std::string Serialize(OpenAxeGraph* graph, bool embed_assets);
 int Restore(OpenAxeGraph* graph, const std::string& json, double sample_rate, int max_block_size);
 
 // Convenience for host chunks: always embedded.
+// The host chunk also keeps whether captures are oversampled (issue #574), so that a
+// project renders alike without its editor. Restore() reads it; a document without it,
+// such as a factory preset, leaves the graph as it is.
+std::string WithOversampling(OpenAxeGraph* graph, const std::string& json);
+
 inline std::string SerializeForHost(OpenAxeGraph* graph) { return Serialize(graph, true); }
 
 // Missing-asset list from the most recent `Restore` on `graph` (#120). Empty

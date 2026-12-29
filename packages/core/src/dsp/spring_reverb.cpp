@@ -18,7 +18,7 @@ namespace {
 // seven symbols are chosen to match the engine's ReverbControl abstraction
 // (see ReverbControlSymbols in engine.cpp) so the UI's roomSize/damping/
 // width/predelay/spin/wander/dryLevel knobs map straight onto this algorithm;
-// `drive` is spring-specific.
+// `drive` and `drip` are spring-specific.
 constexpr int kDryLevelParam = 0;
 constexpr int kDecayParam = 1;
 constexpr int kHighCutParam = 2;
@@ -29,7 +29,8 @@ constexpr int kWanderParam = 6;
 constexpr int kDriveParam = 7;
 constexpr int kLevelParam = 8;  // scales the tank, never the dry
 constexpr int kDuckParam = 9;
-constexpr int kParamCount = 10;
+constexpr int kDripParam = 10;
+constexpr int kParamCount = 11;
 
 // Number of parallel springs per channel.
 constexpr int kNumSprings = 4;
@@ -132,6 +133,60 @@ struct SpringLine {
   }
 };
 
+// The drip: a transient reaches the far end of a real spring as a chirp, lows
+// first and the range just below 4 kHz last. A long chain of allpasses, each
+// stretched so its slow spot sits there (Valimaki, Parker and Abel, "Parametric
+// spring reverberation effect", 2010). It feeds the tank, so it moves neither the
+// decay time nor the level, and Drip sets how much of the chain is in use.
+struct Chirp {
+  static constexpr int kStages = 80;
+  static constexpr float kCoeff = 0.62f;
+  static constexpr float kTopHz = 4300.0f;
+  // From none to all in 0.1 s: slow enough for a turn of Drip to glide.
+  static constexpr float kGlideS = 0.1f;
+
+  std::vector<float> state;
+  int stretch = 1;
+  int pos = 0;
+  int running = 0;   // stages holding sound
+  float amount = 0;  // stages running: the last one is still silent, filling up
+
+  // Off is none at all. Anything else runs one stage more than is heard, so a
+  // stage has sound in it before it fades in.
+  static float StagesFor(float drip) { return drip > 0.0f ? 1.0f + drip * kStages : 0.0f; }
+
+  void Prepare(float sample_rate) {
+    stretch = std::max(1, static_cast<int>(std::lround(sample_rate / (2.0f * kTopHz))));
+    state.assign(static_cast<size_t>(kStages * stretch), 0.0f);
+  }
+
+  void Reset(float drip) {
+    std::fill(state.begin(), state.end(), 0.0f);
+    pos = 0;
+    amount = StagesFor(drip);
+    running = std::min(static_cast<int>(std::ceil(amount)), kStages);
+  }
+
+  float Process(float x, float target, float step) {
+    amount += std::clamp(target - amount, -step, step);
+    const int used = std::min(static_cast<int>(std::ceil(amount)), kStages);
+    // A stage that leaves is emptied, ready for the next time.
+    for (; running > used; --running) {
+      std::fill_n(state.begin() + (running - 1) * stretch, stretch, 0.0f);
+    }
+    running = used;
+    for (int k = 0; k < used; ++k) {
+      float& held = state[static_cast<size_t>(k * stretch + pos)];
+      const float y = kCoeff * x + held;
+      held = FlushDenormal(x - kCoeff * y);
+      const float in = std::clamp(amount - 1.0f - static_cast<float>(k), 0.0f, 1.0f);
+      x += in * in * (3.0f - 2.0f * in) * (y - x);
+    }
+    if (++pos == stretch) pos = 0;
+    return x;
+  }
+};
+
 // Writes `in`, then reads `delay_samps` behind it. The interpolator cannot read
 // closer than 2, so below that this fades to the input itself.
 inline float ProcessPredelay(internal::VariableDelay& line, float in, float delay_samps) {
@@ -153,6 +208,7 @@ struct SpringReverb::Impl {
   float drive = 0.5f;        // 0..1
   float level = 100.0f;      // %
   float duck = 0.0f;         // %
+  float drip = 0.0f;         // 0..1
 
   float sr = 48000.0f;
 
@@ -167,6 +223,8 @@ struct SpringReverb::Impl {
   std::array<std::vector<float>, 2> scratch;
   std::array<float, 2> low{};  // below kTransducerHz, taken out of the tank's input
 
+  std::array<Chirp, 2> chirp;
+
   internal::Ducker ducker;
 
   // LFO phase in cycles [0,1), advanced once per frame - never per channel.
@@ -177,6 +235,7 @@ struct SpringReverb::Impl {
     for (auto& p : predelay_line) p.Prepare(sample_rate, kMaxPredelayMs);
     for (auto& tank : springs)
       for (auto& s : tank) s.Prepare(sample_rate);
+    for (auto& c : chirp) c.Prepare(sample_rate);
     ducker.Prepare(sample_rate);
     os = std::make_unique<dspark::Oversampling<float>>(
         sample_rate >= kHighRateHz ? kMaxOversample / 2 : kMaxOversample,
@@ -193,6 +252,7 @@ struct SpringReverb::Impl {
       for (auto& s : tank) s.Reset();
     os->reset();
     low.fill(0.0f);
+    for (auto& c : chirp) c.Reset(drip);
     ducker.Reset();
     lfo_phase = 0.0f;
   }
@@ -266,6 +326,9 @@ void SpringReverb::Process(const float* const* input, float* const* output, int 
   const float drive = std::clamp(impl_->drive, 0.0f, 1.0f);
   const float low_coeff = 1.0f - std::exp(-6.28318530718f * kTransducerHz / sr);
 
+  const float chirp_target = Chirp::StagesFor(impl_->drip);
+  const float chirp_step = Chirp::kStages / (Chirp::kGlideS * sr);
+
   const float spin_hz = std::clamp(impl_->spin, 0.0f, 10.0f);
   const float wander_samps = std::clamp(impl_->wander, 0.0f, 40.0f) * 0.5f * sr / 1000.0f;
   const float lfo_step = spin_hz / sr;
@@ -323,7 +386,7 @@ void SpringReverb::Process(const float* const* input, float* const* output, int 
         const size_t c = static_cast<size_t>(ch);
         const float driven = impl_->scratch[c][static_cast<size_t>(i)];
         impl_->low[c] = FlushDenormal(impl_->low[c] + low_coeff * (driven - impl_->low[c]));
-        const float x = driven - impl_->low[c];
+        const float x = impl_->chirp[c].Process(driven - impl_->low[c], chirp_target, chirp_step);
 
         auto& tank = impl_->springs[c];
         float out = 0.0f;
@@ -368,6 +431,7 @@ float SpringReverb::GetParam(int index) const {
     case kDriveParam: return impl_->drive;
     case kLevelParam: return impl_->level;
     case kDuckParam: return impl_->duck;
+    case kDripParam: return impl_->drip;
     default: return 0.0f;
   }
 }
@@ -384,6 +448,7 @@ void SpringReverb::SetParam(int index, float value) {
     case kDriveParam: impl_->drive = std::clamp(value, 0.0f, 1.0f); break;
     case kLevelParam: impl_->level = std::clamp(value, 0.0f, 150.0f); break;
     case kDuckParam: impl_->duck = std::clamp(value, 0.0f, 100.0f); break;
+    case kDripParam: impl_->drip = std::clamp(value, 0.0f, 1.0f); break;
     default: break;
   }
 }

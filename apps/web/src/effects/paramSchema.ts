@@ -76,6 +76,8 @@ export interface ToggleField {
   key: string
   label: string
   control: 'toggle'
+  /** A small button, where a row of knobs leaves little room. */
+  small?: boolean
   /** Text on the button itself, e.g. "Ø". */
   buttonLabel: string
   /** Accessible name - the button text alone rarely says what it switches. */
@@ -107,7 +109,10 @@ export const KNOB_SIZE_BY_KIND: Partial<Record<BlockKind, number>> = {
 }
 
 /** Kinds whose main panel puts each group of controls in its own titled inner panel. */
-export const GROUP_PANEL_KINDS: ReadonlySet<BlockKind> = new Set<BlockKind>(['mixer'])
+export const GROUP_PANEL_KINDS: ReadonlySet<BlockKind> = new Set<BlockKind>([
+  'mixer',
+  'multiband-compressor',
+])
 
 type SymbolRange = { min: number; max: number }
 /** reverb is excluded - see the comment above EFFECT_PARAM_SCHEMAS.reverb for why its knobs
@@ -152,6 +157,8 @@ export const gainDb = (value: number) => {
 const percent = (value: number) => `${Math.round(value * 100)}%`
 const hz = (value: number) =>
   value >= 1000 ? `${(value / 1000).toFixed(1)}kHz` : `${Math.round(value)}Hz`
+/** A cut that does nothing at the bottom of its range. */
+const hzOrOff = (value: number) => (value <= 20 ? 'Off' : hz(value))
 const ratio = (value: number) => `${value.toFixed(1)}:1`
 const plain = (value: number) => value.toFixed(2)
 // The reverb's width/predelay/spin/wander/earlySend params (see
@@ -161,7 +168,87 @@ const plain = (value: number) => value.toFixed(2)
 const msRaw = (value: number) => `${Math.round(value)}ms`
 const msPrecise = (value: number) => `${value.toFixed(1)}ms`
 const percentRaw = (value: number) => `${Math.round(value)}%`
+const degrees = (value: number) => `${Math.round(value)}°`
 const hzPrecise = (value: number) => `${value.toFixed(1)}Hz`
+
+const signedDb = (value: number) => `${value > 0 ? '+' : ''}${value.toFixed(1)}dB`
+
+/** The multiband compressor's bands, low to high: what their param keys start with. */
+export const COMP_BANDS = ['low', 'mid', 'high'] as const
+export type CompBand = (typeof COMP_BANDS)[number]
+
+const COMP_CHARACTERS = [
+  { value: 'clean', label: 'Clean' },
+  { value: 'opto', label: 'Opto' },
+  { value: 'fet', label: 'FET' },
+  { value: 'varimu', label: 'Varimu' },
+]
+
+/** One band of the multiband compressor. Defaults match multiband_compressor.cpp's. */
+function compBandFields(band: CompBand, attack: number, release: number): ParamFieldSchema[] {
+  const group = `${band[0]!.toUpperCase()}${band.slice(1)}`
+  const knob = (name: string, shortLabel: string) => ({
+    key: `${band}_${name}`,
+    label: `${group} ${shortLabel}`,
+    shortLabel,
+    control: 'knob' as const,
+    ...range('multiband-compressor', `${band}_${name}`),
+    group,
+  })
+  return [
+    {
+      ...knob('threshold', 'Threshold'),
+      step: 1,
+      defaultValue: -24,
+      formatValue: dB,
+      description: 'Level where this band starts to be turned down.',
+    },
+    {
+      ...knob('ratio', 'Ratio'),
+      step: 0.5,
+      defaultValue: 3,
+      formatValue: ratio,
+      description: 'How hard this band is held above its threshold.',
+    },
+    {
+      ...knob('attack', 'Attack'),
+      step: 0.1,
+      defaultValue: attack,
+      formatValue: msPrecise,
+      taper: 'log',
+      detailsOnly: true,
+      description: 'How fast this band is turned down. Too fast distorts low notes.',
+    },
+    {
+      ...knob('release', 'Release'),
+      step: 1,
+      defaultValue: release,
+      formatValue: msRaw,
+      taper: 'log',
+      detailsOnly: true,
+      description: 'How long this band takes to recover once the signal falls back.',
+    },
+    {
+      ...knob('gain', 'Gain'),
+      step: 0.5,
+      defaultValue: 0,
+      formatValue: signedDb,
+      description: 'Level of this band after its compression.',
+    },
+    {
+      key: `${band}_on`,
+      label: 'Compress',
+      control: 'toggle',
+      buttonLabel: 'On',
+      ariaLabel: `Compress the ${band} band`,
+      ...range('multiband-compressor', `${band}_on`),
+      defaultValue: 1,
+      group,
+      detailsOnly: true,
+      description: 'Off: this band is not compressed. It still plays, at its Gain.',
+    },
+  ]
+}
 
 /** One Mixer input's controls. */
 function mixerInputFields(i: number): Array<KnobField | ToggleField> {
@@ -480,7 +567,17 @@ export const EFFECT_PARAM_SCHEMAS: Record<EffectKind, ParamFieldSchema[]> = {
       formatValue: dB,
       description: 'Output gain to make up for level lost to compression.',
     },
-
+    {
+      key: 'sidechain_hpf',
+      label: 'Sidechain HPF',
+      control: 'knob',
+      ...range('compressor', 'sidechain_hpf'),
+      step: 5,
+      defaultValue: 20,
+      formatValue: hzOrOff,
+      description:
+        "Makes the compressor react less to notes below this frequency, so low strings don't pull everything down. It does not filter the sound.",
+    },
     {
       key: 'mix',
       label: 'Mix',
@@ -499,13 +596,73 @@ export const EFFECT_PARAM_SCHEMAS: Record<EffectKind, ParamFieldSchema[]> = {
       key: 'character',
       label: 'Character',
       control: 'select',
-      options: [
-        { value: 'clean', label: 'Clean' },
-        { value: 'opto', label: 'Opto' },
-        { value: 'fet', label: 'FET' },
-        { value: 'varimu', label: 'Varimu' },
-      ],
+      options: COMP_CHARACTERS,
       defaultValue: 'clean',
+    },
+  ],
+  'multiband-compressor': [
+    ...compBandFields('low', 20, 200),
+    ...compBandFields('mid', 10, 120),
+    ...compBandFields('high', 5, 80),
+    {
+      key: 'low_split',
+      label: 'Low Split',
+      control: 'knob',
+      ...range('multiband-compressor', 'low_split'),
+      step: 1,
+      defaultValue: 200,
+      formatValue: hz,
+      taper: 'log',
+      group: 'Shared',
+      detailsOnly: true,
+      description: 'Where the low band ends and the mid band starts.',
+    },
+    {
+      key: 'high_split',
+      label: 'High Split',
+      control: 'knob',
+      ...range('multiband-compressor', 'high_split'),
+      step: 10,
+      defaultValue: 2000,
+      formatValue: hz,
+      taper: 'log',
+      group: 'Shared',
+      detailsOnly: true,
+      description: 'Where the mid band ends and the high band starts.',
+    },
+    {
+      key: 'knee',
+      label: 'Knee',
+      control: 'knob',
+      ...range('multiband-compressor', 'knee'),
+      step: 1,
+      defaultValue: 6,
+      formatValue: dB,
+      group: 'Shared',
+      detailsOnly: true,
+      description: 'Softness at every threshold. 0 = hard, higher = gentler onset.',
+    },
+    {
+      key: 'mix',
+      label: 'Mix',
+      control: 'knob',
+      ...range('multiband-compressor', 'mix'),
+      step: 0.01,
+      defaultValue: 1,
+      formatValue: percent,
+      group: 'Shared',
+      description:
+        'Dry/wet blend. Use it instead of a parallel dry path, which would cancel at the splits.',
+    },
+    {
+      key: 'character',
+      label: 'Character',
+      control: 'select',
+      options: COMP_CHARACTERS,
+      defaultValue: 'clean',
+      group: 'Shared',
+      detailsOnly: true,
+      description: 'Compressor model used by every band.',
     },
   ],
   eq: [
@@ -730,6 +887,30 @@ export const EFFECT_PARAM_SCHEMAS: Record<EffectKind, ParamFieldSchema[]> = {
         'Direction of the feedback. Positive is the bright, metallic jet. Negative is hollower.',
     },
     {
+      key: 'spread',
+      label: 'Spread',
+      control: 'knob',
+      ...range('flanger', 'spread'),
+      step: 1,
+      defaultValue: 0,
+      formatValue: degrees,
+      description:
+        'Moves the right side\u2019s sweep ahead of the left. 0 keeps them together, 180 is the widest.',
+    },
+    {
+      key: 'through_zero',
+      label: 'Thru-Zero',
+      control: 'select',
+      options: [
+        { value: 'off', label: 'Off' },
+        { value: 'add', label: 'Add' },
+        { value: 'cancel', label: 'Cancel' },
+      ],
+      defaultValue: 'off',
+      description:
+        'Tape-style flanging, where the effect catches up with the dry sound and passes it. Add peaks as they meet, Cancel drops out.',
+    },
+    {
       key: 'mix',
       label: 'Mix',
       control: 'knob',
@@ -842,6 +1023,29 @@ export const EFFECT_PARAM_SCHEMAS: Record<EffectKind, ParamFieldSchema[]> = {
       ],
       defaultValue: 'normal',
       description: 'Mode selector for this block.',
+    },
+    {
+      key: 'bias',
+      label: 'Bias',
+      control: 'knob',
+      ...range('tremolo', 'bias'),
+      step: 0.01,
+      defaultValue: 0,
+      formatValue: percent,
+      visible: (v) => v.shape !== 'square',
+      description:
+        'Leans the wave. Up stays loud and dips briefly, down stays quiet and peaks briefly. 0 is even.',
+    },
+    {
+      key: 'crossover',
+      label: 'Crossover',
+      control: 'knob',
+      ...range('tremolo', 'crossover'),
+      step: 10,
+      defaultValue: 800,
+      formatValue: hz,
+      visible: (v) => v.mode === 'harmonic',
+      description: 'Where Harmonic splits the lows from the highs.',
     },
     {
       key: 'mix',
@@ -1267,6 +1471,17 @@ export const EFFECT_PARAM_SCHEMAS: Record<EffectKind, ParamFieldSchema[]> = {
       description: 'Virtual mic distance. Close = bright/wide, far = darker/narrower.',
     },
     {
+      key: 'spread',
+      label: 'Mic Spread',
+      control: 'knob',
+      ...range('rotary', 'spread'),
+      step: 1,
+      defaultValue: 180,
+      formatValue: degrees,
+      description:
+        'Angle between the two mics. 180 swings the most from side to side, 0 is one mic in the middle.',
+    },
+    {
       key: 'crossover',
       label: 'Crossover',
       control: 'knob',
@@ -1416,6 +1631,19 @@ export const EFFECT_PARAM_SCHEMAS: Record<EffectKind, ParamFieldSchema[]> = {
         { value: 'tape', label: 'Tape' },
       ],
       defaultValue: 'digital',
+    },
+    {
+      key: 'tape_type',
+      label: 'Tape',
+      control: 'select',
+      options: [
+        { value: 'classic', label: 'Classic' },
+        { value: 'machine', label: 'Machine' },
+      ],
+      defaultValue: 'classic',
+      visible: (v) => v.model === 'tape',
+      description:
+        'Classic is a light, simple tape sound. Machine models a tape recorder: every repeat loses highs, and loud notes saturate. Uses more CPU.',
     },
     {
       // stereo_mode is a select in the UI over a plain numeric core param
@@ -1693,7 +1921,22 @@ const IN_OUT_LEVEL_FIELDS: KnobField[] = [
  * global quality in SettingsDialog remains the single place to trade
  * fidelity for CPU if needed, but per-block Slim knobs are hidden.
  */
-const AMP_CONTROLS: ParamFieldSchema[] = [...AMP_TONE_STACK, ...IN_OUT_LEVEL_FIELDS]
+const AMP_CONTROLS: ParamFieldSchema[] = [
+  ...AMP_TONE_STACK,
+  ...IN_OUT_LEVEL_FIELDS,
+  {
+    key: 'match_level',
+    label: 'Loudness',
+    control: 'toggle',
+    buttonLabel: 'Match',
+    ariaLabel: 'Match the loudness of captures',
+    small: true,
+    ...range('amp', 'match_level'),
+    defaultValue: 0,
+    description:
+      'Plays every capture about equally loud, so you compare their tone and not their volume. Output still works on top.',
+  },
+]
 
 // ── Mono Synth (#595) ─────────────────────────────────────────────────────
 // 31 knobs and 16 selectors: the main panel keeps only what you reach for

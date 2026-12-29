@@ -423,10 +423,13 @@ class AudioEngine {
 
   // Send/Return relay links (issue #566). A Send's link is its bus number
   // (>= 1, unique among Sends - AddBlock assigns max+1); a Return's is the bus
-  // it reads, 0 = unlinked. Several Returns may read one Send. A Send taking a
-  // bus another Send owns swaps buses with it. Returns false for an unknown
-  // id, a non-relay kind, a Send bus <= 0 or a negative Return link. Tier 2: it rebuilds the routing
-  // tables, so it must not run concurrently with Process().
+  // it reads, 0 = unlinked. A gate's or compressor's is the bus it listens to
+  // instead of its own input (its key, issue #723), 0 = its own input. Several
+  // blocks may read one Send. A Send taking a bus another Send owns swaps buses
+  // with it. A key its own block feeds is kept, but the block listens to its own
+  // input while that lasts. Returns false for an unknown id, any other kind, a
+  // Send bus <= 0 or a negative link. Tier 2: it rebuilds the routing tables, so
+  // it must not run concurrently with Process().
   bool SetRelayLink(BlockId id, int link);
   // Hardware I/O of a relay (issue #566): a Send's interface output, or the
   // interface input a Return reads, as a RelayHardware code (0 = none). A
@@ -463,7 +466,7 @@ class AudioEngine {
   bool StartRelayPing(int out_code, int in_code);
   // Not real-time safe (runs the analysis once the recording is complete).
   RelayPingResult PollRelayPing();
-  // 0 for an unknown id, an unlinked Return, or a non-relay kind.
+  // 0 for an unknown id, an unlinked Return, a block without a key, or any other kind.
   int GetRelayLink(BlockId id) const;
 
   // Only meaningful for kDelay blocks; no-op otherwise. Tier 2: it rewrites
@@ -566,6 +569,9 @@ class AudioEngine {
     enum class Status { kMore, kReady, kFailed };
     Status Step();
     Status Finish();  // all steps left
+    // Before the first step. A rig that is set otherwise changes it on commit, which
+    // then needs a suspend.
+    void SetModelOversampling(bool on);
     std::string name, path;  // kept with the asset, see SetModelSourceInfo
 
    private:
@@ -898,6 +904,10 @@ class AudioEngine {
   void SetRailInputConfig(int port, int hw_code, float trim, bool muted);
   void SetRailOutputConfig(int port, int hw_code, float level, bool muted);
   void SetRailOutputLowLatency(int port, bool low_latency);
+  // Run every capture in the rig at twice its rate, see dsp::NamAmp::SetOversampling.
+  // Loads each again, so Tier 2; carried across gapless switches.
+  void SetModelOversampling(bool on);
+  bool ModelOversampling() const { return model_oversampling_; }
   // How late OUT 1 is, its wait for other outputs included.
   int LatencySamples() const;
   // Only for tests that send a constant through a rig, or compare it bit by bit: false
@@ -930,6 +940,7 @@ class AudioEngine {
   int GetBlockSamples(BlockId id, int tap, float* out, int count) const;
   float GetCpuLoad() const;           // fraction of real-time budget the last Process() call used
   float GetGainReduction(BlockId id) const;  // compressor GR in dB (≤0), 0 if unknown/not a compressor. Tier 1.
+  float GetBandGainReduction(BlockId id, int band) const;  // the same for one band, positive if there is none. Tier 1.
   float GetGateGain(BlockId id) const;       // gate openness 0..1 (1 = open), 0 if unknown/not a gate. Tier 1.
 
  private:
@@ -1068,6 +1079,7 @@ class AudioEngine {
   // What a capture at the usual rate is late by here. Every amp is at least this late,
   // so that its first model can arrive without shifting the timing.
   int usual_model_latency_ = 0;
+  bool model_oversampling_ = false;
   std::atomic<float> channel_load_limit_{0.8f};
   // Audio thread only, as shares of real time: the rig without any second model
   // (negative = not measured), and the second models running in this buffer.
@@ -1230,6 +1242,8 @@ class AudioEngine {
   // contain an implicit link, which RebuildExecOrder drops and retries.
   std::vector<BlockId> TopologicalOrder() const;
   void RebuildExecOrder();
+  // Whether routing_ leads from one block to the other.
+  bool Reaches(BlockId from, BlockId to) const;
 
   graph::GraphRig rig_;
   std::unordered_map<BlockId, std::unique_ptr<BlockState>> block_states_;  // Guards block_states_ against AddBlock/RemoveBlock (control thread, write)

@@ -5,13 +5,13 @@ description: Everything you make in OpenAxe stays on your computer. Here's where
 
 ![Settings → Storage panel for model/IR cache management and full backup export/import](../../assets/screenshots/doc-settings-storage.webp)
 
-OpenAxe has no accounts and no server. Your presets, scenes, MIDI mappings, models and impulse responses are stored on your own computer, and the app sends nothing about you anywhere. The only online service it talks to is [TONE3000](https://www.tone3000.com), and only if you connect it, to browse and download captures.
+OpenAxe has no accounts and no server. Your presets, scenes, MIDI mappings, models and impulse responses are stored on your own computer, and the app sends nothing about you anywhere. The only online service it talks to is [TONE3000](https://www.tone3000.com), and only if you connect it, to browse and download captures — or, when you explicitly click **Find matching tones** in **Search by Audio**, to upload the selected audio clip so Tone2Vec can find similar NAM A2 models.
 
 ## Where it's stored
 
 ### In the browser
 
-Everything is kept in that browser's site storage for `openaxe.pages.dev`: presets, scenes, MIDI mappings, set lists, your model library, and saved loops, and the downloaded models, impulse responses and media files themselves.
+Everything is kept in that browser's site storage for `openaxe.pages.dev`: presets, scenes, MIDI mappings, set lists, your model library, saved loops and DI recordings, and the downloaded models, impulse responses and media files themselves.
 
 This means:
 
@@ -46,7 +46,7 @@ If you connect TONE3000, OpenAxe keeps a sign-in token so you stay connected:
 
 Open **Settings → Storage → User Data**.
 
-- **Export** saves everything to one file, `openaxe-backup-<date>.json`: presets with their scenes, the preset list, MIDI mappings, your TONE3000 library, the downloaded models and impulse responses, and your preferences. Media files (backing tracks, tabs), saved loops and your TONE3000 sign-in aren't included. [Export the loops](/docs/looper#keep-a-loop) you want to keep.
+- **Export** saves everything to one file, `openaxe-backup-<date>.json`: presets with their scenes, the preset list, MIDI mappings, your TONE3000 library, the downloaded models and impulse responses, and your preferences. Media files (backing tracks, tabs), saved loops, DI recordings and your TONE3000 sign-in aren't included. [Export the loops](/docs/looper#keep-a-loop) you want to keep.
 - **Import** loads a backup and **replaces everything** currently in the app, after you confirm with **Yes, Import & Replace Everything**. The app reloads when it's done.
 
 Use this to move to another browser or computer, or between the web app and the desktop app.
@@ -72,6 +72,7 @@ Version 0.24 changed what a preset is and starts fresh. Presets, backups and pre
 In **Settings → Storage**:
 
 - **Model/IR Cache → Clear Cache** deletes the downloaded model and IR files. Your library list and presets stay; files download again when you load them.
+- **Local AI Model Cache → Clear AI Cache** deletes any quantized WebGPU AI model weights downloaded for the AI Rig Builder. AI prompts always run locally on your GPU and never leave your computer unless you click **Search T3K** to look up missing captures on TONE3000.
 - **User Data → Delete** permanently deletes every preset, scene, MIDI mapping, library entry and cached file in this browser or app. Turn on **Also sign out of Tone3000** to remove the sign-in too. This can't be undone: export a backup first.
 
 ## Coming from NAM Web Studio

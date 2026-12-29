@@ -8,6 +8,7 @@ import { formatTime } from './decode'
 import {
   DEFAULT_YOUTUBE_RATES,
   nearestPlaybackRate,
+  parseEmbedUrl,
   stepPlaybackRate,
   youtubeIframeSrc,
 } from './embeds'
@@ -237,7 +238,15 @@ export function EmbedView({
   }
 
   const origin = typeof window !== 'undefined' ? window.location.origin : undefined
-  const iframeSrc = isYouTube ? youtubeIframeSrc(embed, origin) : embed.embedUrl
+  // Defense-in-depth: re-validate persisted/imported embed URLs before rendering
+  // into <iframe src> or <a href>.
+  const safeEmbed = parseEmbedUrl(embed.url)
+  const iframeSrc = safeEmbed
+    ? safeEmbed.provider === 'youtube'
+      ? youtubeIframeSrc(safeEmbed, origin)
+      : safeEmbed.embedUrl
+    : 'about:blank'
+  const externalHref = safeEmbed?.url ?? undefined
 
   return (
     <div className={`${tabStyles.ws} ${styles.audioWs}`}>
@@ -269,15 +278,17 @@ export function EmbedView({
           </div>
         </div>
         <div className={tabStyles.topRight}>
-          <a
-            className={styles.embedExternalLink}
-            href={embed.url}
-            target="_blank"
-            rel="noopener noreferrer"
-            title={`Open on ${isYouTube ? 'YouTube' : 'Spotify'}`}
-          >
-            Open ↗
-          </a>
+          {externalHref && (
+            <a
+              className={styles.embedExternalLink}
+              href={externalHref}
+              target="_blank"
+              rel="noopener noreferrer"
+              title={`Open on ${isYouTube ? 'YouTube' : 'Spotify'}`}
+            >
+              Open ↗
+            </a>
+          )}
           <span data-tour="media-tonelink" style={{ display: 'inline-flex' }}>
             <WorkspacePopover
               label="Tone"

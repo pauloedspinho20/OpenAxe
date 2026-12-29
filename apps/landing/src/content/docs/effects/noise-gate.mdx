@@ -20,3 +20,13 @@ import EffectParams from '../../../components/EffectParams.astro'
 - **Hold** keeps it open a little after the signal drops; **Release** sets how fast it closes.
 - **Range** sets how far it turns down: −100 dB is silent; less keeps a little of the noise for a more natural sound.
 - Put it first, or right before a high-gain amp, where it can hear your guitar clean.
+
+## Key: listen to another signal
+
+**Key**, in the block's Details, picks what opens the gate: its own input, or a [Send](/docs/rig/grid-and-cabling#send-and-return) anywhere in the rig. A high-gain amp raises the hiss with the notes, so a gate after it has trouble telling them apart. Listening to the clean guitar, it doesn't:
+
+1. Place a **Send** and connect it to **IN**, next to the cable that goes to your amp.
+2. Place the gate after the amp and set **Key** to that Send.
+3. Set **Threshold** against the clean guitar, which is what the gate now hears.
+
+You don't hear the Send itself, and it needs no Return. A Send that comes after the gate can't be its key.

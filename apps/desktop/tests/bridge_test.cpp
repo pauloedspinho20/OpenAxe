@@ -141,6 +141,34 @@ void TestAddBlockAndInfo() {
     } else {
       CHECK(!meter.contains("inputs"));
     }
+    CHECK(!meter.contains("bands"));
+  }
+
+  // And only a multiband compressor a gain reduction per band.
+  Parse(bridge.HandleAddBlock(
+      Arr(R"([{"kind":"multiband-compressor","row":0,"col":3,"id":"mb1"}])")));
+  bool found = false;
+  for (const auto& meter : Parse(bridge.HandleMeters("[]"))) {
+    if (meter["id"] != "mb1") continue;
+    found = true;
+    CHECK(meter["bands"].size() == 3);
+    for (const auto& db : meter["bands"]) CHECK(db.get<double>() <= 0.0);
+  }
+  CHECK(found);
+}
+
+// The Comp and Gate meters' readings. The plugin's scene_bridge_test checks their
+// values under audio; this bridge keeps its graph to itself.
+void TestDynamicsMeters() {
+  openaxe_desktop::StudioBridge bridge;
+  Parse(bridge.HandleAddBlock(Arr(R"([{"kind":"compressor","row":0,"col":0,"id":"c1"}])")));
+  Parse(bridge.HandleAddBlock(Arr(R"([{"kind":"noise-gate","row":0,"col":1,"id":"g1"}])")));
+  const auto meters = Parse(bridge.HandleMeters("[]"));
+  CHECK(meters.size() == 2);
+  for (const auto& meter : meters) {
+    CHECK(meter.contains("gainReduction") && meter["gainReduction"].get<double>() <= 0.0);
+    CHECK(meter.contains("gateGain") && meter["gateGain"].get<double>() >= 0.0 &&
+          meter["gateGain"].get<double>() <= 1.0);
   }
 }
 
@@ -193,6 +221,9 @@ void TestSymbolMappedParamRoundTripAllEffectKinds() {
       {"noise-gate", {"threshold", "hysteresis", "attack", "hold", "release", "range"}},
       {"compressor",
        {"threshold", "ratio", "attack", "release", "knee", "makeup_gain", "character", "mix"}},
+      {"multiband-compressor",
+       {"low_split", "high_split", "low_threshold", "low_ratio", "low_attack", "low_release", "low_gain",
+        "low_on", "mid_threshold", "high_threshold", "high_on", "knee", "character", "mix"}},
       {"eq",
        {"band0_frequency", "band0_gain", "band0_q", "band1_frequency", "band1_gain", "band1_q",
         "band2_frequency", "band2_gain", "band2_q", "band3_frequency", "band3_gain", "band3_q",
@@ -950,6 +981,8 @@ void TestLoadModelJson() {
     CHECK(Parse(bridge.HandleAddBlock(args({{"kind", "amp"}, {"row", 0}, {"col", 0}, {"id", "m1"}})))["ok"] == true);
     CHECK(Parse(bridge.HandleAddBlock(args({{"kind", "cab"}, {"row", 0}, {"col", 1}, {"id", "c1"}})))["ok"] == true);
     CHECK(Parse(bridge.HandleLoadModelJson(args({{"json", model}})))["ok"] == true);
+    CHECK(Parse(bridge.HandleSetModelOversampling(stage ? R"([{"on":false}])" : R"([{"on":true}])"))["ok"] == true);
+    CHECK(Parse(bridge.HandleLoadModelJson(args({{"json", model}})))["ok"] == true);
     CHECK(Parse(bridge.HandleLoadModelJson(args({{"json", "{}"}})))["result"] == 2);
     CHECK(Parse(bridge.HandleLoadModelJson(args({{"json", model}, {"blockId", "c1"}})))["ok"] == false);
     CHECK(Parse(bridge.HandleLoadModelJson(args({{"json", model}, {"blockId", "x"}})))["ok"] == false);
@@ -1152,6 +1185,7 @@ int main() {
   TestPlayerOps();
   TestGlobalMixerLimiter();
   TestAddBlockAndInfo();
+  TestDynamicsMeters();
   TestParamsByIndexAndSymbol();
   TestSymbolMappedParamRoundTripAllEffectKinds();
   TestConnectDisconnectAndEdges();

@@ -53,6 +53,16 @@ Click **OUTPUT** on the output rail (right of the grid) to choose the device and
 
 In Firefox and Safari the browser plays through your system's output device: change it in your operating system's sound settings.
 
+## Record your own DI
+
+A DI is your dry instrument signal, before the rig. Record one and loop it to adjust your tone with both hands free. This works in the browser and the desktop app; in the plugin, record on a track in your DAW.
+
+1. Click **INPUT** and press **Record**. You keep hearing the rig while you play.
+2. Press **Stop**. The recording is saved and selected under **DI Sample**, in **Your recordings**. It also stops, and saves, when you close the dialog or after 2 minutes.
+3. Press **Play** to loop it through the rig. Your live input is muted until you press **Pause**.
+
+**Rename** and **Delete** appear while a recording is selected. With two or more inputs, **Tuner / DI Target** chooses the one to record. Recordings are mono and are taken before **Trim**, so Trim still works when you play them back. They stay on this device and aren't part of an exported backup.
+
 ## More than one input or output
 
 In the browser and the desktop app, one rig can use up to four inputs and four outputs. Use this to run two instruments at once, or to send a click or a second amp to its own output.

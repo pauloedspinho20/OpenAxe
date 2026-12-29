@@ -215,7 +215,8 @@ block keeps its delay (`openaxe_set_bypass_keeps_time`), or the figure would be
 wrong; the apps play it at once.
 
 An amp adds under 1 ms when the session is not at 48 kHz, for the resampler
-around its model. Everywhere, that delay is the same with no model loaded and
+around its model, and 0.5 ms with 2x oversampling on
+(`openaxe_set_model_oversampling`). Everywhere, that delay is the same with no model loaded and
 while the amp is bypassed, so neither moves it against a parallel path.
 
 | Target  | What sets latency                                                                           | Lowest available                                                                                                                                                                                                                              |

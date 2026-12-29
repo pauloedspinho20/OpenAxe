@@ -5,13 +5,15 @@
 #include <complex>
 #include <vector>
 
+#include "internal/k_weighting.h"
+
 namespace openaxe::dsp {
 
 namespace {
 
 constexpr double kTwoPi = 6.28318530717958647692;
 constexpr float kClipThreshold = 0.999f;
-constexpr float kMinDb = -120.0f;
+constexpr float kMinDb = kMinLoudnessDb;
 constexpr double kEsrEps = 1e-5;
 
 struct Complex {
@@ -73,59 +75,6 @@ float LinearToDb(double amp) {
   if (amp <= 1e-6) return kMinDb;
   const float db = static_cast<float>(20.0 * std::log10(amp));
   return std::max(db, kMinDb);
-}
-
-struct Biquad {
-  double b0 = 1.0, b1 = 0.0, b2 = 0.0;
-  double a1 = 0.0, a2 = 0.0;
-  double z1 = 0.0, z2 = 0.0;
-
-  double Process(double x) {
-    const double y = b0 * x + z1;
-    z1 = b1 * x - a1 * y + z2;
-    z2 = b2 * x - a2 * y;
-    return y;
-  }
-};
-
-// ITU-R BS.1770-4 K-weighting: pre-filter high-shelf + RLB high-pass.
-float ComputeKWeightedLoudness(const float* samples, int32_t len, double sample_rate) {
-  if (!samples || len <= 0 || sample_rate <= 0.0) return kMinDb;
-
-  // Stage 1: +4 dB high-shelf at ~1681.97 Hz.
-  const double f1 = 1681.974450955533;
-  const double q1 = 0.7071752369554196;
-  const double vh = 1.584864701130855;  // 10^(3.999843853973347 / 20)
-  const double vb = std::pow(vh, 0.4996667741545416);
-  const double k1 = std::tan(3.14159265358979323846 * f1 / sample_rate);
-  const double a0_1 = 1.0 + k1 / q1 + k1 * k1;
-  Biquad shelf;
-  shelf.b0 = (vh + vb * k1 / q1 + k1 * k1) / a0_1;
-  shelf.b1 = 2.0 * (k1 * k1 - vh) / a0_1;
-  shelf.b2 = (vh - vb * k1 / q1 + k1 * k1) / a0_1;
-  shelf.a1 = 2.0 * (k1 * k1 - 1.0) / a0_1;
-  shelf.a2 = (1.0 - k1 / q1 + k1 * k1) / a0_1;
-
-  // Stage 2: RLB 2nd-order high-pass at ~38.135 Hz.
-  const double f2 = 38.13547087602444;
-  const double q2 = 0.5003270373238773;
-  const double k2 = std::tan(3.14159265358979323846 * f2 / sample_rate);
-  const double a0_2 = 1.0 + k2 / q2 + k2 * k2;
-  Biquad rlb;
-  rlb.b0 = 1.0 / a0_2;
-  rlb.b1 = -2.0 / a0_2;
-  rlb.b2 = 1.0 / a0_2;
-  rlb.a1 = 2.0 * (k2 * k2 - 1.0) / a0_2;
-  rlb.a2 = (1.0 - k2 / q2 + k2 * k2) / a0_2;
-
-  double sum_sq = 0.0;
-  for (int32_t i = 0; i < len; ++i) {
-    const double s = rlb.Process(shelf.Process(static_cast<double>(samples[i])));
-    sum_sq += s * s;
-  }
-  const double mean_sq = sum_sq / static_cast<double>(len);
-  if (mean_sq <= 1e-12) return kMinDb;
-  return std::max(static_cast<float>(-0.691 + 10.0 * std::log10(mean_sq)), kMinDb);
 }
 
 // Compute normalized cross-correlation peak lag for y[t + lag] ~ x[t].
@@ -305,7 +254,8 @@ CaptureAnalysis AnalyzeCapturePair(const float* input, int32_t input_len,
                                      double sample_rate,
                                      int32_t max_lag_samples) {
   CaptureAnalysis result;
-  if (!input || !output || input_len <= 64 || output_len <= 64 || sample_rate <= 0.0) {
+  if (!input || !output || input_len <= 64 || output_len <= 64 ||
+      !std::isfinite(sample_rate) || sample_rate <= 0.0) {
     return result;
   }
 
@@ -450,7 +400,12 @@ void ApplyCaptureAlignment(const float* input, int32_t input_len,
 
 std::vector<float> GenerateReferenceSweep(double sample_rate,
                                           double duration_seconds) {
-  if (sample_rate <= 0.0 || duration_seconds <= 0.0) return {};
+  constexpr double kMaxGeneratedSamples = 300.0 * 192000.0;  // 5 min @ 192 kHz
+  if (!std::isfinite(sample_rate) || !std::isfinite(duration_seconds) ||
+      sample_rate <= 0.0 || sample_rate > 768000.0 ||
+      duration_seconds <= 0.0 || sample_rate * duration_seconds > kMaxGeneratedSamples) {
+    return {};
+  }
   const int32_t total = std::max<int32_t>(
       static_cast<int32_t>(sample_rate * 1.0),
       static_cast<int32_t>(std::llround(sample_rate * duration_seconds)));
@@ -549,7 +504,12 @@ float ComputeEsr(const float* target, const float* prediction, int32_t num_sampl
 namespace openaxe::dsp {
 
 std::vector<float> GenerateProbeTone(double sample_rate, double duration_seconds) {
-  if (sample_rate <= 0.0 || duration_seconds <= 0.0) return {};
+  constexpr double kMaxGeneratedSamples = 300.0 * 192000.0;  // 5 min @ 192 kHz
+  if (!std::isfinite(sample_rate) || !std::isfinite(duration_seconds) ||
+      sample_rate <= 0.0 || sample_rate > 768000.0 ||
+      duration_seconds <= 0.0 || sample_rate * duration_seconds > kMaxGeneratedSamples) {
+    return {};
+  }
   const size_t total = std::max<size_t>(
       1, static_cast<size_t>(std::llround(sample_rate * duration_seconds)));
   std::vector<float> buf(total, 0.0f);

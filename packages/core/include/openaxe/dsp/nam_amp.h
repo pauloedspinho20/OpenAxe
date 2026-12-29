@@ -19,6 +19,8 @@ namespace openaxe::dsp {
 // Sample-rate converter around the model, defined in nam_amp.cpp so
 // AudioDSPTools' headers stay private to this library like NAMCore's own.
 struct NamResampler;
+// Plays a capture at twice its rate, see internal/model_oversampler.h.
+class ModelOversampler;
 
 // The rate a capture is assumed to have been trained at when its .nam file
 // doesn't say. Same assumption the official NAM plugin makes: 48 kHz is the
@@ -104,11 +106,17 @@ class NamAmp {
   // Whether the last Reset() put a sample-rate converter around the model.
   bool IsResampling() const { return resampler_ != nullptr; }
 
-  // Delay in engine-rate samples the converter adds (0 when not resampling).
-  // It is on top of whatever the capture itself does.
+  // Run captures at twice their rate (issue #574), so that they alias far less, for twice
+  // the CPU and 0.5 ms. Stays for the models loaded later. Before Reset(), which has to
+  // follow; not real-time safe. A Linear model makes no harmonics, so it never is.
+  void SetOversampling(bool on);
+  bool Oversampling() const { return oversampling_; }
+
+  // Delay in engine-rate samples that the converter and the oversampling add (0 without
+  // both). It is on top of whatever the capture itself does.
   int ResamplingLatency() const;
   // The same for a capture at kNamAssumedSampleRate, without needing one. Allocates.
-  static int UsualLatency(double sample_rate, int max_buffer_size);
+  static int UsualLatency(double sample_rate, int max_buffer_size, bool oversampling = false);
 
   // The rate the model itself runs at after the last Reset(): the capture's
   // rate when resampling, otherwise the engine rate. 0 before any Reset().
@@ -118,6 +126,13 @@ class NamAmp {
   // NAMCore's own "check Has...() first" convention. Not real-time safe.
   void SetSlimSize(double value);
   double SlimSize() const { return slim_size_; }
+
+  // How much louder (dB, K-weighted) the model plays a short piece of guitar than it
+  // went in. Measured by every load, on a copy, so that the model itself stays as new.
+  // For matching captures (issue #723): the file's own loudness figure is often
+  // missing, and is measured with a much hotter signal than a guitar, which hides how
+  // quiet a clean amp is. Empty without a model, or if it plays next to nothing.
+  std::optional<float> LevelDb() const { return level_db_; }
 
   // Calibration overrides (dBu) - independent of whether the model itself
   // defines these (see ModelInfo().has_input_level / has_output_level).
@@ -133,10 +148,19 @@ class NamAmp {
   // metadata into info_.
   void AdoptModel(std::unique_ptr<nam::DSP> loaded, const nam::dspData& config);
 
+  void PrepareTwin();
+  void Play(float* input, float* output, int num_frames);
+
   std::unique_ptr<nam::DSP> dsp_;
+  // While oversampling: the same model again, for the points between the samples.
+  std::unique_ptr<nam::DSP> twin_;
+  std::unique_ptr<ModelOversampler> oversampler_;
+  bool oversampling_ = false;
+  std::optional<float> level_db_;
   // Non-null only while the engine rate differs from the capture's (see Reset).
   std::unique_ptr<NamResampler> resampler_;
   double processing_sample_rate_ = 0.0;
+  double engine_sample_rate_ = 0.0;
   int model_max_block_ = 0;  // the most frames dsp_ was prepared for in one call
   NamModelInfo info_;
   double slim_size_ = 1.0;

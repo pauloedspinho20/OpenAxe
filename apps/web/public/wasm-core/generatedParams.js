@@ -14,6 +14,33 @@ export const COMPRESSOR_PARAMS = Object.freeze({
   makeup_gain: 5,
   character: 6,
   mix: 7,
+  sidechain_hpf: 8,
+})
+
+export const MULTIBANDCOMPRESSOR_PARAMS = Object.freeze({
+  low_split: 0,
+  high_split: 1,
+  low_threshold: 2,
+  low_ratio: 3,
+  low_attack: 4,
+  low_release: 5,
+  low_gain: 6,
+  low_on: 7,
+  mid_threshold: 8,
+  mid_ratio: 9,
+  mid_attack: 10,
+  mid_release: 11,
+  mid_gain: 12,
+  mid_on: 13,
+  high_threshold: 14,
+  high_ratio: 15,
+  high_attack: 16,
+  high_release: 17,
+  high_gain: 18,
+  high_on: 19,
+  knee: 20,
+  character: 21,
+  mix: 22,
 })
 
 export const NOISEGATE_PARAMS = Object.freeze({
@@ -68,11 +95,22 @@ export const FLANGER_PARAMS = Object.freeze({
   delay: 3,
   mix: 4,
   polarity: 5,
+  spread: 6,
+  through_zero: 7,
 })
 
 export const PHASER_PARAMS = Object.freeze({ rate: 0, script: 1 })
 
-export const TREMOLO_PARAMS = Object.freeze({ rate: 0, depth: 1, shape: 2, stereo: 3, mode: 4 })
+export const TREMOLO_PARAMS = Object.freeze({
+  rate: 0,
+  depth: 1,
+  shape: 2,
+  stereo: 3,
+  mode: 4,
+  mix: 5,
+  bias: 6,
+  crossover: 7,
+})
 
 export const RINGMOD_PARAMS = Object.freeze({ frequency: 0, drive: 1 })
 
@@ -114,6 +152,8 @@ export const ROTARY_PARAMS = Object.freeze({
   mic_distance: 4,
   crossover: 5,
   velocity: 6,
+  mix: 7,
+  spread: 8,
 })
 
 export const DELAY_PARAMS = Object.freeze({
@@ -125,6 +165,9 @@ export const DELAY_PARAMS = Object.freeze({
   wow_rate: 5,
   stereo_mode: 6,
   width: 7,
+  mix: 8,
+  level: 9,
+  tape_type: 10,
 })
 
 export const AMP_PARAMS = Object.freeze({
@@ -135,6 +178,7 @@ export const AMP_PARAMS = Object.freeze({
   mid: 4,
   treble: 5,
   presence: 6,
+  match_level: 7,
 })
 
 export const REVERB_PARAMS = Object.freeze({
@@ -216,6 +260,7 @@ export const REVERB_PARAMS = Object.freeze({
     drive: 7,
     wet_level: 8,
     duck: 9,
+    drip: 10,
   }),
 })
 

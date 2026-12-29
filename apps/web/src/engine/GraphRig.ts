@@ -78,6 +78,7 @@ export class GraphRig implements GraphRigControls, PresetRig, StageCapableRig, L
   private readonly mixerInputPeaks = new Map<string, readonly number[]>()
   private readonly mixerInputAnalysers = new Map<string, NativeAnalyser>()
   private readonly gainReductions = new Map<string, number>()
+  private readonly bandReductions = new Map<string, readonly number[]>()
   private readonly gateGains = new Map<string, number>()
   private inputSource: AudioNode | null = null
   private hardwareInput: AudioNode | null = null
@@ -147,6 +148,8 @@ export class GraphRig implements GraphRigControls, PresetRig, StageCapableRig, L
             this.mixerInputPeaks.set(id, peaks)
           for (const [id, db] of Object.entries(meters.gainReductions))
             this.gainReductions.set(id, db)
+          for (const [id, bands] of Object.entries(meters.bandReductions))
+            this.bandReductions.set(id, bands)
           for (const [id, gain] of Object.entries(meters.gateGains)) this.gateGains.set(id, gain)
         })
         .catch(() => {})
@@ -160,6 +163,7 @@ export class GraphRig implements GraphRigControls, PresetRig, StageCapableRig, L
     this.inputPeaks.clear()
     this.mixerInputPeaks.clear()
     this.gainReductions.clear()
+    this.bandReductions.clear()
     this.gateGains.clear()
   }
 
@@ -222,6 +226,7 @@ export class GraphRig implements GraphRigControls, PresetRig, StageCapableRig, L
     this.peaks.delete(id)
     this.inputPeaks.delete(id)
     this.gainReductions.delete(id)
+    this.bandReductions.delete(id)
     this.mixerInputPeaks.delete(id)
     for (const key of [...this.mixerInputAnalysers.keys()]) {
       if (key.startsWith(`${id}:`)) this.mixerInputAnalysers.delete(key)
@@ -313,6 +318,11 @@ export class GraphRig implements GraphRigControls, PresetRig, StageCapableRig, L
   }
 
   /** Current gain reduction in dB (≤0) for a block, 0 if unknown/not a dynamics block. */
+  /** A multiband compressor's reduction per band, low to high, in dB (0 or below). */
+  getBandGainReductions(id: string): readonly number[] {
+    return this.readMeter(this.bandReductions, id) ?? []
+  }
+
   getGainReduction(id: string): number {
     return this.readMeter(this.gainReductions, id) ?? 0
   }
@@ -537,6 +547,10 @@ export class GraphRig implements GraphRigControls, PresetRig, StageCapableRig, L
     this.worklet.setRailOutputConfig(port, hwCode, level, muted, lowLatency)
   }
 
+  setModelOversampling(on: boolean): void {
+    this.worklet.setModelOversampling(on)
+  }
+
   setRailLiveState(auditionPort: number, liveMuted: boolean): void {
     this.worklet.setRailLiveState(auditionPort, liveMuted)
   }
@@ -640,6 +654,7 @@ export class GraphRig implements GraphRigControls, PresetRig, StageCapableRig, L
         this.peaks.delete(id)
         this.inputPeaks.delete(id)
         this.gainReductions.delete(id)
+        this.bandReductions.delete(id)
         this.gateGains.delete(id)
       }
     }
@@ -668,6 +683,7 @@ export class GraphRig implements GraphRigControls, PresetRig, StageCapableRig, L
     this.mixerInputPeaks.clear()
     this.mixerInputAnalysers.clear()
     this.gainReductions.clear()
+    this.bandReductions.clear()
     this.gateGains.clear()
     await this.worklet.dispose()
   }

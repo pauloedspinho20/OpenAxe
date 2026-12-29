@@ -93,6 +93,8 @@ typedef enum OpenAxeBlockKind {
   OPENAXE_BLOCK_SYNTH,
   // Looper (epic #710). A rig holds one at most: adding a second returns -1.
   OPENAXE_BLOCK_LOOPER,
+  // Three-band compressor (issue #796).
+  OPENAXE_BLOCK_MULTIBAND_COMPRESSOR,
 } OpenAxeBlockKind;
 
 // Only meaningful for OPENAXE_BLOCK_REVERB blocks - selects which of the
@@ -304,13 +306,16 @@ void openaxe_set_reverb_algorithm(OpenAxeGraph* graph, int32_t block_id,
 // (silent). Several Returns may read one Send. Setting a Send's bus to a
 // number another Send owns swaps the two Sends' buses; a Send's bus cannot be
 // 0.
-// Removing a Send unlinks every Return that read it. Returns 1 on success, 0
-// for an unknown block, a block that is neither relay, or a refused value.
+// Removing a Send unlinks every block that read it. A noise gate or compressor
+// may name a bus too: it then listens to that Send instead of its own input (its
+// key, issue #723), which 0 gives back. If the block itself feeds the Send, it
+// listens to its own input. Returns 1 on success, 0 for an unknown block, any
+// other kind, or a refused value.
 // Tier 2 - it rebuilds the routing tables, so it must not run concurrently
 // with openaxe_process; suspend audio around it like any topology change.
 int32_t openaxe_set_relay_link(OpenAxeGraph* graph, int32_t block_id, int32_t link);
-// The block's relay link (a Send's bus, a Return's source bus), 0 for an
-// unlinked Return, an unknown block or any other kind.
+// The block's relay link (a Send's bus, the bus a Return or a key reads), 0 for
+// an unlinked Return, no key, an unknown block or any other kind.
 int32_t openaxe_get_relay_link(OpenAxeGraph* graph, int32_t block_id);
 
 // Hardware I/O of a relay (issue #566), as a code: 0 = none,
@@ -645,6 +650,12 @@ void openaxe_set_rail_output_config(OpenAxeGraph* graph, int32_t port, int32_t h
 // path. 1 takes this port out of that, so it plays as early as it can and no other
 // waits for it. OUT 2..4 are in use when the interface has their hw_code. Default 0.
 void openaxe_set_rail_output_low_latency(OpenAxeGraph* graph, int32_t port, int32_t low_latency);
+// Run every capture at twice its sample rate (issue #574): far less aliasing, for twice
+// the CPU of each and 0.5 ms more delay, which the figure below includes.
+// A setting of the graph, kept across staged switches; default 0. Loads every model
+// again, so Tier 2 and as slow as that.
+void openaxe_set_model_oversampling(OpenAxeGraph* graph, int32_t on);
+int32_t openaxe_get_model_oversampling(OpenAxeGraph* graph);
 // How many samples after the input the rig plays on OUT 1, waiting for other outputs
 // included. Changes with the rig, the sample rate and the settings above; a plugin tells
 // its host. From any thread, but not while the rig is being edited.
@@ -699,6 +710,9 @@ int32_t openaxe_get_block_samples(OpenAxeGraph* graph, int32_t block_id, int32_t
 float openaxe_get_cpu_load(OpenAxeGraph* graph);
 // Compressor (and gate) gain reduction in dB (≤0, 0 = no reduction), 0 for unknown/non-dynamics blocks. Tier 1.
 float openaxe_get_gain_reduction(OpenAxeGraph* graph, int32_t block_id);
+// One band's gain reduction in dB (≤0), for a multiband compressor. A positive
+// value means "no such band": past the last one, or any other block. Tier 1.
+float openaxe_get_band_gain_reduction(OpenAxeGraph* graph, int32_t block_id, int32_t band);
 // Noise-gate openness 0..1 (1 = fully open), 0 for unknown/non-gate blocks. Tier 1.
 float openaxe_get_gate_gain(OpenAxeGraph* graph, int32_t block_id);
 
@@ -868,6 +882,9 @@ OpenAxeAsset* openaxe_asset_begin_ir_wav(const uint8_t* bytes, int32_t size, dou
 // Mono samples at `sample_rate`.
 OpenAxeAsset* openaxe_asset_begin_ir(const float* samples, int32_t length, double sample_rate,
                                      int32_t max_block_size);
+// As openaxe_get_model_oversampling says for the graph it is meant for, before the first
+// step. Otherwise the commit has to change it, and answers NEEDS_SUSPEND first.
+void openaxe_asset_set_oversampling(OpenAxeAsset* asset, int32_t on);
 // What openaxe_load_state's documents and relinking know it by. Either may be NULL.
 void openaxe_asset_set_source(OpenAxeAsset* asset, const char* name, const char* path);
 // 0 = more to do, 1 = ready, -1 = not a usable file. Any thread, one at a time.

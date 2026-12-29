@@ -1,6 +1,6 @@
 ---
 title: VISUALS
-description: Twenty-five 3D scenes that react to your playing and your movement, with modulation routes, MIDI Learn, presets and video recording.
+description: Twenty-six 3D scenes that react to your playing and your movement, with modulation routes, MIDI Learn, presets and video recording.
 ---
 
 VISUALS turns your playing into 3D scenes: glass cubes, plasma, fluid, fire, a black hole. They follow your pitch, attack, dynamics and tone, and can follow your movement through the camera. VISUALS is in the browser, the desktop app and the plugin.
@@ -38,6 +38,7 @@ Pick a scene from the list on the left:
 | Layered Matter        | A lacquered solid carved open to silk layers and gold leaf             |
 | Holo Fish             | A pearlescent betta that swims to your playing and follows you         |
 | Liquid Blobs          | Iridescent glass around liquid chrome                                  |
+| Liquid Ink            | Marbled liquid paint with swelling pools, lace cells and glitter       |
 | Armillary             | Heat-tinted titanium rings around a burning core                       |
 | Glass Cube Fractal    | A holographic glass cube crossed within itself                         |
 | Folded Glass Fractal  | Holographic glass that folds and twists into itself                    |

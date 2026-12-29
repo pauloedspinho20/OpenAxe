@@ -123,6 +123,20 @@ describe('paramSchema vs packages/core/param_schema.json', () => {
     }
   })
 
+  it.each(['amp', 'amp-cab', 'pedal', 'outboard', 'space'] as const)(
+    "the %s's Match switch is the core's, and off until it is pressed",
+    (kind) => {
+      const core = coreParamsFor('amp').get('match_level')!
+      const field = BLOCK_PARAM_SCHEMAS[kind]!.find((f) => f.key === 'match_level')
+      expect(field).toMatchObject({
+        control: 'toggle',
+        min: core.min,
+        max: core.max,
+        defaultValue: 0,
+      })
+    },
+  )
+
   it("the mixer's controls are the core's mixer params, one for one", () => {
     const core = [...coreParamsFor('mixer').values()]
     const web = (BLOCK_PARAM_SCHEMAS.mixer ?? []).map((field) =>

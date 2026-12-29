@@ -6,6 +6,7 @@ import { useCurrentPresetStore } from '../../../state/currentPresetStore'
 import { useGraphStore } from '../../../state/graphStore'
 import { usePresetBankStore } from '../../../state/presetBankStore'
 import { usePresetManager } from '../../../state/presetManager'
+import { useAiRigStore } from '../../../ai/aiStore'
 import { useShortcutAction } from '../../../shortcuts/useAppShortcuts'
 import { usePresetSaving } from '../usePresetSaving'
 import styles from './PresetBar.module.css'
@@ -22,6 +23,7 @@ export function PresetBar({ rig }: { rig: GraphRig | null }) {
   const switching = useCurrentPresetStore((s) => s.switching)
   const saved = useCurrentPresetStore((s) => s.saved)
   const openLibrary = usePresetManager((s) => s.openManager)
+  const openAiBuilder = useAiRigStore((s) => s.openDialog)
   const [reverting, setReverting] = useState(false)
   const active = SceneNavigator.getActivePreset()
   const { isDirty, saveBusy, saveTitle, saveCurrent, guardUnsaved, dialogs } = usePresetSaving(
@@ -62,6 +64,12 @@ export function PresetBar({ rig }: { rig: GraphRig | null }) {
           label="PRESETS"
           onClick={openLibrary}
           title="Browse, save as new, import, export or delete presets (P)"
+        />
+        <HardwareButton
+          size="small"
+          label="AI RIG"
+          onClick={openAiBuilder}
+          title="Build a rig preset from text using free local WebGPU AI"
         />
         <HardwareButton
           size="small"

@@ -10,6 +10,9 @@ describe('settingsStore', () => {
       settingsTab: 'audio',
       warnUnsavedPreset: true,
       namQuality: 1,
+      matchNewBlocks: false,
+      oversampleCaptures: false,
+      instanceOversampling: null,
       midiEngine: 'builtin',
       activeSoundFontId: null,
       soundFonts: [],
@@ -102,6 +105,8 @@ describe('settingsStore', () => {
       powerOnMuted: false,
       checkForUpdates: true,
       namQuality: 0.42,
+      matchNewBlocks: false,
+      oversampleCaptures: false,
       midiEngine: 'soundfont',
       activeSoundFontId: null,
       soundFonts: [],
@@ -152,6 +157,38 @@ describe('settingsStore', () => {
     await useSettingsStore.persist.rehydrate()
     expect(useSettingsStore.getState().warnUnsavedPreset).toBe(true)
     expect(useSettingsStore.getState().namQuality).toBe(0.5)
+  })
+
+  it('starts with Match new blocks off, and remembers turning it on', async () => {
+    expect(useSettingsStore.getState().matchNewBlocks).toBe(false)
+    useSettingsStore.getState().setMatchNewBlocks(true)
+    expect(JSON.parse(localStorage.getItem('openaxe-settings')!).state.matchNewBlocks).toBe(true)
+
+    // A value of the wrong type keeps what is already set.
+    useSettingsStore.setState({ matchNewBlocks: false })
+    localStorage.setItem(
+      'openaxe-settings',
+      JSON.stringify({ state: { matchNewBlocks: 'yes' }, version: 0 }),
+    )
+    await useSettingsStore.persist.rehydrate()
+    expect(useSettingsStore.getState().matchNewBlocks).toBe(false)
+  })
+
+  it('remembers oversampling, but not what a plugin instance has', async () => {
+    expect(useSettingsStore.getState().oversampleCaptures).toBe(false)
+    useSettingsStore.getState().setOversampleCaptures(true)
+    useSettingsStore.getState().setInstanceOversampling(false)
+    const { state } = JSON.parse(localStorage.getItem('openaxe-settings')!)
+    expect(state.oversampleCaptures).toBe(true)
+    expect(state).not.toHaveProperty('instanceOversampling')
+
+    // A value of the wrong type keeps what is already set.
+    localStorage.setItem(
+      'openaxe-settings',
+      JSON.stringify({ state: { oversampleCaptures: 'no' }, version: 0 }),
+    )
+    await useSettingsStore.persist.rehydrate()
+    expect(useSettingsStore.getState().oversampleCaptures).toBe(true)
   })
 
   it('opens Settings on a requested tab, or on the last one shown', () => {

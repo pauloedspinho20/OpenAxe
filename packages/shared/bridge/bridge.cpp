@@ -88,6 +88,8 @@ constexpr int32_t kUnknownBlock = -3;
 // engine. Mirrors the web UI's caps in apps/web/.../assetLimits.ts.
 constexpr size_t kMaxNamModelJsonBytes = 32 * 1024 * 1024;  // 32 MB
 constexpr size_t kMaxIrWavBytes = 8 * 1024 * 1024;          // 8 MB
+constexpr double kMaxDIRecordingSeconds = 120.0;            // MAX_DI_SECONDS in diRecordings.ts
+constexpr size_t kMaxDIWavBytes = 32 * 1024 * 1024;         // a whole recording at 48 kHz float
 
 // Run the graph on silence until no rig switch is pending or in flight. Only
 // for a stopped stream (AudioIO::RunWhileStopped).
@@ -1751,6 +1753,21 @@ std::string StudioBridge::HandleSetRailOutputConfig(const std::string& req) {
   }
 }
 
+std::string StudioBridge::HandleSetModelOversampling(const std::string& req) {
+  try {
+    const json args = ParseArgs(req);
+    const json& o = args.empty() ? json::object() : args[0];
+    const int32_t on = o.value("on", false) ? 1 : 0;
+    Call([&] {
+      if (openaxe_get_model_oversampling(graph_) == on) return;
+      MutateOn(LiveTarget(), [&] { openaxe_set_model_oversampling(graph_, on); }, /*reset_after=*/false);
+    });
+    return (json{{"ok", true}}).dump();
+  } catch (const std::exception& e) {
+    return JsonError(std::string("setModelOversampling: ") + e.what());
+  }
+}
+
 std::string StudioBridge::HandleSetRailLiveState(const std::string& req) {
   try {
     const json args = ParseArgs(req);
@@ -2013,7 +2030,7 @@ std::string StudioBridge::HandleLoadDIWav(const std::string& req) {
     if (encoded.empty()) return JsonError("loadDIWav: no wav data");
     const std::vector<uint8_t> bytes = DecodeBase64(encoded);
     if (bytes.empty()) return JsonError("loadDIWav: could not decode the base64 payload");
-    if (bytes.size() > kMaxIrWavBytes) return JsonError("loadDIWav: file too large (max 8 MB)");
+    if (bytes.size() > kMaxDIWavBytes) return JsonError("loadDIWav: file too large (max 32 MB)");
     if (bytes.size() < 12 || std::memcmp(bytes.data(), "RIFF", 4) != 0 ||
         std::memcmp(bytes.data() + 8, "WAVE", 4) != 0)
       return JsonError("loadDIWav: not a WAV file");
@@ -2230,12 +2247,20 @@ std::string StudioBridge::HandleMeters(const std::string&) {
     for (const auto& [js_id, rec] : blocks_) {
       json meter = {{"id", js_id},
                     {"value", openaxe_get_meter(graph_, rec.core_id)},
-                    {"input", openaxe_get_input_meter(graph_, rec.core_id)}};
+                    {"input", openaxe_get_input_meter(graph_, rec.core_id)},
+                    {"gainReduction", openaxe_get_gain_reduction(graph_, rec.core_id)},
+                    {"gateGain", openaxe_get_gate_gain(graph_, rec.core_id)}};
       // Mixers also report each input; the core answers -1 for anything else.
       for (int32_t i = 0;; ++i) {
         const float peak = openaxe_get_mixer_input_meter(graph_, rec.core_id, i);
         if (peak < 0.0f) break;
         meter["inputs"].push_back(peak);
+      }
+      // A multiband compressor's reduction per band; positive for anything else.
+      for (int32_t band = 0;; ++band) {
+        const float db = openaxe_get_band_gain_reduction(graph_, rec.core_id, band);
+        if (db > 0.0f) break;
+        meter["bands"].push_back(db);
       }
       out.push_back(std::move(meter));
     }
@@ -2462,13 +2487,22 @@ int RunLoggedProcess(const std::vector<std::string>& argv, const std::vector<std
 #endif
 
 std::string FindFirstNamFile(const std::filesystem::path& dir) {
+  constexpr uintmax_t kMaxNamBytes = 32u * 1024u * 1024u;
   std::error_code ec;
   for (const auto& entry : std::filesystem::recursive_directory_iterator(dir, ec)) {
-    if (entry.is_regular_file(ec) && entry.path().extension() == ".nam") {
+    if (entry.is_symlink(ec) || ec) continue;
+    if (entry.is_regular_file(ec) && !ec && entry.path().extension() == ".nam") {
+      const auto fsize = entry.file_size(ec);
+      if (ec || fsize == 0 || fsize > kMaxNamBytes) continue;
       std::ifstream ifs(entry.path(), std::ios::binary);
       if (ifs.good()) {
-        return std::string((std::istreambuf_iterator<char>(ifs)),
-                           std::istreambuf_iterator<char>());
+        std::string buf(static_cast<size_t>(fsize), '\0');
+        ifs.read(buf.data(), static_cast<std::streamsize>(fsize));
+        const auto got = ifs.gcount();
+        if (got > 0) {
+          buf.resize(static_cast<size_t>(got));
+          return buf;
+        }
       }
     }
   }
@@ -2580,6 +2614,40 @@ std::string StudioBridge::HandleCapture(const std::string& req) {
           .dump();
     }
 
+    // DI recording for the Input dialog: a take of the live input, the rig still playing.
+    if (op == "diStart") {
+      if (!audio_.StartDIRecording(o.value("channel", "l"), kMaxDIRecordingSeconds)) {
+        return JsonError("capture: " + audio_.LastError());
+      }
+      return (json{{"ok", true}}).dump();
+    }
+
+    if (op == "diStatus") {
+      const auto s = audio_.GetDIRecordingStatus();
+      return (json{{"ok", true},
+                   {"active", s.active},
+                   {"frames", s.frames},
+                   {"sampleRate", s.sample_rate},
+                   {"livePeak", s.peak}})
+          .dump();
+    }
+
+    if (op == "diStop") {
+      constexpr double kTargetRate = 48000.0;
+      double rate = kTargetRate;
+      std::vector<float> take = audio_.StopDIRecording(&rate);
+      if (std::abs(rate - kTargetRate) >= 0.5) {
+        take = openaxe::dsp::ResampleMono(take, rate, kTargetRate);
+      }
+      if (take.empty()) return JsonError("capture: nothing was recorded");
+      const auto wav = openaxe::dsp::EncodeWavF32(take, kTargetRate);
+      return (json{{"ok", true},
+                   {"sampleRate", kTargetRate},
+                   {"frames", take.size()},
+                   {"outputWavBase64", EncodeBase64(wav.data(), wav.size())}})
+          .dump();
+    }
+
     if (op == "cliInfo") {
       const auto cli = FindNamCli();
       return (json{{"ok", true},
@@ -2643,13 +2711,29 @@ std::string StudioBridge::HandleCapture(const std::string& req) {
 
       if (cli_thread_.joinable()) cli_thread_.join();
 
-      const auto ms = std::chrono::duration_cast<std::chrono::milliseconds>(
-                          std::chrono::system_clock::now().time_since_epoch())
-                          .count();
-      const auto session_dir =
-          std::filesystem::temp_directory_path() / ("openaxe-nam-cli-" + std::to_string(ms));
-      const auto out_dir = session_dir / "out";
+      std::filesystem::path session_dir;
       std::error_code ec;
+#ifndef _WIN32
+      {
+        std::string tmpl =
+            (std::filesystem::temp_directory_path(ec) / "openaxe-nam-cli-XXXXXX").string();
+        if (ec) return JsonError("cliTrain: failed to resolve temp directory: " + ec.message());
+        std::vector<char> buf(tmpl.begin(), tmpl.end());
+        buf.push_back('\0');
+        char* created = ::mkdtemp(buf.data());
+        if (!created) return JsonError("cliTrain: failed to create private temp directory");
+        session_dir = created;
+      }
+#else
+      {
+        const auto ms = std::chrono::duration_cast<std::chrono::milliseconds>(
+                            std::chrono::system_clock::now().time_since_epoch())
+                            .count();
+        session_dir =
+            std::filesystem::temp_directory_path() / ("openaxe-nam-cli-" + std::to_string(ms));
+      }
+#endif
+      const auto out_dir = session_dir / "out";
       std::filesystem::create_directories(out_dir, ec);
       if (ec) return JsonError("cliTrain: failed to create temp directory: " + ec.message());
 

@@ -76,6 +76,7 @@ const std::vector<BridgeMethod>& BridgeMethods() {
       {"openAxe.setTunerMuted", &StudioBridge::HandleSetTunerMuted, nullptr},
       {"openAxe.setRailInputConfig", &StudioBridge::HandleSetRailInputConfig, nullptr},
       {"openAxe.setRailOutputConfig", &StudioBridge::HandleSetRailOutputConfig, nullptr},
+      {"openAxe.setModelOversampling", &StudioBridge::HandleSetModelOversampling, nullptr},
       {"openAxe.setRailLiveState", &StudioBridge::HandleSetRailLiveState, nullptr},
       {"openAxe.metronome", &StudioBridge::HandleMetronome, nullptr},
       {"openAxe.globalMixer", &StudioBridge::HandleGlobalMixer, nullptr},

@@ -46,7 +46,7 @@ jobs:
     outputs:
       android: ${{ steps.android.outputs.signed }}
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           ref: ${{ github.event.inputs.tag || github.ref }}
       - name: Tag matches VERSION
@@ -98,13 +98,13 @@ jobs:
             installer: 'apps/desktop/build/openaxe-desktop-*.deb'
     runs-on: ${{ matrix.os }}
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           ref: ${{ github.event.inputs.tag || github.ref }}
           submodules: recursive
 
       - name: Cache ccache
-        uses: actions/cache@v6
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
         with:
           path: |
             ~/.cache/ccache
@@ -205,7 +205,7 @@ jobs:
       # GitHub Release — on a public repo the Releases tab is where people
       # actually look for downloads, and it costs nothing to mirror there.
       - name: Stash artifacts for the GitHub Release
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: release-${{ matrix.leg }}
           path: |
@@ -222,13 +222,13 @@ jobs:
     if: needs.guard.outputs.android == 'true'
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           ref: ${{ github.event.inputs.tag || github.ref }}
           submodules: recursive
 
       - name: Set up JDK 21
-        uses: actions/setup-java@v4
+        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
         with:
           distribution: temurin
           java-version: '21'
@@ -277,7 +277,7 @@ jobs:
         run: node scripts/r2-upload.mjs --tag="$RELEASE_TAG" "apps/android/build/release/openaxe-android-*.apk"
 
       - name: Stash APK for the GitHub Release
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: release-android
           path: apps/android/build/release/openaxe-android-*.apk
@@ -295,7 +295,7 @@ jobs:
     permissions:
       contents: write
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           ref: ${{ github.event.inputs.tag || github.ref }}
 
@@ -316,7 +316,7 @@ jobs:
         run: node scripts/r2-publish.mjs --tag="$RELEASE_TAG" --expect="macos,linux,windows${{ needs.android.result == 'success' && ',android' || '' }}"
 
       - name: Download built artifacts
-        uses: actions/download-artifact@v8
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
         with:
           path: dist-release
           merge-multiple: true
@@ -360,7 +360,7 @@ jobs:
     if: ${{ !cancelled() && needs.publish.result == 'success' }}
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           ref: ${{ github.event.inputs.tag || github.ref }}
 
@@ -388,4 +388,4 @@ jobs:
         # production branch from the repo default, which is main. If the
         # project is ever reconfigured, change this to match — a mismatch is
         # silent, and shows up only as the live site not moving.
-        run: npx wrangler pages deploy apps/landing/dist --project-name=openaxe-site --branch=main --commit-dirty=true
+        run: pnpm exec wrangler pages deploy apps/landing/dist --project-name=openaxe-site --branch=main --commit-dirty=true

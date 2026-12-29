@@ -10,6 +10,8 @@ import { EFFECT_KINDS } from '../../../web/src/engine/blocks/blockRegistry'
 export const EFFECT_SUMMARIES: Partial<Record<BlockKind, string>> = {
   'noise-gate': 'Cuts hum and hiss between notes, with hysteresis, hold and a range control.',
   compressor: 'Evens out your dynamics, with Clean, Opto, FET and Varimu characters and a dry mix.',
+  'multiband-compressor':
+    'Compresses lows, mids and highs separately, with a live display you can drag.',
   eq: 'Parametric bands with bell, shelf and notch shapes, a graphic mode, and low and high cuts.',
   chorus: 'Classic doubling and shimmer, free-running or in time with the song.',
   flanger: 'Jet-plane sweeps with feedback, free-running or in time.',

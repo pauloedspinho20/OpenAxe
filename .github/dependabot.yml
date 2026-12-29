@@ -11,3 +11,13 @@ updates:
     schedule: { interval: weekly }
     labels: [dependencies, github-actions]
     target-branch: dev
+  - package-ecosystem: docker
+    directory: '/docker/ci-linux'
+    schedule: { interval: weekly }
+    labels: [dependencies, infra]
+    target-branch: dev
+  - package-ecosystem: gradle
+    directory: '/apps/android'
+    schedule: { interval: weekly }
+    labels: [dependencies, infra]
+    target-branch: dev

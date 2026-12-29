@@ -6,6 +6,7 @@
  * transient UI concern.
  */
 import { create } from 'zustand'
+import type { DecodedMonoAudio } from './audioPrep'
 import type { Gear, Tone3000Slot } from './types'
 
 export interface BrowserTarget {
@@ -15,12 +16,23 @@ export interface BrowserTarget {
   gear: Gear
 }
 
+/** Optional pre-decoded clip seeded from Looper or CAPTURE into Search by Audio. */
+export interface SeedAudioClip {
+  name: string
+  audio: DecodedMonoAudio
+  /** Optional paired dry DI recording (e.g. from CAPTURE) for higher Tone2Vec accuracy. */
+  di?: DecodedMonoAudio | undefined
+}
+
 export interface Tone3000BrowserState {
   open: boolean
   target: BrowserTarget | null
   previewGear: Gear | null
+  seedAudio: SeedAudioClip | null
   openBrowser: (target: BrowserTarget) => void
   openPreview: (gear?: Gear) => void
+  openAudioSearch: (seed: SeedAudioClip, targetOrGear?: BrowserTarget | Gear) => void
+  clearSeedAudio: () => void
   closeBrowser: () => void
 }
 
@@ -28,7 +40,16 @@ export const useTone3000Browser = create<Tone3000BrowserState>()((set) => ({
   open: false,
   target: null,
   previewGear: null,
-  openBrowser: (target) => set({ open: true, target, previewGear: null }),
-  openPreview: (gear = 'amp') => set({ open: true, target: null, previewGear: gear }),
-  closeBrowser: () => set({ open: false, target: null, previewGear: null }),
+  seedAudio: null,
+  openBrowser: (target) => set({ open: true, target, previewGear: null, seedAudio: null }),
+  openPreview: (gear = 'amp') =>
+    set({ open: true, target: null, previewGear: gear, seedAudio: null }),
+  openAudioSearch: (seed, targetOrGear = 'amp') =>
+    set(
+      typeof targetOrGear === 'string'
+        ? { open: true, target: null, previewGear: targetOrGear, seedAudio: seed }
+        : { open: true, target: targetOrGear, previewGear: null, seedAudio: seed },
+    ),
+  clearSeedAudio: () => set({ seedAudio: null }),
+  closeBrowser: () => set({ open: false, target: null, previewGear: null, seedAudio: null }),
 }))

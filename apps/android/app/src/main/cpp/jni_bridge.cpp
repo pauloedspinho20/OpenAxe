@@ -146,7 +146,7 @@ Java_com_openaxe_android_NativeBridge_midiMessage(JNIEnv* env, jobject, jstring 
                                                   jbyteArray data, jint offset, jint count) {
   if (data == nullptr || count <= 0 || offset < 0) return;
   const jsize total = env->GetArrayLength(data);
-  if (offset + count > total) return;
+  if (offset > total || count > total - offset) return;
   std::vector<uint8_t> buf(static_cast<size_t>(count));
   env->GetByteArrayRegion(data, offset, count, reinterpret_cast<jbyte*>(buf.data()));
   openaxe_desktop::AndroidMidiOnPacket(FromString(env, port_id), buf.data(), buf.size());

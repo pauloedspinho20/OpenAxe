@@ -1,10 +1,10 @@
 {
-  "generated_at": "2026-12-21T17:31:43.320Z",
+  "generated_at": "2026-12-27T22:23:12.425Z",
   "repo": "pauloedspinho20/OpenAxe",
   "stats": {
     "stars": 3,
     "forks": 0,
-    "openIssues": 146,
+    "openIssues": 125,
     "contributors": 1
   },
   "contributors": [
@@ -12,10 +12,105 @@
       "login": "pauloedspinho20",
       "avatarUrl": "https://avatars.githubusercontent.com/u/10761537?v=4",
       "url": "https://github.com/pauloedspinho20",
-      "contributions": 835
+      "contributions": 1080
     }
   ],
   "epics": [
+    {
+      "number": 769,
+      "title": "Search and sharing refresh, with iPhone, iPad and Mac mockups",
+      "url": "https://github.com/pauloedspinho20/OpenAxe/issues/769",
+      "state": "open",
+      "stateReason": null,
+      "labels": ["enhancement", "epic", "ui-ux", "web"],
+      "closedAt": null,
+      "progress": {
+        "done": 0,
+        "total": 5
+      }
+    },
+    {
+      "number": 725,
+      "title": "Channels A to D for amp, model and cab blocks",
+      "url": "https://github.com/pauloedspinho20/OpenAxe/issues/725",
+      "state": "closed",
+      "stateReason": "completed",
+      "labels": [
+        "enhancement",
+        "epic",
+        "audio-engine",
+        "ui-ux",
+        "presets",
+        "plugin",
+        "web",
+        "desktop",
+        "core"
+      ],
+      "closedAt": "2026-12-23T23:38:46Z",
+      "progress": {
+        "done": 8,
+        "total": 8
+      }
+    },
+    {
+      "number": 723,
+      "title": "Sound engine — phase-aligned routing, output stage, amp/cab realism and dynamics",
+      "url": "https://github.com/pauloedspinho20/OpenAxe/issues/723",
+      "state": "open",
+      "stateReason": null,
+      "labels": ["epic", "audio-engine", "effects", "core"],
+      "closedAt": null,
+      "progress": {
+        "done": 0,
+        "total": 21
+      }
+    },
+    {
+      "number": 710,
+      "title": "Looper block — hands-free looping in the grid",
+      "url": "https://github.com/pauloedspinho20/OpenAxe/issues/710",
+      "state": "open",
+      "stateReason": null,
+      "labels": [
+        "enhancement",
+        "epic",
+        "audio-engine",
+        "effects",
+        "ui-ux",
+        "plugin",
+        "web",
+        "desktop",
+        "core"
+      ],
+      "closedAt": null,
+      "progress": {
+        "done": 0,
+        "total": 5
+      }
+    },
+    {
+      "number": 709,
+      "title": "Presets with 8 scenes that share one grid",
+      "url": "https://github.com/pauloedspinho20/OpenAxe/issues/709",
+      "state": "open",
+      "stateReason": null,
+      "labels": [
+        "enhancement",
+        "epic",
+        "audio-engine",
+        "ui-ux",
+        "presets",
+        "plugin",
+        "web",
+        "desktop",
+        "core"
+      ],
+      "closedAt": null,
+      "progress": {
+        "done": 4,
+        "total": 4
+      }
+    },
     {
       "number": 701,
       "title": "Mini-DAW (STUDIO) — Multi-Rig Recording, Audio & MIDI Editing, and Export",
@@ -100,7 +195,7 @@
       ],
       "closedAt": null,
       "progress": {
-        "done": 0,
+        "done": 7,
         "total": 9
       }
     },
@@ -108,10 +203,10 @@
       "number": 566,
       "title": "Single Send/Return blocks with selectable links and hardware I/O (outboard inserts)",
       "url": "https://github.com/pauloedspinho20/OpenAxe/issues/566",
-      "state": "open",
-      "stateReason": null,
+      "state": "closed",
+      "stateReason": "completed",
       "labels": ["enhancement", "epic", "audio-engine", "ui-ux", "web", "desktop", "core"],
-      "closedAt": null,
+      "closedAt": "2026-12-22T10:41:37Z",
       "progress": {
         "done": 0,
         "total": 6
@@ -321,7 +416,7 @@
       "labels": ["epic", "P1", "ios", "android"],
       "closedAt": null,
       "progress": {
-        "done": 0,
+        "done": 7,
         "total": 7
       }
     },

@@ -184,6 +184,10 @@ add_executable(rail_align_test rail_align_test.cpp)
 target_link_libraries(rail_align_test PRIVATE openaxe_core)
 add_test(NAME rail_align_test COMMAND rail_align_test)
 
+add_executable(key_input_test key_input_test.cpp)
+target_link_libraries(key_input_test PRIVATE openaxe_core)
+add_test(NAME key_input_test COMMAND key_input_test)
+
 if(OPENAXE_HAS_NAM_CORE)
   add_executable(nam_amp_test nam_amp_test.cpp)
   # WHOLE_ARCHIVE: NAMCore's architecture parsers (LSTM, WaveNet, ConvNet,
@@ -254,6 +258,16 @@ if(OPENAXE_HAS_NAM_CORE AND OPENAXE_HAS_REVERB_ALGOS AND OPENAXE_HAS_DSPARK)
   add_test(NAME channel_cab_test COMMAND channel_test cab)
   add_test(NAME channel_dip_test COMMAND channel_test dip)
   add_test(NAME channel_timing_test COMMAND channel_test timing)
+
+  add_executable(level_match_test level_match_test.cpp)
+  target_link_libraries(level_match_test PRIVATE "$<LINK_LIBRARY:WHOLE_ARCHIVE,openaxe_core>")
+  target_compile_definitions(level_match_test PRIVATE NAM_CORE_EXAMPLE_MODELS_DIR="${OPENAXE_TEST_MODELS_DIR}")
+  add_test(NAME level_match_test COMMAND level_match_test)
+
+  add_executable(oversampling_test oversampling_test.cpp)
+  target_link_libraries(oversampling_test PRIVATE "$<LINK_LIBRARY:WHOLE_ARCHIVE,openaxe_core>")
+  target_compile_definitions(oversampling_test PRIVATE NAM_CORE_EXAMPLE_MODELS_DIR="${OPENAXE_TEST_MODELS_DIR}")
+  add_test(NAME oversampling_test COMMAND oversampling_test)
 
   # Channels in the rig state document, version 3 (issue #729).
   add_executable(api_channel_state_test api_channel_state_test.cpp)
@@ -400,6 +414,12 @@ if(OPENAXE_HAS_DSPARK)
     add_executable(compressor_test compressor_test.cpp)
     target_link_libraries(compressor_test PRIVATE openaxe_core)
     add_test(NAME compressor_test COMMAND compressor_test)
+  endif()
+
+  if(OPENAXE_BLOCK_MULTIBAND_COMPRESSOR)
+    add_executable(multiband_compressor_test multiband_compressor_test.cpp)
+    target_link_libraries(multiband_compressor_test PRIVATE openaxe_core)
+    add_test(NAME multiband_compressor_test COMMAND multiband_compressor_test)
   endif()
 
   if(OPENAXE_BLOCK_EQ)

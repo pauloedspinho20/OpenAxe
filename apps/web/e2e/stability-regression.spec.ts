@@ -164,7 +164,7 @@ test('builds a full FX chain, toggles every bypass, and tears it down without er
   }
   await expect(blocks).toHaveCount(0)
 
-  // All 10 compiled effect kinds (effects.config.json #313): the four
+  // The compiled effect kinds (effects.config.json #313): the four
   // DSPark-backed ones (issue #22's last migration - Gate, Compressor, EQ,
   // Tremolo) plus six that already run on packages/core. Filter/ring-mod/
   // granular-delay/pitch-shifter are compiled out, so they must not appear
@@ -173,6 +173,7 @@ test('builds a full FX chain, toggles every bypass, and tears it down without er
   const FX_KINDS = [
     'Gate',
     'Comp',
+    'Multi Comp',
     'EQ',
     'Tremolo',
     'Reverb',

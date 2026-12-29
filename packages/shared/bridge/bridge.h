@@ -158,6 +158,7 @@ class StudioBridge {
   // Multi-I/O rail ports (#697), core metronome & global mixer (#700).
   std::string HandleSetRailInputConfig(const std::string& req);
   std::string HandleSetRailOutputConfig(const std::string& req);
+  std::string HandleSetModelOversampling(const std::string& req);
   std::string HandleSetRailLiveState(const std::string& req);
   std::string HandleMetronome(const std::string& req);
   std::string HandleGlobalMixer(const std::string& req);

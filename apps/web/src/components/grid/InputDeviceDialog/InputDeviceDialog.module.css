@@ -81,3 +81,33 @@
   border: 1px solid var(--line-2);
   border-radius: var(--r-sm);
 }
+
+.diSection {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-3);
+}
+
+.diActions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sp-2);
+}
+
+.diName {
+  flex: 1 1 140px;
+  min-width: 0;
+}
+
+.diQuestion {
+  flex: 1 1 100%;
+  font-size: 12px;
+  color: var(--ink-1);
+}
+
+.diTime {
+  font-family: var(--font-mono);
+  font-size: 12px;
+  color: var(--ink-1);
+}

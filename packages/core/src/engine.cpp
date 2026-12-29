@@ -29,6 +29,9 @@
 #if OPENAXE_BLOCK_COMPRESSOR_COMPILED
 #include "openaxe/dsp/compressor.h"
 #endif
+#if OPENAXE_BLOCK_MULTIBAND_COMPRESSOR_COMPILED
+#include "openaxe/dsp/multiband_compressor.h"
+#endif
 #if OPENAXE_BLOCK_DELAY_COMPILED
 #include "openaxe/dsp/delay.h"
 #endif
@@ -103,11 +106,19 @@ constexpr int kAmpSlimSizeParam = 2;
 // Process() can loop them (see ApplyRealtimeParams).
 constexpr int kAmpBassParam = 3;
 constexpr int kAmpToneBandCount = 4;
-// Every amp-family block exposes the same 7: two calibration values, slim size,
-// and the four tone bands. Fixed rather than growing with the loaded model -
+// Brings the capture to about the loudness of any other (issue #723), by how loud it
+// played a piece of guitar when it was loaded (NamAmp::LevelDb): an amp to a fixed one,
+// anything else to that of the signal going in, as it may feed an amp.
+constexpr int kAmpMatchParam = 7;
+// From the guitar to a matched amp: about as loud as captures are on average, with room
+// for the peaks of a clean one.
+constexpr double kMatchedAmpDb = 8.0;
+constexpr double kMaxMatchBoostDb = 24.0;  // a very quiet capture is mostly noise
+// Every amp-family block exposes the same 8: two calibration values, slim size,
+// the four tone bands and the match switch. Fixed rather than growing with the loaded model -
 // whether slim size does anything is a property of the capture
 // (openaxe_block_model_info reports it), not of the param surface.
-constexpr int kAmpParamCount = 7;
+constexpr int kAmpParamCount = 8;
 
 // Cab blocks: a wet/dry blend over the convolved signal, plus post-IR
 // low-cut (HPF) and high-cut (LPF) biquads shaping the wet signal (issue
@@ -145,7 +156,7 @@ constexpr int kMixerParamCount = kMixerOutLevelParam + 1;
 
 // ── Engine-level wet/dry mix (hybrid dry/wet, issue #263) ─────────────────
 // The effects below are 100% wet out of their DSP; the engine owns a single
-// 0..1 mix that blends dry input with wet output post-DSP. Compressor,
+// 0..1 mix that blends dry input with wet output post-DSP. Both compressors,
 // reverb and cab keep their native mix params and are excluded. Stored as the
 // last param index for the kind, so ParamInfo/GetParam/SetParam see it as a
 // regular param and automation/presets persist it without engine-specific API.
@@ -247,6 +258,15 @@ inline int EngineMixIndexFor(graph::BlockKind kind) {
 #if OPENAXE_BLOCK_FLANGER_COMPILED
   if (kind == graph::BlockKind::kFlanger) return dsp::Flanger::kMixParam;  // likewise
 #endif
+#if OPENAXE_BLOCK_DELAY_COMPILED
+  if (kind == graph::BlockKind::kDelay) return dsp::Delay::kMixParam;  // and its Level
+#endif
+#if OPENAXE_BLOCK_TREMOLO_COMPILED
+  if (kind == graph::BlockKind::kTremolo) return dsp::Tremolo::kMixParam;
+#endif
+#if OPENAXE_BLOCK_ROTARY_COMPILED
+  if (kind == graph::BlockKind::kRotary) return dsp::Rotary::kMixParam;
+#endif
   return DspParamCountFor(kind);  // mix is appended after the DSP's table
 }
 // Per-family blend law for the engine mix (issue #383): the law is a property
@@ -313,7 +333,7 @@ inline bool NeedsEngineLevel(graph::BlockKind kind) {
   return false;
 }
 inline int EngineLevelIndexFor(graph::BlockKind kind) {
-  return DspParamCountFor(kind) + 1; // after mix
+  return EngineMixIndexFor(kind) + 1;  // after mix
 }
 
 // The five block kinds backed by a NAM capture. They are structurally
@@ -349,12 +369,19 @@ bool IsAmpFamily(graph::BlockKind kind) {
   }
 }
 
-// How many independent input ports a kind exposes. Only the mixer has more
-// than one; several *outputs* are edges from a block's single output, so
-// it needs no extra buffers.
+// Where a key arrives (graph::HasKeyInput), after the one input jack.
+constexpr int kKeyPort = 1;
+
+// How many input buffers a kind needs. Only the mixer has more than one jack; a
+// key is a second buffer without one. Several *outputs* are edges from a block's
+// single output, so they need no extra buffers.
 int PortCountFor(graph::BlockKind kind) {
-  return kind == graph::BlockKind::kMixer ? graph::kMixerInputCount : 1;
+  if (kind == graph::BlockKind::kMixer) return graph::kMixerInputCount;
+  return graph::HasKeyInput(kind) ? kKeyPort + 1 : 1;
 }
+
+// Kinds whose relay_link names a Send's bus.
+bool ReadsBus(graph::BlockKind kind) { return graph::IsReturnKind(kind) || graph::HasKeyInput(kind); }
 
 // Send/Return relays (issue #274, #566). A Send relays its single input
 // straight through into the implicit link; a Return relays that link's signal
@@ -381,6 +408,9 @@ using DspVariant = std::variant<std::monostate, dsp::NamAmp
 #endif
 #if OPENAXE_BLOCK_COMPRESSOR_COMPILED
                                 , dsp::Compressor
+#endif
+#if OPENAXE_BLOCK_MULTIBAND_COMPRESSOR_COMPILED
+                                , dsp::MultibandCompressor
 #endif
 #if OPENAXE_BLOCK_EQ_COMPILED
                                 , dsp::Equalizer
@@ -445,6 +475,11 @@ constexpr dsp::ParamSmoothing kMixerSmoothing[] = {
 #if OPENAXE_BLOCK_COMPRESSOR_COMPILED
 constexpr dsp::ParamSmoothing kCompressorSmoothing[] = {
 #include "dsp/generated/compressor_smoothing.inc"
+};
+#endif
+#if OPENAXE_BLOCK_MULTIBAND_COMPRESSOR_COMPILED
+constexpr dsp::ParamSmoothing kMultibandCompressorSmoothing[] = {
+#include "dsp/generated/multiband_compressor_smoothing.inc"
 };
 #endif
 #if OPENAXE_BLOCK_EQ_COMPILED
@@ -851,6 +886,7 @@ struct AudioEngine::Lane {
   double silence_s = 0.0;
   // Cut short by a scene that needs this lane: its output fades to nothing.
   bool giving_up = false;
+  float match_gain = 1.0f;  // an amp's, as of the last sub-block
   float gain = 1.0f;
   float peak = 0.0f;  // how loud it rings
   bool dormant = true;
@@ -1088,6 +1124,9 @@ struct AudioEngine::BlockState {
   // average of both (1). Negative until the first buffer sets it.
   float amp_sum = -1.0f;
 
+  // Whether a Send's signal arrives at kKeyPort. Set by RecomputeRouting.
+  bool keyed = false;
+
   // input_l/input_r[port][frame]; most kinds use only port 0. kMixer uses
   // kMixerInputCount independent ports, summed together into port 0 right
   // before RunDsp (see AudioEngine::Process) - the block's single logical
@@ -1260,6 +1299,31 @@ void AudioEngine::SetBypassKeepsTime(bool keeps_time) {
   for (auto& [id, state] : block_states_) ConfigureDryDelay(*state);
 }
 
+void AudioEngine::SetModelOversampling(bool on) {
+  if (model_oversampling_ == on) return;
+  model_oversampling_ = on;
+  const bool prepared = max_block_size_ > 0;
+  if (prepared) usual_model_latency_ = dsp::NamAmp::UsualLatency(sample_rate_, max_block_size_, on);
+  steady_load_ = -1.0f;
+  for (auto& [id, state] : block_states_) {
+    if (!IsAmpFamily(state->kind)) continue;
+    for (auto& lane : state->lane_owners) {
+      auto* const amp = lane ? std::get_if<dsp::NamAmp>(&lane->dsp) : nullptr;
+      if (!amp) continue;
+      amp->SetOversampling(on);
+      if (prepared) amp->Reset(sample_rate_, max_block_size_);
+      lane->cost = -1.0f;
+    }
+    if (!prepared) continue;
+    if (state->channels) {
+      PrepareChannelLanes(*state);
+    } else {
+      AlignModels(*state);
+    }
+  }
+  if (prepared) RecomputeRouting();
+}
+
 void AudioEngine::DelayDry(BlockState& state, int start, int len) {
   const int size = static_cast<int>(state.dry_delay_l.size());
   float* const in_l = &state.input_l[0][static_cast<size_t>(start)];
@@ -1374,6 +1438,12 @@ void AudioEngine::SeedSmoothing(BlockState& state) {
     case graph::BlockKind::kCompressor:
       table = kCompressorSmoothing;
       count = dsp::Compressor::ParamCount();
+      break;
+#endif
+#if OPENAXE_BLOCK_MULTIBAND_COMPRESSOR_COMPILED
+    case graph::BlockKind::kMultibandCompressor:
+      table = kMultibandCompressorSmoothing;
+      count = dsp::MultibandCompressor::ParamCount();
       break;
 #endif
 #if OPENAXE_BLOCK_EQ_COMPILED
@@ -1502,6 +1572,21 @@ void AudioEngine::RecomputeRouting() {
                                            send->relay_link.load(std::memory_order_relaxed)) {
         routing_.push_back(RoutingEdge{send_id, 0, ret_id, 0, true});
       }
+    }
+  }
+
+  // Keys (issue #723), after the Returns so that a key never costs a Return its
+  // link: one that would close a loop is left out, and the block listens to its
+  // own input.
+  for (const auto& [id, state] : block_states_) {
+    state->keyed = false;
+    const int bus = state->relay_link.load(std::memory_order_relaxed);
+    if (!graph::HasKeyInput(state->kind) || bus == 0) continue;
+    for (const auto& [send_id, send] : block_states_) {
+      if (!IsSendKind(send->kind) || send->relay_link.load(std::memory_order_relaxed) != bus) continue;
+      if (Reaches(id, send_id)) continue;
+      routing_.push_back(RoutingEdge{send_id, 0, id, kKeyPort, true});
+      state->keyed = true;
     }
   }
 
@@ -1767,6 +1852,19 @@ std::vector<BlockId> AudioEngine::TopologicalOrder() const {
   return ordered;
 }
 
+bool AudioEngine::Reaches(BlockId from, BlockId to) const {
+  std::vector<BlockId> found{from};
+  for (size_t i = 0; i < found.size(); ++i) {
+    if (found[i] == to) return true;
+    for (const RoutingEdge& edge : routing_) {
+      if (edge.from == found[i] && std::find(found.begin(), found.end(), edge.to) == found.end()) {
+        found.push_back(edge.to);
+      }
+    }
+  }
+  return false;
+}
+
 // Set exec_order_ to the topological order of the current routing_. If a user
 // wired a cable from a Return back around into the same pair's Send, that
 // implicit link completes a cycle and no full order exists - cables alone are
@@ -1839,7 +1937,7 @@ BlockId AudioEngine::AddBlock(graph::BlockKind kind, int row, int col) {
     state->relay_link.store(highest + 1, std::memory_order_relaxed);
   }
   if (IsAmpFamily(kind)) {
-    state->Edit().lane.dsp.emplace<dsp::NamAmp>();
+    state->Edit().lane.dsp.emplace<dsp::NamAmp>().SetOversampling(model_oversampling_);
     state->Edit().lane.param_count.store(kAmpParamCount, std::memory_order_relaxed);
   }
 #if OPENAXE_BLOCK_REVERB_COMPILED
@@ -1882,6 +1980,13 @@ BlockId AudioEngine::AddBlock(graph::BlockKind kind, int row, int col) {
   else if (kind == graph::BlockKind::kCompressor) {
     state->Edit().lane.dsp.emplace<dsp::Compressor>();
     state->Edit().lane.param_count.store(dsp::Compressor::ParamCount(), std::memory_order_relaxed);
+    SeedParamsFromDsp(*state);
+  }
+#endif
+#if OPENAXE_BLOCK_MULTIBAND_COMPRESSOR_COMPILED
+  else if (kind == graph::BlockKind::kMultibandCompressor) {
+    state->Edit().lane.dsp.emplace<dsp::MultibandCompressor>();
+    state->Edit().lane.param_count.store(dsp::MultibandCompressor::ParamCount(), std::memory_order_relaxed);
     SeedParamsFromDsp(*state);
   }
 #endif
@@ -1968,7 +2073,7 @@ BlockId AudioEngine::AddBlock(graph::BlockKind kind, int row, int col) {
   if (NeedsEngineMix(kind)) {
     const int dspCount = DspParamCountFor(kind);
     const int mixIdx = EngineMixIndexFor(kind);
-    const int total = std::max(dspCount, mixIdx + 1) + (NeedsEngineLevel(kind) ? 1 : 0);
+    const int total = std::max(dspCount, mixIdx + (NeedsEngineLevel(kind) ? 2 : 1));
     state->Edit().lane.param_count.store(total, std::memory_order_relaxed);
     float defaultMix = 0.4f;
     if (NeedsEngineLevel(kind)) defaultMix = 0.1f;  // delay family, per user feedback
@@ -2077,12 +2182,12 @@ void AudioEngine::RemoveBlock(BlockId id) {
   if (const BlockState* removed = FindBlock(id); removed && removed->kind == graph::BlockKind::kLooper) {
     has_looper_.store(false, std::memory_order_relaxed);
   }
-  // Removing a Send unlinks every Return that read its bus, so a later Send
-  // that reuses the number never silently re-attaches an old Return (#566).
+  // Removing a Send unlinks every Return and key that read its bus, so a later
+  // Send that reuses the number never silently re-attaches an old one (#566).
   if (const BlockState* removed = FindBlock(id); removed && graph::IsSendKind(removed->kind)) {
     for (auto& [other_id, other] : block_states_) {
-      if (graph::IsReturnKind(other->kind) && other->relay_link.load(std::memory_order_relaxed) ==
-                                                 removed->relay_link.load(std::memory_order_relaxed)) {
+      if (ReadsBus(other->kind) && other->relay_link.load(std::memory_order_relaxed) ==
+                                       removed->relay_link.load(std::memory_order_relaxed)) {
         other->relay_link.store(0, std::memory_order_relaxed);
       }
     }
@@ -2110,7 +2215,7 @@ bool AudioEngine::SetRelayLink(BlockId id, int link) {
         other->relay_link.store(previous, std::memory_order_relaxed);
       }
     }
-  } else if (graph::IsReturnKind(state->kind)) {
+  } else if (ReadsBus(state->kind)) {
     if (link < 0) return false;
     if (link == state->relay_link.load(std::memory_order_relaxed)) return true;
     // A Return reads a bus or the hardware, never both.
@@ -2254,7 +2359,7 @@ int AudioEngine::GetRelayHardware(BlockId id) const {
 
 int AudioEngine::GetRelayLink(BlockId id) const {
   const BlockState* state = FindBlockThreadSafe(id);
-  if (!state || !graph::IsRelayKind(state->kind)) return 0;
+  if (!state) return 0;
   return state->relay_link.load(std::memory_order_relaxed);
 }
 
@@ -2354,8 +2459,9 @@ void AudioEngine::ClearTopology() {
 // Must be called at least once before Process(), and again whenever either
 // value changes. Allocates - not real-time safe.
 void AudioEngine::Reset(double sample_rate, int max_block_size) {
+  if (!std::isfinite(sample_rate) || sample_rate <= 0.0 || max_block_size <= 0) return;
   if (sample_rate != sample_rate_ || max_block_size != max_block_size_) {
-    usual_model_latency_ = dsp::NamAmp::UsualLatency(sample_rate, max_block_size);
+    usual_model_latency_ = dsp::NamAmp::UsualLatency(sample_rate, max_block_size, model_oversampling_);
   }
   sample_rate_ = sample_rate;
   max_block_size_ = max_block_size;
@@ -2720,6 +2826,20 @@ void AudioEngine::RunDsp(BlockState& state, int start, int num_frames) {
               if (++lane.pad_pos == lane.pad.size()) lane.pad_pos = 0;
             }
           }
+          double match = 1.0;
+          if (const auto level = d.LevelDb(); level && state.lane->smoothed[kAmpMatchParam] > 0.0) {
+            const bool amp = state.kind == graph::BlockKind::kAmp || state.kind == graph::BlockKind::kAmpCab;
+            const double boost = std::min((amp ? kMatchedAmpDb : 0.0) - *level, kMaxMatchBoostDb);
+            match = std::pow(10.0, std::min(state.lane->smoothed[kAmpMatchParam], 1.0) * boost / 20.0);
+          }
+          if (float& gain = state.lane->match_gain; gain != 1.0f || match != 1.0) {
+            const float step = (static_cast<float>(match) - gain) / static_cast<float>(num_frames);
+            for (int i = start; i < start + num_frames; ++i) {
+              gain += step;
+              state.output_l[static_cast<size_t>(i)] *= gain;
+            }
+            gain = static_cast<float>(match);
+          }
           state.lane->tone.Process(&state.output_l[static_cast<size_t>(start)], num_frames);
           std::copy_n(&state.output_l[static_cast<size_t>(start)], num_frames,
                       &state.output_r[static_cast<size_t>(start)]);
@@ -2771,6 +2891,14 @@ void AudioEngine::RunDsp(BlockState& state, int start, int num_frames) {
                                      &state.input_r[0][static_cast<size_t>(start)]};
           float* out_ptrs[2] = {&state.output_l[static_cast<size_t>(start)],
                                 &state.output_r[static_cast<size_t>(start)]};
+          if constexpr (requires { d.Process(in_ptrs, in_ptrs, out_ptrs, num_frames); }) {
+            if (state.keyed) {
+              const float* key_ptrs[2] = {&state.input_l[kKeyPort][static_cast<size_t>(start)],
+                                          &state.input_r[kKeyPort][static_cast<size_t>(start)]};
+              d.Process(in_ptrs, key_ptrs, out_ptrs, num_frames);
+              return;
+            }
+          }
           d.Process(in_ptrs, out_ptrs, num_frames);
         }
       },
@@ -2848,6 +2976,13 @@ void AudioEngine::RunLane(BlockState& state, int num_frames, const RunOptions& o
         std::copy_n(options.dry_l + start, len, &state.input_l[0][static_cast<size_t>(start)]);
         std::copy_n(options.dry_r + start, len, &state.input_r[0][static_cast<size_t>(start)]);
       } else if (!state.dry_delay_l.empty()) DelayDry(state, start, len);
+#if OPENAXE_BLOCK_FLANGER_COMPILED
+      // Through-zero flanging holds the dry side back too, by its own sweep.
+      if (auto* flanger = std::get_if<dsp::Flanger>(&state.lane->dsp)) {
+        flanger->AlignDry(&state.input_l[0][static_cast<size_t>(start)],
+                          &state.input_r[0][static_cast<size_t>(start)], len);
+      }
+#endif
       // Engine-level wet/dry mix (hybrid dry/wet, issue #263; per-family
       // laws, issue #383): blend dry input with wet DSP output per
       // sub-block using the smoothed mix for this slice. Bypass already
@@ -3148,7 +3283,9 @@ void AudioEngine::Process(const float* const* input, int input_channels, float* 
         if (!source || static_cast<int>(source->output_l.size()) < num_frames) continue;
         src_l = source->output_l.data();
         src_r = source->output_r.data();
-        stereo_in |= source->stereo_out;
+        // A key is only listened to.
+        const bool key = edge.to_port == kKeyPort && graph::HasKeyInput(state.kind);
+        stereo_in |= source->stereo_out && !key;
       }
       const int port = std::clamp(edge.to_port, 0, ports - 1);
       wired_ports |= 1u << port;
@@ -3784,11 +3921,16 @@ std::optional<dsp::NamLoadError> AudioEngine::LoadNamModel(BlockId id, const std
   auto* amp = std::get_if<dsp::NamAmp>(&state->Edit().lane.dsp);
   if (!amp) return dsp::NamLoadError::kFileNotFound;
 
-  // Issue #69's ceiling, enforced in-core: an oversized user file is rejected
-  // before NamAmp reads it, whatever front end let it through.
+  // Issue #69's ceiling, enforced in-core: an oversized user file or non-regular
+  // file (e.g. /dev/zero, FIFO) is rejected before NamAmp reads it, whatever
+  // front end let it through.
   std::error_code size_error;
+  if (!std::filesystem::is_regular_file(file_path, size_error) || size_error) {
+    return dsp::NamLoadError::kFileNotFound;
+  }
   const auto file_size = std::filesystem::file_size(file_path, size_error);
-  if (!size_error && file_size > kMaxModelBytes) return dsp::NamLoadError::kInvalidFormat;
+  if (size_error) return dsp::NamLoadError::kFileNotFound;
+  if (file_size > kMaxModelBytes) return dsp::NamLoadError::kInvalidFormat;
 
   // Record where this capture came from (serialization's relink field).
   return LoadModelInto(*state, file_path, [&](dsp::NamAmp& into) { return into.LoadModel(file_path); });
@@ -4333,6 +4475,7 @@ void AudioEngine::ImportSessionStateFrom(const AudioEngine& other) {
   tuner_muted_.store(other.tuner_muted_.load(std::memory_order_relaxed), std::memory_order_relaxed);
   bar_clock_.store(other.bar_clock_.load(std::memory_order_relaxed), std::memory_order_relaxed);
   SetBypassKeepsTime(other.bypass_keeps_time_);
+  SetModelOversampling(other.model_oversampling_);
   rail_aux_hw_bypass_.store(other.rail_aux_hw_bypass_.load(std::memory_order_relaxed),
                             std::memory_order_relaxed);
   rail_audition_port_.store(other.rail_audition_port_.load(std::memory_order_relaxed),
@@ -4826,7 +4969,7 @@ bool AudioEngine::PrepareLane(BlockState& state, int type) {
                            std::memory_order_relaxed);
   } else {
     lane.dsp.emplace<dsp::Delay>().SetModel(static_cast<dsp::Delay::Model>(type));
-    lane.param_count.store(dsp::Delay::ParamCount() + 2, std::memory_order_relaxed);  // Mix, Level
+    lane.param_count.store(dsp::Delay::ParamCount(), std::memory_order_relaxed);
   }
   if (max_block_size_ > 0) {
     std::visit(
@@ -5040,7 +5183,7 @@ std::unique_ptr<AudioEngine::Lane> AudioEngine::NewVoice(const Lane& like) const
     lane->cab = std::make_unique<CabVoice>();
     if (sample_rate_ > 0.0) lane->cab->Reset(sample_rate_);
   } else {
-    lane->dsp.emplace<dsp::NamAmp>();
+    lane->dsp.emplace<dsp::NamAmp>().SetOversampling(model_oversampling_);
     if (sample_rate_ > 0.0) lane->tone.Reset(sample_rate_);
   }
   lane->param_count.store(like.param_count.load(std::memory_order_relaxed), std::memory_order_relaxed);
@@ -5313,6 +5456,10 @@ std::unique_ptr<AudioEngine::PreparedAsset> AudioEngine::PreparedAsset::Ir(std::
   return std::unique_ptr<PreparedAsset>(new PreparedAsset(std::move(state)));
 }
 
+void AudioEngine::PreparedAsset::SetModelOversampling(bool on) {
+  if (auto* amp = std::get_if<dsp::NamAmp>(&state_->lane->dsp)) amp->SetOversampling(on);
+}
+
 AudioEngine::PreparedAsset::Status AudioEngine::PreparedAsset::Step() {
   State& s = *state_;
   if (s.status != Status::kMore) return s.status;
@@ -5385,6 +5532,12 @@ AudioEngine::CommitResult AudioEngine::CommitAsset(BlockId id, int channel, std:
   PreparedAsset::State& ready = *asset->state_;
   if (ready.is_ir ? state->kind != graph::BlockKind::kCab : !IsAmpFamily(state->kind)) return CommitResult::kRejected;
   if (ready.sample_rate != sample_rate_ || ready.max_block_size != max_block_size_) return CommitResult::kRejected;
+  if (auto* amp = std::get_if<dsp::NamAmp>(&ready.lane->dsp); amp && amp->Oversampling() != model_oversampling_) {
+    if (!suspended && amp->HasModel()) return CommitResult::kNeedsSuspend;
+    amp->SetOversampling(model_oversampling_);
+    amp->Reset(sample_rate_, max_block_size_);
+    ready.lane->cost = -1.0f;
+  }
   const auto finish = [&](ChannelSettings& settings) {
     settings.asset_name = asset->name;
     settings.asset_path = asset->path;
@@ -6023,6 +6176,7 @@ void AudioEngine::SetDelayModel(BlockId id, dsp::Delay::Model model) {
     SelectType(*state, type);
     const auto view = state->Edit();
     for (int i = 0; i < dsp::Delay::ParamCount(); ++i) {
+      if (i == dsp::Delay::kMixParam || i == dsp::Delay::kLevelParam) continue;
       view.values[static_cast<size_t>(i)].store(view.lane.defaults[static_cast<size_t>(i)],
                                                 std::memory_order_relaxed);
     }
@@ -6053,15 +6207,6 @@ void AudioEngine::SetDelayModel(BlockId id, dsp::Delay::Model model) {
     }
   }
   delay->SetModel(model);
-  // Reset param_count in case it changes (it doesn't currently — same count
-  // for all models — but kept for parity with other model-switch methods).
-  // Include the engine mix/level if present.
-  if (NeedsEngineMix(state->kind)) {
-    const int total = dsp::Delay::ParamCount() + 1 + (NeedsEngineLevel(state->kind) ? 1 : 0);
-    state->Edit().lane.param_count.store(total, std::memory_order_relaxed);
-  } else {
-    state->Edit().lane.param_count.store(dsp::Delay::ParamCount(), std::memory_order_relaxed);
-  }
   SeedParamsFromDsp(*state);
   if (hadMix) {
     const int mixIdx = EngineMixIndexFor(state->kind);
@@ -6385,7 +6530,7 @@ bool AudioEngine::IsAmpOutputLevelActive(BlockId id) const {
 // crossfades the switch (BeginFadeBypass / SplitTailBypass).
 // Real-time safe, callable from any thread.
 void AudioEngine::SetBypass(BlockId id, bool bypassed) {
-  BlockState* state = FindBlock(id);
+  BlockState* state = FindBlockThreadSafe(id);
   if (state) state->Edit().scene.bypassed.store(bypassed, std::memory_order_relaxed);
 }
 
@@ -6418,7 +6563,7 @@ float AudioEngine::GetOutputTrim(BlockId id) const {
 
 // Whether a block is bypassed; false for unknown ids.
 bool AudioEngine::IsBypassed(BlockId id) const {
-  const BlockState* state = FindBlock(id);
+  const BlockState* state = FindBlockThreadSafe(id);
   return state && state->Edit().scene.bypassed.load(std::memory_order_relaxed);
 }
 
@@ -6627,12 +6772,29 @@ float AudioEngine::GetGainReduction(BlockId id) const {
 #if OPENAXE_BLOCK_COMPRESSOR_COMPILED
         if constexpr (std::is_same_v<T, dsp::Compressor>) return dsp.GetGainReductionDb();
 #endif
+#if OPENAXE_BLOCK_MULTIBAND_COMPRESSOR_COMPILED
+        if constexpr (std::is_same_v<T, dsp::MultibandCompressor>) return dsp.GetGainReductionDb();
+#endif
 #if OPENAXE_BLOCK_NOISE_GATE_COMPILED
         if constexpr (std::is_same_v<T, dsp::NoiseGate>) return dsp.GetGainReductionDb();
 #endif
         return 0.0f;
       },
       state->Edit().lane.dsp);
+}
+
+// One band's gain reduction in dB (≤0). Positive when there is no such band. Tier 1.
+float AudioEngine::GetBandGainReduction(BlockId id, int band) const {
+  constexpr float kNoSuchBand = 1.0f;
+  const BlockState* state = FindBlockThreadSafe(id);
+  if (!state) return kNoSuchBand;
+#if OPENAXE_BLOCK_MULTIBAND_COMPRESSOR_COMPILED
+  if (const auto* dsp = std::get_if<dsp::MultibandCompressor>(&state->Edit().lane.dsp)) {
+    if (band >= 0 && band < dsp::MultibandCompressor::kBandCount) return dsp->GetBandGainReductionDb(band);
+  }
+#endif
+  (void)band;
+  return kNoSuchBand;
 }
 
 // Gate openness 0..1 (1 = open), 0 if unknown or not a gate. Tier 1.

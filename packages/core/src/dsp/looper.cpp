@@ -116,13 +116,15 @@ Looper::Buffer Looper::Resampled(int64_t frames) {
 }
 
 void ResampleLoop(const float* in, int64_t in_frames, int64_t out_frames, int64_t from, float* out, int64_t count) {
-  if (in_frames <= 0 || out_frames <= 0) return;
+  if (!in || !out || in_frames <= 0 || out_frames <= 0 || from < 0 || count <= 0) return;
   constexpr double kPi = 3.14159265358979323846;
   constexpr int kPhases = 512;
   constexpr double kZeros = 16.0;
+  constexpr int kMaxSide = 4096;
   const double step = static_cast<double>(in_frames) / static_cast<double>(out_frames);
   const double cutoff = std::min(1.0, 1.0 / step);
-  const int side = static_cast<int>(std::ceil(kZeros / cutoff));
+  const double raw_side = std::ceil(kZeros / cutoff);
+  const int side = (!std::isfinite(raw_side) || raw_side > kMaxSide) ? kMaxSide : std::max(1, static_cast<int>(raw_side));
   // kernel[phase][k] weighs the frame k - side + 1 away from the one before the read point.
   const size_t taps = static_cast<size_t>(2 * side);
   std::vector<float> kernel(taps * (kPhases + 1));
@@ -141,9 +143,10 @@ void ResampleLoop(const float* in, int64_t in_frames, int64_t out_frames, int64_
   }
   for (int64_t i = 0; i < count; ++i) {
     const double at = static_cast<double>(from + i) * step;
-    const int64_t before = static_cast<int64_t>(at);
-    const double phase = (at - static_cast<double>(before)) * kPhases;
-    const size_t row = static_cast<size_t>(phase);
+    const double floored = std::floor(at);
+    const int64_t before = static_cast<int64_t>(floored);
+    const double phase = std::clamp((at - floored) * kPhases, 0.0, static_cast<double>(kPhases - 1e-6));
+    const size_t row = std::min(static_cast<size_t>(phase), static_cast<size_t>(kPhases - 1));
     const float between = static_cast<float>(phase - static_cast<double>(row));
     const float* a = &kernel[taps * row];
     const float* b = a + taps;

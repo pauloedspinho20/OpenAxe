@@ -96,11 +96,11 @@ std::optional<WavAudio> DecodeWav(const uint8_t* bytes, size_t size) {
   size_t data_size = 0;
 
   size_t offset = 12;
-  while (offset + 8 <= size) {
+  while (size >= 8 && offset <= size - 8) {
     const uint8_t* id = bytes + offset;
     const uint32_t chunk_size = ReadU32(bytes + offset + 4);
     const size_t body = offset + 8;
-    if (body + chunk_size > size) {
+    if (chunk_size > size - body) {
       // A truncated final chunk: usable only if it is the data we were after and
       // we simply take what is actually present.
       if (std::memcmp(id, "data", 4) == 0 && body < size) {
@@ -125,7 +125,9 @@ std::optional<WavAudio> DecodeWav(const uint8_t* bytes, size_t size) {
     }
 
     // Chunks are word-aligned: an odd size is followed by a pad byte.
-    offset = body + chunk_size + (chunk_size & 1);
+    const size_t pad = chunk_size & 1u;
+    if (pad > size - body - chunk_size) break;
+    offset = body + chunk_size + pad;
   }
 
   if (!data || data_size == 0 || channels == 0) return std::nullopt;

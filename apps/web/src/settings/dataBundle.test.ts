@@ -1,4 +1,5 @@
 // @vitest-environment node
+import { addDIRecording } from '../diRecordings'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import 'fake-indexeddb/auto'
 import { Tone3000Library, useTone3000Library } from '../tone3000/library'
@@ -8,6 +9,7 @@ import {
   LEGACY_STORES,
   STORE_ASSETS,
   STORE_LIBRARY,
+  STORE_DI_RECORDINGS,
   STORE_LOOPS,
   STORE_RIGS,
   STORE_RIG_LIST,
@@ -100,6 +102,8 @@ describe('dataBundle', () => {
       warnUnsavedPreset: true,
       powerOnMuted: false,
       checkForUpdates: true,
+      matchNewBlocks: false,
+      oversampleCaptures: false,
       midiEngine: 'builtin',
       activeSoundFontId: null,
       soundFonts: [],
@@ -207,6 +211,8 @@ describe('dataBundle', () => {
       expect(parsed.warnUnsavedPreset).toBe(true)
       expect(parsed.powerOnMuted).toBe(false)
       expect(parsed.checkForUpdates).toBe(true)
+      expect(parsed.matchNewBlocks).toBe(false)
+      expect(parsed.oversampleCaptures).toBe(false)
       // Sections an older backup never had stay absent, so a restore leaves them alone.
       expect(parsed.sound).toBeUndefined()
       expect(parsed.tempo).toBeUndefined()
@@ -338,6 +344,8 @@ describe('dataBundle', () => {
       useSettingsStore.setState({
         powerOnMuted: true,
         checkForUpdates: false,
+        matchNewBlocks: true,
+        oversampleCaptures: true,
         midiEngine: 'soundfont',
         soundFonts: [SOUNDFONT],
         activeSoundFontId: SOUNDFONT.id,
@@ -359,6 +367,8 @@ describe('dataBundle', () => {
       useSettingsStore.setState({
         powerOnMuted: false,
         checkForUpdates: true,
+        matchNewBlocks: false,
+        oversampleCaptures: false,
         midiEngine: 'builtin',
         soundFonts: [],
         activeSoundFontId: null,
@@ -374,6 +384,8 @@ describe('dataBundle', () => {
       const settings = useSettingsStore.getState()
       expect(settings.powerOnMuted).toBe(true)
       expect(settings.checkForUpdates).toBe(false)
+      expect(settings.matchNewBlocks).toBe(true)
+      expect(settings.oversampleCaptures).toBe(true)
       expect(settings.midiEngine).toBe('soundfont')
       expect(settings.soundFonts).toEqual([SOUNDFONT])
       expect(settings.activeSoundFontId).toBe(SOUNDFONT.id)
@@ -473,6 +485,20 @@ describe('dataBundle', () => {
       expect(await kvGetAll(STORE_LOOPS)).toEqual([])
     })
 
+    it('DI recordings stay out of a backup and survive an import and a cache clear', async () => {
+      const { id } = await addDIRecording('Riff', new Blob(['take']), 1)
+      const asset = `di-recording:${id}`
+      const bundle = await buildDataBundle()
+      expect(bundle.assets.map((a) => a.id)).not.toContain(asset)
+      await importDataBundle(bundle)
+      await clearAssetCache()
+      expect(await getCachedAsset(asset)).not.toBeNull()
+      expect(await kvGetAll(STORE_DI_RECORDINGS)).toHaveLength(1)
+      await deleteAllData({ signOutTone3000: false })
+      expect(await getCachedAsset(asset)).toBeNull()
+      expect(await kvGetAll(STORE_DI_RECORDINGS)).toEqual([])
+    })
+
     it('clearAssetCache keeps SoundFonts, which settings still list as installed', async () => {
       await putCachedAsset('soundfont:custom-1', new Blob([new Uint8Array([1, 2])]))
       await putCachedAsset('model-1', new Blob([new Uint8Array([1])]))
@@ -504,8 +530,17 @@ describe('dataBundle', () => {
         }),
       )
       for (const store of LEGACY_STORES) await kvPut(store, { id: 'old' })
+      const cacheNames = new Set(['webllm/model', 'webllm/wasm', 'other'])
+      vi.stubGlobal('caches', {
+        keys: async () => [...cacheNames],
+        delete: async (name: string) => cacheNames.delete(name),
+      })
+      localStorage.setItem('openaxe:ai:modelTier', 'quality')
       await deleteAllData({ signOutTone3000: false })
+      vi.unstubAllGlobals()
 
+      expect([...cacheNames]).toEqual(['other'])
+      expect(localStorage.getItem('openaxe:ai:modelTier')).toBeNull()
       expect(await listPresets()).toEqual([])
       for (const store of LEGACY_STORES) expect(await kvGetAll(store)).toEqual([])
       expect(await getAssetCacheStats()).toEqual({ count: 0, bytes: 0 })

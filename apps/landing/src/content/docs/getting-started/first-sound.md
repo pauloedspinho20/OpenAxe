@@ -31,7 +31,7 @@ The input rail is on the left of the grid. Play a note and watch its meter move.
 
 - If it doesn't move, click **INPUT** and pick your interface and **Channel**. A guitar plugged into input 1 is **Ch 1**.
 - Turn the **Trim** knob so loud playing stays out of the red.
-- No interface handy? In the same dialog, choose a **DI Sample** and press **Play** to hear the rig with a recorded guitar or bass.
+- No interface handy? In the same dialog, choose a **DI Sample** and press **Play** to hear the rig with a recorded guitar or bass. You can also [record your own](/docs/audio-setup#record-your-own-di).
 
 ## 4. Add an amp
 

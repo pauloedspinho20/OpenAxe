@@ -189,7 +189,7 @@ void TestDsparkKindsDefaultParamsAndProcessRealAudio() {
   // The eq's own table includes its Mix (#644).
   OPENAXE_EXPECT(engine.ParamCount(eq) == openaxe::dsp::Equalizer::ParamCount());
   OPENAXE_EXPECT(engine.ParamCount(noise_gate) == openaxe::dsp::NoiseGate::ParamCount() + 1);
-  OPENAXE_EXPECT(engine.ParamCount(tremolo) == openaxe::dsp::Tremolo::ParamCount() + 1);
+  OPENAXE_EXPECT(engine.ParamCount(tremolo) == openaxe::dsp::Tremolo::ParamCount());  // its table holds the mix
 #if OPENAXE_BLOCK_RING_MOD_COMPILED
   OPENAXE_EXPECT(engine.ParamCount(ring_mod) == openaxe::dsp::RingMod::ParamCount() + 1);
 #endif
@@ -202,7 +202,7 @@ void TestDsparkKindsDefaultParamsAndProcessRealAudio() {
 #if OPENAXE_BLOCK_GRANULAR_DELAY_COMPILED
   OPENAXE_EXPECT(engine.ParamCount(granular) == openaxe::dsp::GranularDelay::ParamCount() + 1);
 #endif
-  OPENAXE_EXPECT(engine.ParamCount(rotary) == openaxe::dsp::Rotary::ParamCount() + 1);
+  OPENAXE_EXPECT(engine.ParamCount(rotary) == openaxe::dsp::Rotary::ParamCount());  // its table holds the mix
 
   // Assembled from whatever kinds this build actually has, in placement
   // order, so a config that compiles one out (#313) still exercises the rest
@@ -517,8 +517,8 @@ void TestAmpToneStackAndPassthroughWithoutModel() {
   OPENAXE_EXPECT(engine.Connect(amp, 0, kOutRailId, 0).ok);
   engine.Reset(48000.0, kFrames);
 
-  // Fixed 7-param surface: two calibration values, slim size, four tone bands.
-  OPENAXE_EXPECT(engine.ParamCount(amp) == 7);
+  // Fixed 8-param surface: two calibration values, slim size, four tone bands, match.
+  OPENAXE_EXPECT(engine.ParamCount(amp) == 8);
   const auto symbolAt = [&](int index) {
     const auto info = engine.ParamInfo(amp, index);
     return info && info->symbol ? std::string(info->symbol) : std::string();
@@ -527,6 +527,7 @@ void TestAmpToneStackAndPassthroughWithoutModel() {
   OPENAXE_EXPECT(symbolAt(4) == "mid");
   OPENAXE_EXPECT(symbolAt(5) == "treble");
   OPENAXE_EXPECT(symbolAt(6) == "presence");
+  OPENAXE_EXPECT(symbolAt(7) == "match_level");
 
   // No model loaded: the block passes audio through rather than repeating its
   // previous output buffer (which is what an untouched output buffer meant).

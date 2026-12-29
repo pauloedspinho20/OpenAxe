@@ -5,6 +5,7 @@ import { bindGraphRig } from '../engine/bindGraphRig'
 import { useGraphStore } from '../state/graphStore'
 import { usesRelayHardware } from '../engine/blocks/relays'
 import { diInputGain, useIOStore } from '../state/ioStore'
+import { useSettingsStore } from '../state/settingsStore'
 import { isMicFeedbackMuted, liveInputGain } from '../audio/micFeedbackGuard'
 import { refreshAudioDevices } from './useAudioIO'
 import {
@@ -18,7 +19,13 @@ import {
 import { getOpenAxe } from '../native/openaxe'
 import { readMaxOutputChannels } from './destinationChannels'
 import { useNativeAudioEngine } from './useNativeAudioEngine'
-import { getDISample } from '../diSamples'
+import { loadDIWav } from '../diRecordings'
+import {
+  recordWebDI,
+  type DIRecorder,
+  type DIRecordingProgress,
+  type DITake,
+} from '../audio/diRecorder'
 
 export type EngineStatus = 'off' | 'starting' | 'ready' | 'error'
 
@@ -57,10 +64,16 @@ export interface AudioEngineState {
 export interface AudioEngineActions {
   powerOn: (opts?: AudioEnginePowerOnOptions) => Promise<void>
   powerOff: () => Promise<void>
-  /** Start looping the given DI sample through the rig (muting live mic). */
+  /** Start looping the given DI sample or recording through the rig (muting live mic). */
   playDI: (sampleId: string) => Promise<void>
   /** Stop DI playback and restore live mic. */
   stopDI: () => void
+  /**
+   * Record the live input of the Tuner / DI target port. Resolves with the take once it
+   * ends: by stopDIRecording, at the time limit or when the input changes.
+   */
+  recordDI: (onProgress: (progress: DIRecordingProgress) => void) => Promise<DITake | null>
+  stopDIRecording: () => void
 }
 
 /**
@@ -137,6 +150,7 @@ export function useWebAudioEngine() {
   const diGainRef = useRef<GainNode | null>(null)
   const diBufferCache = useRef<Map<string, AudioBuffer>>(new Map())
   const diPlayingRef = useRef(false)
+  const diRecorderRef = useRef<DIRecorder | null>(null)
 
   /** Point the tuner at the playing DI take, or at the chosen live input. */
   const routeTuner = useCallback(() => {
@@ -315,6 +329,7 @@ export function useWebAudioEngine() {
   // ── Mic connection ──────────────────────────────────────────────────────
 
   function teardownMic() {
+    diRecorderRef.current?.stop()
     useIOStore.getState().setMicError(null)
     for (const node of channelRouterRef.current) node.disconnect()
     channelRouterRef.current = []
@@ -460,11 +475,6 @@ export function useWebAudioEngine() {
 
   const playDI = useCallback(
     async (sampleId: string) => {
-      const sample = getDISample(sampleId)
-      if (!sample) {
-        setState((s) => ({ ...s, diError: `Unknown DI sample: ${sampleId}` }))
-        return
-      }
       const ctx = contextRef.current
       const rig = rigRef.current
       if (!ctx || !rig || state.status !== 'ready') {
@@ -478,11 +488,7 @@ export function useWebAudioEngine() {
       try {
         let buffer = diBufferCache.current.get(sampleId)
         if (!buffer) {
-          const response = await fetch(encodeURI(sample.url))
-          if (!response.ok) throw new Error(`Failed to fetch ${sample.url}: ${response.status}`)
-          const arrayBuffer = await response.arrayBuffer()
-          // decodeAudioData returns Promise in modern browsers; callback form is legacy.
-          buffer = await ctx.decodeAudioData(arrayBuffer.slice(0))
+          buffer = await ctx.decodeAudioData(await loadDIWav(sampleId))
           diBufferCache.current.set(sampleId, buffer)
         }
 
@@ -542,6 +548,43 @@ export function useWebAudioEngine() {
     },
     [state.status, stopDI, routeTuner],
   )
+
+  const recordDI = useCallback(
+    async (onProgress: (progress: DIRecordingProgress) => void) => {
+      const ctx = contextRef.current
+      const source = sourceRef.current
+      if (!ctx || !source) throw new Error('Connect an input to record.')
+      if (diRecorderRef.current) throw new Error('A recording is already running.')
+      if (diPlayingRef.current) stopDI()
+
+      const io = useIOStore.getState()
+      const port = io.railInputs.find((p) => p.port === io.tunerInputPort)
+      const nodes: AudioNode[] = []
+      const input = buildChannelRouter(
+        ctx,
+        source,
+        port?.channel ?? io.inputChannel,
+        io.maxInputChannels,
+        nodes,
+      )
+      const recorder = recordWebDI(ctx, input, onProgress)
+      diRecorderRef.current = recorder
+      try {
+        return await recorder.done
+      } finally {
+        diRecorderRef.current = null
+        try {
+          if (nodes[0]) source.disconnect(nodes[0])
+        } catch {
+          // The input changed meanwhile and is disconnected already.
+        }
+        for (const node of nodes) node.disconnect()
+      }
+    },
+    [stopDI],
+  )
+
+  const stopDIRecording = useCallback(() => diRecorderRef.current?.stop(), [])
 
   // Auto-stop DI when the live input device/channel changes (all-triggers rule).
   useEffect(() => {
@@ -614,6 +657,8 @@ export function useWebAudioEngine() {
         contextRef.current = context
         rigRef.current = rig
 
+        // Before the first capture loads, so that none has to load twice.
+        rig.setModelOversampling(useSettingsStore.getState().oversampleCaptures)
         unbindRef.current = bindGraphRig(useGraphStore, rig)
 
         const analyser = new AnalyserNode(context, { fftSize: 256, smoothingTimeConstant: 0.6 })
@@ -752,7 +797,7 @@ export function useWebAudioEngine() {
     stopDI,
   ])
 
-  return { ...state, powerOn, powerOff, playDI, stopDI }
+  return { ...state, powerOn, powerOff, playDI, stopDI, recordDI, stopDIRecording }
 }
 
 // Engine dispatcher (issue #15 M3, issue #44): in the desktop shell the audio

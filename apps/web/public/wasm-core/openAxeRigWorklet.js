@@ -772,6 +772,10 @@ class OpenAxeRigProcessor extends AudioWorkletProcessor {
           }
           if (reply) reply.ok = true
           break
+        case 'setModelOversampling':
+          module._openaxe_set_model_oversampling?.(this.graph, message.on ? 1 : 0)
+          if (reply) reply.ok = true
+          break
         case 'setRailLiveState':
           if (typeof module._openaxe_set_rail_live_state === 'function') {
             module._openaxe_set_rail_live_state(
@@ -1017,10 +1021,12 @@ class OpenAxeRigProcessor extends AudioWorkletProcessor {
           const inputMeters = {}
           const mixerInputMeters = {}
           const gainReductions = {}
+          const bandReductions = {}
           const gateGains = {}
           const hasInput = typeof module._openaxe_get_input_meter === 'function'
           const hasMixer = typeof module._openaxe_get_mixer_input_meter === 'function'
           const hasReduction = typeof module._openaxe_get_gain_reduction === 'function'
+          const hasBands = typeof module._openaxe_get_band_gain_reduction === 'function'
           const hasGate = typeof module._openaxe_get_gate_gain === 'function'
           for (const [jsId, coreBlock] of this.blockByJs) {
             meters[jsId] = module._openaxe_get_meter(this.graph, coreBlock)
@@ -1031,6 +1037,21 @@ class OpenAxeRigProcessor extends AudioWorkletProcessor {
               gainReductions[jsId] = module._openaxe_get_gain_reduction(this.graph, coreBlock)
             }
             if (hasGate) gateGains[jsId] = module._openaxe_get_gate_gain(this.graph, coreBlock)
+            if (hasBands) {
+              // A multiband compressor's bands; the core answers above 0 past the last one.
+              let bands = null
+              for (;;) {
+                const db = module._openaxe_get_band_gain_reduction(
+                  this.graph,
+                  coreBlock,
+                  bands ? bands.length : 0,
+                )
+                if (db > 0) break
+                if (bands) bands.push(db)
+                else bands = [db]
+              }
+              if (bands) bandReductions[jsId] = bands
+            }
             if (!hasMixer) continue
             // Per-input peaks, after each input's own strip. The core answers -1
             // for a block that is not a mixer, or past the last input.
@@ -1048,6 +1069,7 @@ class OpenAxeRigProcessor extends AudioWorkletProcessor {
           reply.inputMeters = inputMeters
           reply.mixerInputMeters = mixerInputMeters
           reply.gainReductions = gainReductions
+          reply.bandReductions = bandReductions
           reply.gateGains = gateGains
           reply.ok = true
           break
@@ -1371,6 +1393,10 @@ class OpenAxeRigProcessor extends AudioWorkletProcessor {
       if (!load.asset) {
         load.asset = this.beginLoad(module, message)
         if (!load.asset) done('the core rejected this file')
+        else if (message.type === 'loadModel') {
+          const on = module._openaxe_get_model_oversampling(load.graph)
+          module._openaxe_asset_set_oversampling(load.asset, on)
+        }
         return
       }
       const status = module._openaxe_asset_step(load.asset)

@@ -29,11 +29,17 @@ import { DESKTOP_REDIRECT_URI, PUBLISHABLE_KEY, REDIRECT_URI, T3K_API } from './
 import { getOpenAxe } from '../native/openaxe'
 import type { OAuthCallbackResult, T3KTokens } from './types'
 import type {
+  AudioEmbedding,
+  CreateEmbeddingParams,
+  CreateUploadParams,
   ListUserTonesParams,
   PaginatedResponse,
   SearchTonesParams,
+  SimilarModelsParams,
+  SimilarModelsResponse,
   Tone,
   Tone3000Model,
+  UploadSlot,
   User,
 } from './types'
 
@@ -251,6 +257,16 @@ export function setTokens(tokens: T3KTokens): void {
 export function clearTokens(): void {
   sessionStorage.removeItem(ACCESS_TOKENS_KEY)
   clearPersistedRefreshToken()
+}
+
+/** Async variant for flows like factory reset that reload immediately after. */
+export async function clearTokensAsync(): Promise<void> {
+  sessionStorage.removeItem(ACCESS_TOKENS_KEY)
+  localStorage.removeItem(WEB_REFRESH_TOKEN_KEY)
+  const bridge = getOpenAxe()
+  if (bridge) {
+    await bridge.secureDelete({ key: NATIVE_REFRESH_TOKEN_KEY }).catch(() => {})
+  }
 }
 
 /**
@@ -515,8 +531,140 @@ export async function apiListModels(
  * result (see fetchWithCache in the engine's assetCache).
  */
 export async function apiDownloadModel(modelUrl: string): Promise<Blob> {
-  const path = modelUrl.replace(T3K_API, '')
-  const res = await apiFetch(path)
+  const apiOrigin = new URL(T3K_API).origin
+  const parsed = new URL(modelUrl, T3K_API)
+  if (parsed.origin !== apiOrigin) {
+    throw new Error(`Refusing to send Tone3000 credentials to unexpected origin: ${parsed.origin}`)
+  }
+  const res = await apiFetch(`${parsed.pathname}${parsed.search}`)
   if (!res.ok) throw new Error(`Download failed: ${res.status}`)
   return res.blob()
+}
+
+// ─── Tone2Vec (Search by Audio & Related Tones) ───────────────────────────────
+
+async function postJson<T>(path: string, body: unknown, signal?: AbortSignal): Promise<T> {
+  const res = await apiFetch(path, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(body),
+    ...(signal ? { signal } : {}),
+  })
+  if (!res.ok) {
+    if (res.status === 422) {
+      throw new Error(
+        'Audio clip could not be analyzed (it may be silent or invalid). Try a louder 2–30 s guitar or bass clip.',
+      )
+    }
+    if (res.status === 503) {
+      throw new Error('TONE3000 audio analysis is temporarily busy. Please try again in a moment.')
+    }
+    throw new Error(`API ${res.status} on ${path}`)
+  }
+  return res.json() as Promise<T>
+}
+
+/** Step 1 of audio upload: request a pre-signed upload URL and single-use upload_id. */
+export function apiCreateUpload(
+  params: CreateUploadParams,
+  signal?: AbortSignal,
+): Promise<UploadSlot> {
+  return postJson<UploadSlot>('/api/v1/uploads', params, signal)
+}
+
+/** Step 2 of audio upload: PUT raw mono 48 kHz 24-bit WAV bytes to the pre-signed URL. */
+export async function uploadToPresignedUrl(
+  slot: UploadSlot,
+  blob: Blob,
+  signal?: AbortSignal,
+): Promise<void> {
+  const headers: Record<string, string> = { ...(slot.headers ?? {}) }
+  if (!Object.keys(headers).some((k) => k.toLowerCase() === 'content-type')) {
+    headers['Content-Type'] = 'audio/wav'
+  }
+  const res = await globalThis.fetch(slot.url, {
+    method: 'PUT',
+    headers,
+    body: blob,
+    ...(signal ? { signal } : {}),
+  })
+  if (!res.ok) {
+    throw new Error(`Audio upload failed: ${res.status}`)
+  }
+}
+
+/** Step 3 of audio search: compute a 128-d Tone2Vec embedding from an uploaded clip. */
+export function apiCreateEmbedding(
+  params: CreateEmbeddingParams,
+  signal?: AbortSignal,
+): Promise<AudioEmbedding> {
+  return postJson<AudioEmbedding>('/api/v1/embeddings', params, signal)
+}
+
+/**
+ * Fetch the precomputed 128-d Tone2Vec embedding for a NAM A2 model.
+ * Returns null when the model has no embedding (404: non-A2, pending sweep, or skipped).
+ */
+export async function apiGetModelEmbedding(
+  modelId: number,
+  signal?: AbortSignal,
+): Promise<number[] | null> {
+  const res = await apiFetch(`/api/v1/models/${modelId}/embedding`, signal ? { signal } : {})
+  if (res.status === 404) return null
+  if (!res.ok) throw new Error(`API ${res.status} on /api/v1/models/${modelId}/embedding`)
+  const data = (await res.json()) as AudioEmbedding
+  return Array.isArray(data.embedding) ? data.embedding : null
+}
+
+/** Nearest-neighbor Tone2Vec search by embedding vector or existing model_id. */
+export function apiFindSimilarModels(
+  params: SimilarModelsParams,
+  signal?: AbortSignal,
+): Promise<SimilarModelsResponse> {
+  return postJson<SimilarModelsResponse>('/api/v1/models/similar', params, signal)
+}
+
+export type AudioEmbedStage = 'uploading' | 'analyzing'
+
+/**
+ * Uploads a prepared 48 kHz 24-bit mono WAV blob to TONE3000 and returns its
+ * 128-dimensional Tone2Vec embedding.
+ */
+export async function embedAudioWav(
+  wavBlob: Blob,
+  filename: string,
+  options: {
+    diWavBlob?: Blob | undefined
+    signal?: AbortSignal | undefined
+    onStage?: ((stage: AudioEmbedStage) => void) | undefined
+  } = {},
+): Promise<number[]> {
+  const safeName = filename.toLowerCase().endsWith('.wav') ? filename : `${filename}.wav`
+  options.onStage?.('uploading')
+  const slot = await apiCreateUpload(
+    { kind: 'audio', filename: safeName, size_bytes: wavBlob.size },
+    options.signal,
+  )
+  await uploadToPresignedUrl(slot, wavBlob, options.signal)
+
+  let diUploadId: string | undefined
+  if (options.diWavBlob) {
+    const diName = safeName.replace(/\.wav$/i, '-di.wav')
+    const diSlot = await apiCreateUpload(
+      { kind: 'audio', filename: diName, size_bytes: options.diWavBlob.size },
+      options.signal,
+    )
+    await uploadToPresignedUrl(diSlot, options.diWavBlob, options.signal)
+    diUploadId = diSlot.upload_id
+  }
+
+  options.onStage?.('analyzing')
+  const { embedding } = await apiCreateEmbedding(
+    {
+      audio: { upload_id: slot.upload_id },
+      ...(diUploadId ? { di: { upload_id: diUploadId } } : {}),
+    },
+    options.signal,
+  )
+  return embedding
 }

@@ -11,6 +11,7 @@ import type { BlockKind } from '../engine/blocks/Block'
 export const COMPILED_BLOCK_KINDS: ReadonlySet<BlockKind> = new Set<BlockKind>([
   'noise-gate',
   'compressor',
+  'multiband-compressor',
   'eq',
   'chorus',
   'flanger',
@@ -38,6 +39,7 @@ export const COMPILED_BLOCK_KINDS: ReadonlySet<BlockKind> = new Set<BlockKind>([
 export const PALETTE_BLOCK_KINDS: ReadonlySet<BlockKind> = new Set<BlockKind>([
   'noise-gate',
   'compressor',
+  'multiband-compressor',
   'eq',
   'chorus',
   'flanger',

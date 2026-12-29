@@ -446,6 +446,43 @@ TapFrame ReadTunerTap(const RtCallbackState& state, unsigned int max_frames) {
   return ReadTapRing(state, state.tap_tuner, max_frames);
 }
 
+namespace {
+// Adds one block of the live input to the DI recording, if there is one.
+// di_rec_busy and di_rec_active are sequentially consistent on both sides, so
+// once StopDIRecording sees busy == false no callback touches the buffer.
+void RecordDI(RtCallbackState& state, const float* const* in, int in_ch, unsigned int n_frames) {
+  state.di_rec_busy.store(true);
+  if (state.di_rec_active.load()) {
+    const auto mode =
+        static_cast<InputChannelMode>(state.di_rec_mode.load(std::memory_order_relaxed));
+    const auto channel = [&](const std::atomic<int>& index) -> const float* {
+      const int c = index.load(std::memory_order_relaxed);
+      return c >= 0 && c < in_ch ? in[c] : nullptr;
+    };
+    const float* l = channel(state.di_rec_ch_l);
+    const float* r = mode == InputChannelMode::kStereo || mode == InputChannelMode::kSum
+                         ? channel(state.di_rec_ch_r)
+                         : nullptr;
+    if (!l) l = in_ch > 0 ? in[0] : nullptr;
+
+    const size_t pos = state.di_rec_pos.load(std::memory_order_relaxed);
+    const size_t size = state.di_rec_buffer.size();
+    const size_t n = std::min<size_t>(n_frames, size - std::min(pos, size));
+    float peak = state.di_rec_peak.load(std::memory_order_relaxed);
+    for (size_t i = 0; i < n; ++i) {
+      float s = l ? l[i] : 0.0f;
+      if (r) s = (s + r[i]) * 0.5f;
+      state.di_rec_buffer[pos + i] = s;
+      peak = std::max(peak, s < 0.0f ? -s : s);
+    }
+    state.di_rec_peak.store(peak, std::memory_order_relaxed);
+    state.di_rec_pos.store(pos + n);
+    if (pos + n >= size) state.di_rec_active.store(false);
+  }
+  state.di_rec_busy.store(false);
+}
+}  // namespace
+
 int RtProcessCallback(void* output_buffer, void* input_buffer, unsigned int n_frames,
                       void* user_data) {
   auto* state = static_cast<RtCallbackState*>(user_data);
@@ -484,6 +521,8 @@ int RtProcessCallback(void* output_buffer, void* input_buffer, unsigned int n_fr
   float* out_r = out_ch >= 2 ? out_all[1] : nullptr;
   const float* in_ptrs[2] = {in_l, in_r};
   float* out_ptrs[2] = {out_l, out_r};
+
+  RecordDI(*state, in_all, in_ch, n_frames);
 
   // Hardware duplex capture (issue #503): bypasses the rig graph to prevent
   // feedback loops, sends the reference sweep on the chosen output channel(s),
@@ -1727,6 +1766,59 @@ void AudioIO::StopDI() {
 
 bool AudioIO::IsDIPlaying() const {
   return state_.di_playing.load(std::memory_order_relaxed);
+}
+
+bool AudioIO::StartDIRecording(const std::string& channel, double max_seconds) {
+  std::lock_guard<std::mutex> lock(io_mutex_);
+  last_error_.clear();
+  if (!device_ || ma_device_is_started(device_.get()) != MA_TRUE) {
+    last_error_ = "audio device is not running";
+    return false;
+  }
+  if (state_.input_channels < 1) {
+    last_error_ = "no input device is open";
+    return false;
+  }
+  if (state_.di_rec_active.load()) {
+    last_error_ = "a DI recording is already running";
+    return false;
+  }
+  InputChannelMode mode = InputChannelMode::kLeft;
+  int ch_l = 0;
+  int ch_r = 1;
+  ParseInputChannelRoute(channel, &mode, &ch_l, &ch_r);
+  // One that ended by itself may still have its last callback in here.
+  while (state_.di_rec_busy.load()) std::this_thread::yield();
+  di_rec_rate_ = sample_rate_ > 0.0 ? sample_rate_ : 48000.0;
+  state_.di_rec_buffer.assign(static_cast<size_t>(di_rec_rate_ * max_seconds), 0.0f);
+  state_.di_rec_pos.store(0);
+  state_.di_rec_peak.store(0.0f);
+  state_.di_rec_mode.store(static_cast<int>(mode));
+  state_.di_rec_ch_l.store(ch_l);
+  state_.di_rec_ch_r.store(ch_r);
+  state_.di_rec_active.store(true);
+  return true;
+}
+
+AudioIO::DIRecordingStatus AudioIO::GetDIRecordingStatus() {
+  std::lock_guard<std::mutex> lock(io_mutex_);
+  DIRecordingStatus s;
+  s.active = state_.di_rec_active.load();
+  s.frames = state_.di_rec_pos.load();
+  s.sample_rate = di_rec_rate_;
+  s.peak = state_.di_rec_peak.exchange(0.0f);
+  return s;
+}
+
+std::vector<float> AudioIO::StopDIRecording(double* sample_rate) {
+  std::lock_guard<std::mutex> lock(io_mutex_);
+  state_.di_rec_active.store(false);
+  while (state_.di_rec_busy.load()) std::this_thread::yield();
+  std::vector<float> take = std::move(state_.di_rec_buffer);
+  state_.di_rec_buffer = {};
+  take.resize(std::min(take.size(), state_.di_rec_pos.exchange(0)));
+  if (sample_rate) *sample_rate = di_rec_rate_;
+  return take;
 }
 
 uint32_t CaptureSendMaskFromLegacy(int code) {

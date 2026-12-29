@@ -91,6 +91,275 @@
             "mode": "exponential",
             "timeConstant": 0.03
           }
+        },
+        {
+          "symbol": "sidechain_hpf",
+          "label": "Sidechain HPF",
+          "min": 20,
+          "max": 500,
+          "unit": "Hz",
+          "smoothing": {
+            "mode": "none",
+            "timeConstant": 0
+          }
+        }
+      ]
+    },
+    "multiband-compressor": {
+      "cppFile": "multiband_compressor.cpp",
+      "params": [
+        {
+          "symbol": "low_split",
+          "label": "Low Split",
+          "min": 60,
+          "max": 800,
+          "unit": "Hz",
+          "smoothing": {
+            "mode": "exponential",
+            "timeConstant": 0.05
+          }
+        },
+        {
+          "symbol": "high_split",
+          "label": "High Split",
+          "min": 1000,
+          "max": 8000,
+          "unit": "Hz",
+          "smoothing": {
+            "mode": "exponential",
+            "timeConstant": 0.05
+          }
+        },
+        {
+          "symbol": "low_threshold",
+          "label": "Low Threshold",
+          "min": -60,
+          "max": 0,
+          "unit": "dB",
+          "smoothing": {
+            "mode": "none",
+            "timeConstant": 0
+          }
+        },
+        {
+          "symbol": "low_ratio",
+          "label": "Low Ratio",
+          "min": 1,
+          "max": 20,
+          "unit": ":1",
+          "smoothing": {
+            "mode": "none",
+            "timeConstant": 0
+          }
+        },
+        {
+          "symbol": "low_attack",
+          "label": "Low Attack",
+          "min": 0.1,
+          "max": 100,
+          "unit": "ms",
+          "smoothing": {
+            "mode": "none",
+            "timeConstant": 0
+          }
+        },
+        {
+          "symbol": "low_release",
+          "label": "Low Release",
+          "min": 1,
+          "max": 2000,
+          "unit": "ms",
+          "smoothing": {
+            "mode": "none",
+            "timeConstant": 0
+          }
+        },
+        {
+          "symbol": "low_gain",
+          "label": "Low Gain",
+          "min": -12,
+          "max": 12,
+          "unit": "dB",
+          "smoothing": {
+            "mode": "exponential",
+            "timeConstant": 0.03
+          }
+        },
+        {
+          "symbol": "low_on",
+          "label": "Low On",
+          "min": 0,
+          "max": 1,
+          "unit": "",
+          "smoothing": {
+            "mode": "exponential",
+            "timeConstant": 0.03
+          }
+        },
+        {
+          "symbol": "mid_threshold",
+          "label": "Mid Threshold",
+          "min": -60,
+          "max": 0,
+          "unit": "dB",
+          "smoothing": {
+            "mode": "none",
+            "timeConstant": 0
+          }
+        },
+        {
+          "symbol": "mid_ratio",
+          "label": "Mid Ratio",
+          "min": 1,
+          "max": 20,
+          "unit": ":1",
+          "smoothing": {
+            "mode": "none",
+            "timeConstant": 0
+          }
+        },
+        {
+          "symbol": "mid_attack",
+          "label": "Mid Attack",
+          "min": 0.1,
+          "max": 100,
+          "unit": "ms",
+          "smoothing": {
+            "mode": "none",
+            "timeConstant": 0
+          }
+        },
+        {
+          "symbol": "mid_release",
+          "label": "Mid Release",
+          "min": 1,
+          "max": 2000,
+          "unit": "ms",
+          "smoothing": {
+            "mode": "none",
+            "timeConstant": 0
+          }
+        },
+        {
+          "symbol": "mid_gain",
+          "label": "Mid Gain",
+          "min": -12,
+          "max": 12,
+          "unit": "dB",
+          "smoothing": {
+            "mode": "exponential",
+            "timeConstant": 0.03
+          }
+        },
+        {
+          "symbol": "mid_on",
+          "label": "Mid On",
+          "min": 0,
+          "max": 1,
+          "unit": "",
+          "smoothing": {
+            "mode": "exponential",
+            "timeConstant": 0.03
+          }
+        },
+        {
+          "symbol": "high_threshold",
+          "label": "High Threshold",
+          "min": -60,
+          "max": 0,
+          "unit": "dB",
+          "smoothing": {
+            "mode": "none",
+            "timeConstant": 0
+          }
+        },
+        {
+          "symbol": "high_ratio",
+          "label": "High Ratio",
+          "min": 1,
+          "max": 20,
+          "unit": ":1",
+          "smoothing": {
+            "mode": "none",
+            "timeConstant": 0
+          }
+        },
+        {
+          "symbol": "high_attack",
+          "label": "High Attack",
+          "min": 0.1,
+          "max": 100,
+          "unit": "ms",
+          "smoothing": {
+            "mode": "none",
+            "timeConstant": 0
+          }
+        },
+        {
+          "symbol": "high_release",
+          "label": "High Release",
+          "min": 1,
+          "max": 2000,
+          "unit": "ms",
+          "smoothing": {
+            "mode": "none",
+            "timeConstant": 0
+          }
+        },
+        {
+          "symbol": "high_gain",
+          "label": "High Gain",
+          "min": -12,
+          "max": 12,
+          "unit": "dB",
+          "smoothing": {
+            "mode": "exponential",
+            "timeConstant": 0.03
+          }
+        },
+        {
+          "symbol": "high_on",
+          "label": "High On",
+          "min": 0,
+          "max": 1,
+          "unit": "",
+          "smoothing": {
+            "mode": "exponential",
+            "timeConstant": 0.03
+          }
+        },
+        {
+          "symbol": "knee",
+          "label": "Knee",
+          "min": 0,
+          "max": 20,
+          "unit": "dB",
+          "smoothing": {
+            "mode": "none",
+            "timeConstant": 0
+          }
+        },
+        {
+          "symbol": "character",
+          "label": "Character",
+          "min": 0,
+          "max": 3,
+          "unit": "x",
+          "smoothing": {
+            "mode": "none",
+            "timeConstant": 0
+          }
+        },
+        {
+          "symbol": "mix",
+          "label": "Mix",
+          "min": 0,
+          "max": 1,
+          "unit": "x",
+          "smoothing": {
+            "mode": "exponential",
+            "timeConstant": 0.03
+          }
         }
       ]
     },
@@ -638,6 +907,28 @@
             "mode": "none",
             "timeConstant": 0
           }
+        },
+        {
+          "symbol": "spread",
+          "label": "Spread",
+          "min": 0,
+          "max": 180,
+          "unit": "deg",
+          "smoothing": {
+            "mode": "exponential",
+            "timeConstant": 0.03
+          }
+        },
+        {
+          "symbol": "through_zero",
+          "label": "Through-Zero",
+          "min": 0,
+          "max": 2,
+          "unit": "",
+          "smoothing": {
+            "mode": "none",
+            "timeConstant": 0
+          }
         }
       ]
     },
@@ -724,6 +1015,39 @@
           "smoothing": {
             "mode": "none",
             "timeConstant": 0
+          }
+        },
+        {
+          "symbol": "mix",
+          "label": "Mix",
+          "min": 0,
+          "max": 1,
+          "unit": "x",
+          "smoothing": {
+            "mode": "exponential",
+            "timeConstant": 0.03
+          }
+        },
+        {
+          "symbol": "bias",
+          "label": "Bias",
+          "min": -1,
+          "max": 1,
+          "unit": "x",
+          "smoothing": {
+            "mode": "exponential",
+            "timeConstant": 0.02
+          }
+        },
+        {
+          "symbol": "crossover",
+          "label": "Crossover",
+          "min": 250,
+          "max": 2000,
+          "unit": "Hz",
+          "smoothing": {
+            "mode": "exponential",
+            "timeConstant": 0.03
           }
         }
       ]
@@ -1124,6 +1448,28 @@
             "mode": "exponential",
             "timeConstant": 0.05
           }
+        },
+        {
+          "symbol": "mix",
+          "label": "Mix",
+          "min": 0,
+          "max": 1,
+          "unit": "x",
+          "smoothing": {
+            "mode": "exponential",
+            "timeConstant": 0.03
+          }
+        },
+        {
+          "symbol": "spread",
+          "label": "Mic Spread",
+          "min": 0,
+          "max": 180,
+          "unit": "deg",
+          "smoothing": {
+            "mode": "exponential",
+            "timeConstant": 0.03
+          }
         }
       ]
     },
@@ -1217,9 +1563,42 @@
             "mode": "exponential",
             "timeConstant": 0.03
           }
+        },
+        {
+          "symbol": "mix",
+          "label": "Mix",
+          "min": 0,
+          "max": 1,
+          "unit": "x",
+          "smoothing": {
+            "mode": "exponential",
+            "timeConstant": 0.03
+          }
+        },
+        {
+          "symbol": "level",
+          "label": "Level",
+          "min": 0,
+          "max": 1.5,
+          "unit": "x",
+          "smoothing": {
+            "mode": "exponential",
+            "timeConstant": 0.03
+          }
+        },
+        {
+          "symbol": "tape_type",
+          "label": "Tape",
+          "min": 0,
+          "max": 1,
+          "unit": "",
+          "smoothing": {
+            "mode": "none",
+            "timeConstant": 0
+          }
         }
       ],
-      "$comment": "stereo_mode (0 = Stereo, 1 = Ping-Pong) and width replace the separate ping-pong-delay kind (issue #314). They are orthogonal to `model`, so any character - digital, analog or tape - can ping-pong. Appended after wow_rate so the indices of the original six never move."
+      "$comment": "stereo_mode (0 = Stereo, 1 = Ping-Pong) and width replace the separate ping-pong-delay kind (issue #314). They are orthogonal to `model`, so any character - digital, analog or tape - can ping-pong. Appended after wow_rate so the indices of the original six never move. mix and level hold the slots the engine always appended them at, so tape_type (0 = Classic, 1 = Machine, issue #322) can follow without moving recorded automation."
     },
     "amp": {
       "cppFile": "engine_amp.cpp",
@@ -1300,9 +1679,20 @@
             "mode": "exponential",
             "timeConstant": 0.03
           }
+        },
+        {
+          "symbol": "match_level",
+          "label": "Match",
+          "min": 0,
+          "max": 1,
+          "unit": "",
+          "smoothing": {
+            "mode": "exponential",
+            "timeConstant": 0.03
+          }
         }
       ],
-      "comment": "The 7-entry table engine.cpp bolts onto NamAmp (which has no GetParamInfo of its own) - shared by amp/amp-cab/pedal/outboard/space. input_level/output_level are the loaded capture's own dBu calibration, not user levels (a UI's Input/Output knobs are block trims - see openaxe_set_block_input_trim); slim_size only does anything for a slimmable capture; bass/mid/treble/presence are the 4-band tone stack the engine runs after the model (dsp/tone_stack.cpp), which the web app used to implement with its own Web Audio biquads. Generated fragment name is synthetic (engine_amp_params.inc) since these params live inside engine.cpp itself, not a dedicated DSP wrapper file."
+      "comment": "The 8-entry table engine.cpp bolts onto NamAmp (which has no GetParamInfo of its own) - shared by amp/amp-cab/pedal/outboard/space. input_level/output_level are the loaded capture's own dBu calibration, not user levels (a UI's Input/Output knobs are block trims - see openaxe_set_block_input_trim); slim_size only does anything for a slimmable capture; bass/mid/treble/presence are the 4-band tone stack the engine runs after the model (dsp/tone_stack.cpp), which the web app used to implement with its own Web Audio biquads; match_level at 1 brings captures to a similar loudness (issue #723). Generated fragment name is synthetic (engine_amp_params.inc) since these params live inside engine.cpp itself, not a dedicated DSP wrapper file."
     },
     "reverb": {
       "comment": "Algorithm choice is a structural block-level swap (openaxe_set_reverb_algorithm), not a generic param - see paramSchema.ts's reverbAlgorithm field. roomSize/damping are web-only UI abstractions computed via per-algorithm formulas in the web reverb worklet into decay/high_cut; they have no 1:1 core symbol and are listed under derived, not variants. Reverb params also carry `default`, the DSP's own initial value, so the UI's Expert knobs can show it; reverb_quality_test checks it against the DSP.",
@@ -2157,6 +2547,18 @@
               "smoothing": {
                 "mode": "exponential",
                 "timeConstant": 0.03
+              }
+            },
+            {
+              "symbol": "drip",
+              "label": "Drip",
+              "min": 0,
+              "max": 1,
+              "default": 0,
+              "unit": "x",
+              "smoothing": {
+                "mode": "exponential",
+                "timeConstant": 0.05
               }
             }
           ]

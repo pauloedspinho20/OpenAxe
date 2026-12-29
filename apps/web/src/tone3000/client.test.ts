@@ -1,8 +1,13 @@
 // @vitest-environment node
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import {
+  apiDownloadModel,
+  apiFindSimilarModels,
+  apiGetModelEmbedding,
   buildSearchTonesQuery,
   clearTokens,
+  clearTokensAsync,
+  embedAudioWav,
   getAccessToken,
   isAuthPopup,
   notifyPopupResult,
@@ -309,5 +314,199 @@ describe('tone3000 client - popup OAuth flow', () => {
     expect(isAuthPopup()).toBe(true)
     vi.stubGlobal('window', { opener: null, location: { origin: 'x' } })
     expect(isAuthPopup()).toBe(false)
+  })
+})
+
+describe('tone3000 Tone2Vec endpoints', () => {
+  beforeEach(() => {
+    vi.stubGlobal('sessionStorage', makeStorage())
+    vi.stubGlobal('localStorage', makeStorage())
+    clearTokens()
+    setTokens({
+      access_token: 'tok-123',
+      refresh_token: 'ref-123',
+      expires_at: Date.now() + 120_000,
+    })
+  })
+
+  afterEach(() => {
+    vi.unstubAllGlobals()
+  })
+
+  it('embedAudioWav creates an upload slot, PUTs the wav without Bearer, and requests embedding', async () => {
+    const embedding = Array.from({ length: 128 }, (_, i) => i / 128)
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce({
+        ok: true,
+        status: 200,
+        json: async () => ({
+          upload_id: 'up-42',
+          url: 'https://bucket.r2.cloudflarestorage.com/audio/up-42.wav',
+          headers: { 'x-amz-acl': 'private' },
+        }),
+      })
+      .mockResolvedValueOnce({ ok: true, status: 200 })
+      .mockResolvedValueOnce({
+        ok: true,
+        status: 200,
+        json: async () => ({ embedding }),
+      })
+    vi.stubGlobal('fetch', fetchMock)
+
+    const stages: string[] = []
+    const wav = new Blob([new Uint8Array(100)], { type: 'audio/wav' })
+    const result = await embedAudioWav(wav, 'riff', { onStage: (s) => stages.push(s) })
+
+    expect(result).toEqual(embedding)
+    expect(stages).toEqual(['uploading', 'analyzing'])
+    expect(fetchMock).toHaveBeenCalledTimes(3)
+
+    // Step 1: POST /api/v1/uploads with Bearer + .wav filename
+    const [uploadUrl, uploadInit] = fetchMock.mock.calls[0]!
+    expect(uploadUrl).toMatch(/\/api\/v1\/uploads$/)
+    expect(uploadInit.method).toBe('POST')
+    expect(uploadInit.headers.Authorization).toBe('Bearer tok-123')
+    expect(JSON.parse(uploadInit.body)).toEqual({
+      kind: 'audio',
+      filename: 'riff.wav',
+      size_bytes: 100,
+    })
+
+    // Step 2: PUT directly to pre-signed URL without Bearer
+    const [putUrl, putInit] = fetchMock.mock.calls[1]!
+    expect(putUrl).toBe('https://bucket.r2.cloudflarestorage.com/audio/up-42.wav')
+    expect(putInit.method).toBe('PUT')
+    expect(putInit.headers.Authorization).toBeUndefined()
+    expect(putInit.headers['x-amz-acl']).toBe('private')
+    expect(putInit.headers['Content-Type']).toBe('audio/wav')
+
+    // Step 3: POST /api/v1/embeddings with audio.upload_id
+    const [embedUrl, embedInit] = fetchMock.mock.calls[2]!
+    expect(embedUrl).toMatch(/\/api\/v1\/embeddings$/)
+    expect(JSON.parse(embedInit.body)).toEqual({ audio: { upload_id: 'up-42' } })
+  })
+
+  it('embedAudioWav uploads optional DI track and includes di.upload_id', async () => {
+    const embedding = Array.from({ length: 128 }, () => 0.25)
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce({
+        ok: true,
+        status: 200,
+        json: async () => ({ upload_id: 'up-wet', url: 'https://r2.example/wet.wav' }),
+      })
+      .mockResolvedValueOnce({ ok: true, status: 200 })
+      .mockResolvedValueOnce({
+        ok: true,
+        status: 200,
+        json: async () => ({ upload_id: 'up-di', url: 'https://r2.example/di.wav' }),
+      })
+      .mockResolvedValueOnce({ ok: true, status: 200 })
+      .mockResolvedValueOnce({
+        ok: true,
+        status: 200,
+        json: async () => ({ embedding }),
+      })
+    vi.stubGlobal('fetch', fetchMock)
+
+    const wet = new Blob([new Uint8Array(64)], { type: 'audio/wav' })
+    const di = new Blob([new Uint8Array(64)], { type: 'audio/wav' })
+    const result = await embedAudioWav(wet, 'capture.wav', { diWavBlob: di })
+
+    expect(result).toEqual(embedding)
+    expect(fetchMock).toHaveBeenCalledTimes(5)
+    const [embedUrl, embedInit] = fetchMock.mock.calls[4]!
+    expect(embedUrl).toMatch(/\/api\/v1\/embeddings$/)
+    expect(JSON.parse(embedInit.body)).toEqual({
+      audio: { upload_id: 'up-wet' },
+      di: { upload_id: 'up-di' },
+    })
+  })
+
+  it('apiGetModelEmbedding returns null on 404 (non-A2 or pending model)', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockResolvedValue({
+        ok: false,
+        status: 404,
+      }),
+    )
+    await expect(apiGetModelEmbedding(999)).resolves.toBeNull()
+  })
+
+  it('apiFindSimilarModels posts embedding or model_id with gear filters', async () => {
+    const fetchMock = vi.fn().mockResolvedValue({
+      ok: true,
+      status: 200,
+      json: async () => ({ data: [] }),
+    })
+    vi.stubGlobal('fetch', fetchMock)
+
+    await apiFindSimilarModels({ model_id: 55, limit: 8, gear: ['amp'] })
+    const [url, init] = fetchMock.mock.calls[0]!
+    expect(url).toMatch(/\/api\/v1\/models\/similar$/)
+    expect(init.method).toBe('POST')
+    expect(JSON.parse(init.body)).toEqual({ model_id: 55, limit: 8, gear: ['amp'] })
+  })
+
+  it('surfaces friendly error messages for 422 silent audio and 503 busy', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockResolvedValue({
+        ok: false,
+        status: 422,
+      }),
+    )
+    await expect(apiFindSimilarModels({ embedding: [] })).rejects.toThrow(/silent or invalid/i)
+
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockResolvedValue({
+        ok: false,
+        status: 503,
+      }),
+    )
+    await expect(apiFindSimilarModels({ embedding: [] })).rejects.toThrow(/temporarily busy/i)
+  })
+})
+
+describe('tone3000 client - security hardening (#799)', () => {
+  beforeEach(() => {
+    vi.stubGlobal('sessionStorage', makeStorage())
+    vi.stubGlobal('localStorage', makeStorage())
+  })
+
+  afterEach(() => {
+    vi.unstubAllGlobals()
+  })
+
+  it('apiDownloadModel rejects cross-origin and protocol-relative URLs before sending Bearer token', async () => {
+    const fetchMock = vi.fn()
+    vi.stubGlobal('fetch', fetchMock)
+    setTokens({ access_token: 'secret-tok', refresh_token: 'ref', expires_at: Date.now() + 60_000 })
+
+    await expect(apiDownloadModel('https://evil.example/model.nam')).rejects.toThrow(
+      /unexpected origin/,
+    )
+    await expect(apiDownloadModel('//evil.example/model.nam')).rejects.toThrow(/unexpected origin/)
+    expect(fetchMock).not.toHaveBeenCalled()
+  })
+
+  it('clearTokensAsync removes sessionStorage, localStorage, and awaits native secureDelete', async () => {
+    const secureDelete = vi.fn().mockResolvedValue({ ok: true })
+    vi.stubGlobal('window', {
+      'openAxe.version': vi.fn(),
+      'openAxe.secureStore': vi.fn().mockResolvedValue({ ok: true }),
+      'openAxe.secureDelete': secureDelete,
+    })
+    setTokens({ access_token: 'a', refresh_token: 'r', expires_at: Date.now() + 60_000 })
+    localStorage.setItem('t3k_refresh_token', 'r')
+
+    await clearTokensAsync()
+
+    expect(sessionStorage.getItem('t3k_tokens')).toBeNull()
+    expect(localStorage.getItem('t3k_refresh_token')).toBeNull()
+    expect(secureDelete).toHaveBeenCalledWith({ key: 'tone3000_refresh_token' })
   })
 })
