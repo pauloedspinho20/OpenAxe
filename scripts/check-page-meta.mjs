@@ -167,7 +167,8 @@ function checkLanding() {
     const served = `${origin}/${page.file.replace(/(^|\/)index\.html$/, '').replace(/\.html$/, '')}`
     if (page.canonical !== served)
       problems.push(`${page.label}: canonical is ${page.canonical}, but it is served at ${served}`)
-    if (!listed.has(page.canonical))
+    // The error page has no address of its own, so it stays out of the sitemap.
+    if (page.file !== '404.html' && !listed.has(page.canonical))
       problems.push(`${page.label}: ${page.canonical} is not in the sitemap`)
     if (page.image.startsWith(`${origin}/`)) {
       const first = images.get(page.image)

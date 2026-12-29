@@ -1,0 +1,150 @@
+---
+/**
+ * The page for an address that doesn't exist: the home page's Cymatics scene
+ * and the ways back in. Cloudflare Pages serves 404.html with a 404 status;
+ * without the file it answers every unknown address with the home page.
+ */
+import { HardwareButton } from '@openaxe/ui'
+import CymaticsBand from '../components/home/CymaticsBand.astro'
+import { GITHUB_URL, ISSUES_URL, WEB_APP_URL } from '../data/site'
+import Base from '../layouts/Base.astro'
+
+const PLACES = [
+  {
+    label: 'Getting started',
+    text: 'Set up and play your first notes',
+    href: '/docs/getting-started',
+  },
+  { label: 'Features', text: 'Everything OpenAxe does', href: '/features' },
+  { label: 'Help', text: 'No sound, latency and other fixes', href: '/docs/help' },
+  {
+    label: 'Community',
+    text: 'Ask a question or show your rig',
+    href: `${GITHUB_URL}/discussions`,
+  },
+]
+---
+
+<Base
+  title="Page not found | OpenAxe"
+  description="This page moved or never existed. Play OpenAxe in your browser, download it, or find your way in the docs."
+  noindex
+>
+  <main id="main">
+    <CymaticsBand id="not-found" labelledby="not-found-title" score="tuning" class="not-found">
+      <span class="kicker">404 · Page not found</span>
+      <h1 id="not-found-title">No signal here</h1>
+      <p class="lead">This page moved or never existed. The rest of the rig still works.</p>
+      <div class="actions">
+        <HardwareButton
+          size="large"
+          label="Play in your browser"
+          href={WEB_APP_URL}
+          variant="accent"
+        />
+        <HardwareButton size="large" label="Download" href="/download" />
+        <HardwareButton size="large" label="Home page" href="/" />
+      </div>
+      <nav aria-label="Popular pages">
+        <ul>
+          {PLACES.map((place) => (
+            <li>
+              <a href={place.href}>
+                <strong>{place.label}</strong>
+                <span>{place.text}</span>
+              </a>
+            </li>
+          ))}
+        </ul>
+      </nav>
+      <p class="report">
+        Followed a link on this site? <a href={ISSUES_URL}>Tell us which one</a>.
+      </p>
+    </CymaticsBand>
+  </main>
+</Base>
+
+<style>
+  main :global(.not-found) {
+    min-height: max(600px, calc(100svh - 72px));
+    border-top: 0;
+  }
+
+  /* Keeps the pattern's lines away from the text. */
+  main :global(.not-found .band-body)::before {
+    content: '';
+    position: absolute;
+    inset: -60px 0;
+    z-index: -1;
+    background: radial-gradient(
+      closest-side,
+      color-mix(in srgb, var(--chassis) 88%, transparent) 40%,
+      transparent
+    );
+  }
+
+  h1 {
+    margin: var(--sp-3) 0 var(--sp-4);
+    font-size: clamp(38px, 7.5vw, 84px);
+    line-height: 1.02;
+  }
+
+  .lead {
+    max-width: 46ch;
+    margin: 0 0 var(--sp-5);
+    color: var(--ink-1);
+    font-size: 18px;
+  }
+
+  .actions {
+    justify-content: center;
+  }
+
+  nav {
+    width: 100%;
+    max-width: 960px;
+    margin-top: var(--sp-7);
+  }
+
+  ul {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 200px), 1fr));
+    gap: var(--sp-3);
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  li a {
+    display: flex;
+    flex-direction: column;
+    gap: var(--sp-1);
+    height: 100%;
+    padding: var(--sp-4);
+    border: 1px solid var(--seam-strong);
+    border-radius: var(--r-md);
+    background: var(--panel);
+    color: var(--ink-1);
+    text-align: left;
+    text-decoration: none;
+  }
+
+  li a:hover {
+    border-color: var(--ink-3);
+  }
+
+  li span {
+    color: var(--ink-2);
+    font-size: 14px;
+  }
+
+  .report {
+    margin: var(--sp-5) 0 0;
+    color: var(--ink-2);
+    font-size: 14px;
+  }
+
+  .report a {
+    color: var(--ink-1);
+  }
+</style>

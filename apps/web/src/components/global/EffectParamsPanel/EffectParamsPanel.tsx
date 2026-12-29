@@ -81,6 +81,8 @@ export function EffectParamsPanel({
   const isMixer = block.kind === 'mixer'
   const groupPanels = GROUP_PANEL_KINDS.has(block.kind)
   const wideLabels = block.kind === 'multiband-compressor'
+  // One group of knobs whose names are wider than they are ("Wow Depth").
+  const spaced = block.kind === 'delay'
   const mixer = useMixerSchema(isMixer ? blockId : null)
   // A reverb's defaults depend on its algorithm.
   const reverbAlgorithm = values.reverbAlgorithm ?? 'hall'
@@ -214,7 +216,7 @@ export function EffectParamsPanel({
   const trailingNode = trailing != null && <div className={styles.trailing}>{trailing}</div>
   return (
     <div
-      className={`${styles.panel} ${kindKnobSize ? styles.compact : ''} ${wideLabels ? styles.wideLabels : ''}`}
+      className={`${styles.panel} ${kindKnobSize ? styles.compact : ''} ${wideLabels ? styles.wideLabels : ''} ${spaced ? styles.spaced : ''}`}
     >
       {groups.map(([groupName, fields]) => {
         // Selects always sit at the right end of the panel, after every knob/fader,

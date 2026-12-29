@@ -98,6 +98,11 @@ const PAGES: Record<string, OgCard> = {
     description: 'Logos, colours, screenshots and device pictures.',
     picture: shot('device-trio'),
   },
+  404: {
+    kicker: 'Page not found',
+    title: 'No signal here',
+    description: 'This page moved or never existed.',
+  },
   accessibility: {
     kicker: 'Accessibility',
     title: 'How accessible is OpenAxe?',

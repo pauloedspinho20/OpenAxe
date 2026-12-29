@@ -60,10 +60,16 @@ function mergeReleases(r2List, ghList) {
       continue
     }
     // Prefer fast R2 CDN assets while keeping GitHub release page + notes when available.
+    // Some networks block R2, so each file also keeps its GitHub address as a backup.
+    const mirrors = new Map(gh.assets.map((a) => [a.name, a.browser_download_url]))
     byTag.set(r2.tag_name, {
       ...gh,
       ...r2,
-      assets: r2.assets?.length ? r2.assets : gh.assets,
+      assets: r2.assets?.length
+        ? r2.assets.map((a) =>
+            mirrors.has(a.name) ? { ...a, mirror_url: mirrors.get(a.name) } : a,
+          )
+        : gh.assets,
       html_url: gh.html_url || r2.html_url,
       body: r2.body || gh.body || '',
     })

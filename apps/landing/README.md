@@ -24,6 +24,7 @@ Node ≥ 22.23.4; `.node-version` pins 24.
 | `pnpm --filter @openaxe/landing capture:screenshots` | Captures full-page and `[data-tour]` component screenshots via Playwright + `sharp`.                 |
 | `pnpm --filter @openaxe/landing build:mockups`       | Rebuilds the device mockups from the app screens already taken.                                      |
 | `pnpm --filter @openaxe/landing capture:videos`      | Records automated demo videos into `public/media/`.                                                  |
+| `pnpm promo`                                         | Makes the promo videos for social media into `promo/` ([below](#promo-video)).                       |
 
 A build rewrites `src/generated/releases*.json` from GitHub. Don't commit
 those changes unless you mean to update the snapshot.
@@ -136,6 +137,20 @@ reads them from the app's own registries, and `SignalRack` renders the app's
 `paramSchema`, so the site can't drift from what ships. This is why the landing
 imports from `apps/web/src`: keep those modules free of the `@/` alias (the
 landing maps `@/` to its own `src`).
+
+## Promo video
+
+`pnpm promo` builds the app, records it and writes `promo/openaxe-promo-{landscape,vertical,square}.mp4`
+(1920×1080, 1080×1920 and 1080×1080) with a `.jpg` cover for each. The folder is not committed. Run it
+again after a visual change to get the new look.
+
+- **What it shows** is in `scripts/promo.config.mjs`: captions, shot order, seconds, visuals and the demo guitar.
+- **How a shot drives the app** is in `ACTIONS` in `scripts/make-promo.mjs`.
+- `pnpm promo --format=vertical` makes one format, `--shots=2,5` records only those shots again, and
+  `--text-only` redraws the captions over the last recording.
+- `--di=take.wav` plays your own dry guitar through the rig; `--sound=mix.wav` uses finished audio instead.
+
+It needs ffmpeg and a GPU. Leave the computer alone while it records: a busy GPU drops frames.
 
 ## Writing a blog post
 

@@ -5,3 +5,7 @@
 
 /releases-data.json
   Access-Control-Allow-Origin: *
+
+# The dev branch's address: keep it out of search results.
+https://dev.openaxe.net/*
+  X-Robots-Tag: noindex

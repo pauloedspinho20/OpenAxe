@@ -5,3 +5,7 @@
   # The rest of the policy is the <meta> tag in index.html. Browsers enforce both,
   # so a copy here would block whatever only the tag allows.
   Content-Security-Policy: frame-ancestors 'none'
+
+# The dev branch's address: keep it out of search results.
+https://dev-app.openaxe.net/*
+  X-Robots-Tag: noindex

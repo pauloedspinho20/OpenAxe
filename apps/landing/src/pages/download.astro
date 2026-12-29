@@ -109,7 +109,16 @@ const apk = LATEST ? androidApk(LATEST) : null
                 <a href={apk.url} download>
                   Download the Android app
                 </a>{' '}
-                ({apk.format}, {apk.size}). It is an early version for Android 10 and newer.
+                ({apk.format}, {apk.size}
+                {apk.mirror && (
+                  <>
+                    , or{' '}
+                    <a href={apk.mirror} download>
+                      from GitHub
+                    </a>
+                  </>
+                )}
+                ). It is an early version for Android 10 and newer.
               </p>
               <p>
                 Open the file on your phone, and allow your browser to install apps when Android
@@ -157,7 +166,7 @@ const apk = LATEST ? androidApk(LATEST) : null
                   )}
                   <p class="links">
                     <a href={release.checksums}>Checksums</a> ·{' '}
-                    <a href={release.url}>Release notes</a>
+                    <a href={release.url}>Release notes and GitHub downloads</a>
                   </p>
                 </div>
               </details>

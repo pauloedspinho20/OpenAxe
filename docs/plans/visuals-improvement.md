@@ -24,7 +24,7 @@ behaviour was then run in Chrome's WebGPU with a simulated guitar signal, not a 
   | Gesture | What playing does                                | Scenes                                                                                                                                        |
   | ------- | ------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------- |
   | Turn    | Attacks flick the object, held notes pull it     | Distilled Cube, Holographic Cube Grid, Glass Cube Fractal, Folded Glass Fractal, Layered Matter, Liquid Blobs, Neural Brain, Phase Transition |
-  | Sway    | Moves the camera or picture, then brings it back | Cymatics, Cloud Lab, Singularity, Cinematic DoF, Procedural Fire                                                                              |
+  | Sway    | Moves the camera or picture, then brings it back | Cymatics, Cloud Lab, Event Horizon, Cinematic DoF, Procedural Fire                                                                            |
   | Stir    | Roams the canvas, faster on attacks              | Holo Fish, Aura Smoke, Liquid Ink, Armillary                                                                                                  |
 
 - **Attack detection** in Fluid Simulation, Physarum, Ferrofluid and Liquid Ink now counts any rise as an attack
@@ -36,9 +36,9 @@ behaviour was then run in Chrome's WebGPU with a simulated guitar signal, not a 
 All 44 `expo` routes from attacks and note changes now use `ease`. A soft pick reaches 35% of the route instead of 6%, a
 medium one 65% instead of 22%, and the hardest still 100%. `registry.test.ts` keeps new scenes from going back.
 
-- **Kicks that add up** (Distilled Cube and Singularity spin, Digital Core camera, Holographic Cube Grid pulse) have
+- **Kicks that add up** (Distilled Cube and Event Horizon spin, Digital Core camera, Holographic Cube Grid pulse) have
   40% of their old amount, so one hard hit pushes as far as before and a soft one about 4 times further.
-- **Glow** is lower in Digital Core, Cinematic DoF, Singularity and Plasma Globe, where fast hard picking washed out.
+- **Glow** is lower in Digital Core, Cinematic DoF, Event Horizon and Plasma Globe, where fast hard picking washed out.
 - **Phase Transition** only shattered on attacks above 0.79. Now soft picks throw faint shards and hard ones full ones.
 
 Compared before and after with simulated soft and fast hard picking. Still to do: judge each scene with a real guitar,
