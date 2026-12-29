@@ -93,6 +93,15 @@ describe('downloadMatrix', () => {
   })
 })
 
+describe('mirror', () => {
+  it('carries the GitHub copy of a file, and is absent without one', () => {
+    const r: ReleaseRecord = release('v0.19.0', ['openaxe-desktop-0.19.0.dmg'])
+    expect(downloadMatrix(r).mac.desktop[0]!.mirror).toBeUndefined()
+    r.assets[0]!.mirror_url = 'https://github.com/o/r/releases/download/v0.19.0/a.dmg'
+    expect(downloadMatrix(r).mac.desktop[0]!.mirror).toBe(r.assets[0]!.mirror_url)
+  })
+})
+
 describe('androidApk', () => {
   it('finds the APK, which belongs to no desktop OS', () => {
     const r = release('v0.24.0', ['openaxe-desktop-0.24.0.dmg', 'openaxe-android-0.24.0.apk'])
@@ -108,6 +117,18 @@ describe('androidApk', () => {
 describe('checksumsUrl', () => {
   it('points at sha256sums.txt next to R2 files', () => {
     expect(checksumsUrl(release('v0.19.0', ['a.dmg']))).toBe(`${R2}/sha256sums.txt`)
+  })
+
+  it('works on any download host, and uses the release page for files on GitHub', () => {
+    const at = (base: string) => ({
+      ...release('v0.19.0'),
+      assets: [{ name: 'a.dmg', size: 1, browser_download_url: `${base}/v0.19.0/a.dmg` }],
+    })
+    expect(checksumsUrl(at('https://downloads.example.com'))).toBe(
+      'https://downloads.example.com/v0.19.0/sha256sums.txt',
+    )
+    const github = at('https://github.com/o/r/releases/download')
+    expect(checksumsUrl(github)).toBe(github.html_url)
   })
 
   it('falls back to the release page', () => {

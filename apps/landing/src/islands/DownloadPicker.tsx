@@ -116,6 +116,14 @@ export default function DownloadPicker({
                   <span className={styles.detail}>
                     {file.name} · {file.size}
                   </span>
+                  {file.mirror && (
+                    <span className={styles.detail}>
+                      Not downloading?{' '}
+                      <a href={file.mirror} download>
+                        Get it from GitHub
+                      </a>
+                    </span>
+                  )}
                 </span>
                 <HardwareButton
                   label={`Download ${file.format}`}
