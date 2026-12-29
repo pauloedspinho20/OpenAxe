@@ -114,7 +114,7 @@ other split. Ranges that cannot cross remove that case without any clamping logi
 
 ### Parameters
 
-Wire name `multiband-compressor`, palette label `Multi Comp`, colour group `dynamics`, vendor DSPark.
+Wire name `multiband-compressor`, palette label `M-Comp`, colour group `dynamics`, vendor DSPark.
 
 | Param                      | Range           | Default        | Notes                                                         |
 | -------------------------- | --------------- | -------------- | ------------------------------------------------------------- |
@@ -186,7 +186,7 @@ tuned by ear in Phase 3.
 **P0.6 Docs and media**
 
 - [ ] Effect page with starting points for bass, palm mutes and a full mix, the parallel-path warning from D3, and
-      "Compressor or Multi Comp?".
+      "Compressor or M-Comp?".
 - [ ] Summary in `effects.ts`, and a details screenshot in `mediaManifest.json`.
 
 ### P1: soon after

@@ -916,9 +916,9 @@
       "scope": "modal",
       "view": "rig",
       "group": "effects",
-      "selector": "[role=\"dialog\"][aria-label=\"Multi Comp Details\"]",
+      "selector": "[role=\"dialog\"][aria-label=\"M-Comp Details\"]",
       "padding": 16,
-      "alt": "Multi Comp Details console with three bands drawn over the live spectrum",
+      "alt": "M-Comp Details console with three bands drawn over the live spectrum",
       "spots": [
         {
           "file": "apps/landing/src/content/docs/effects/multiband-compressor.mdx",

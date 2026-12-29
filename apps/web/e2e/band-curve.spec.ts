@@ -21,10 +21,10 @@ test('drags the bands of a multiband compressor', async ({ page }) => {
   // The starter preset can land just after power-on and would replace a block added before it.
   await expect(page.locator('[aria-label^="Comp block"]')).toBeVisible()
   await page.getByRole('button', { name: 'Add a block at row 1, column 6' }).click()
-  await page.getByRole('menuitem', { name: 'Multi Comp', exact: true }).click()
+  await page.getByRole('menuitem', { name: 'M-Comp', exact: true }).click()
   await page.getByRole('button', { name: 'Effect Details' }).click()
 
-  const dialog = page.getByRole('dialog', { name: 'Multi Comp Details' })
+  const dialog = page.getByRole('dialog', { name: 'M-Comp Details' })
   const bands = dialog.getByRole('group', { name: 'Compressor bands' })
   await expect(bands.getByRole('slider')).toHaveCount(8)
 
