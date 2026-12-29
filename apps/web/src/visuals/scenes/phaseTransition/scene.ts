@@ -7,7 +7,7 @@
  *   2) High-res icosphere with vertex displacement + liquid wobble, 15-layer
  *      equirectangular parallax depth, finite-difference crack normals,
  *      Blinn-Phong specular, Fresnel rim and analytical studio environment.
- *   3) 900 instanced crystalline triangular ice shards that shatter outward
+ *   3) up to 2400 instanced crystalline triangular ice shards that shatter outward
  *      on freeze-cracking transitions, audio attacks, or manual trigger.
  *   4) Screen-blended Bloom + exposure post-processing.
  */
@@ -51,6 +51,7 @@ import {
 } from 'three/tsl'
 import { bloom } from 'three/addons/tsl/display/BloomNode.js'
 
+import { newAttack } from '../../audio/attack'
 import type {
   ParamValues,
   SceneContext,
@@ -62,9 +63,12 @@ import type {
 /* eslint-disable @typescript-eslint/no-explicit-any */
 type N = any
 
+/** Shard burst level below which nothing shatters. */
+const SHARD_THRESHOLD = 0.25
 const PI = Math.PI
 const TWO_PI = Math.PI * 2
-const SHARD_COUNT = 900
+/** Room for the most shards the Shards setting allows. */
+const MAX_SHARDS = 2400
 
 const num = (v: unknown, fallback: number) =>
   typeof v === 'number' && Number.isFinite(v) ? v : fallback
@@ -154,7 +158,7 @@ function cart2equirect(st: N): N {
 }
 
 /** Builds the one-shot equirectangular Voronoi ice texture bake material. */
-function buildBakeMaterial(): THREE.NodeMaterial {
+function buildBakeMaterial(density: number): THREE.NodeMaterial {
   const frag = Fn(() => {
     const st = uv()
     const dir = normalize(cart2equirect(st))
@@ -162,10 +166,10 @@ function buildBakeMaterial(): THREE.NodeMaterial {
     const n0 = mx_fractal_noise_float(dir.mul(1.8), 5, 2.0, 0.65)
     const n1 = mx_fractal_noise_float(dir.mul(2.3).add(vec3(3.1, -1.7, 2.4)), 5, 2.0, 0.58)
 
-    const v0 = voronoi3D(dir.mul(2.3).mul(float(1).sub(n0.mul(0.14))))
-    const v1 = voronoi3D(dir.mul(2.1).mul(float(1).sub(n1.mul(0.22))))
-    const v2 = voronoi3D(dir.mul(1.55).mul(float(1).sub(n1.mul(0.28))))
-    const v3 = voronoi3D(dir.mul(3.4).mul(float(1).sub(n1.mul(0.32))))
+    const v0 = voronoi3D(dir.mul(2.3 * density).mul(float(1).sub(n0.mul(0.14))))
+    const v1 = voronoi3D(dir.mul(2.1 * density).mul(float(1).sub(n1.mul(0.22))))
+    const v2 = voronoi3D(dir.mul(1.55 * density).mul(float(1).sub(n1.mul(0.28))))
+    const v3 = voronoi3D(dir.mul(3.4 * density).mul(float(1).sub(n1.mul(0.32))))
 
     const disp = clamp(v1.dist.mul(0.35).add(v1.id.mul(0.65)), 0, 1)
 
@@ -421,7 +425,7 @@ class PhaseTransitionScene implements SceneInstance {
   private simTime = 0
   private cyclePhase = 0.92
   private prevPhase = 0.92
-  private prevBurstTrig = false
+  private prevBurst = 0
   private shardLife = 0 // 1 -> 0 countdown after shatter
   private scaleSpring = 1.0
   private scaleVel = 0
@@ -468,7 +472,7 @@ class PhaseTransitionScene implements SceneInstance {
     this.sphereMesh = new THREE.Mesh(this.sphereGeo, this.sphereMat)
     this.scene.add(this.sphereMesh)
 
-    // 900 shattering triangular crystal shards
+    // Shattering triangular crystal shards
     this.shardGeo = new THREE.BufferGeometry()
     this.shardGeo.setAttribute(
       'position',
@@ -483,7 +487,7 @@ class PhaseTransitionScene implements SceneInstance {
       depthWrite: false,
       side: THREE.DoubleSide,
     })
-    this.shardMesh = new THREE.InstancedMesh(this.shardGeo, this.shardMat, SHARD_COUNT)
+    this.shardMesh = new THREE.InstancedMesh(this.shardGeo, this.shardMat, MAX_SHARDS)
     this.shardMesh.frustumCulled = false
     this.scene.add(this.shardMesh)
 
@@ -492,7 +496,7 @@ class PhaseTransitionScene implements SceneInstance {
       seed = (Math.imul(1664525, seed) + 1013904223) >>> 0
       return seed / 4294967296
     }
-    for (let i = 0; i < SHARD_COUNT; i++) {
+    for (let i = 0; i < MAX_SHARDS; i++) {
       const r = 1.0 + rand() * 0.22
       const polar = Math.acos(2 * rand() - 1)
       const alpha = rand() * TWO_PI
@@ -527,7 +531,7 @@ class PhaseTransitionScene implements SceneInstance {
     const bakeScene = new THREE.Scene()
     const bakeCam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1)
     const quadGeo = new THREE.PlaneGeometry(2, 2)
-    const bakeMat = buildBakeMaterial()
+    const bakeMat = buildBakeMaterial(num(params.crackDensity, 1))
     bakeScene.add(new THREE.Mesh(quadGeo, bakeMat))
 
     const prevTarget = this.renderer.getRenderTarget()
@@ -646,15 +650,17 @@ class PhaseTransitionScene implements SceneInstance {
       phaseVal = 0.5 + 0.5 * Math.sin(this.cyclePhase * PI)
     }
 
-    // Trigger crystal shard burst on crossing freeze threshold or audio onset spike
+    // Crystal shards burst on crossing the freeze threshold, and on attacks: a
+    // soft one starts the burst part-spent, so it throws fainter shards.
     const burst = num(p.shardBurst, 0)
-    const burstTrig = burst > 0.45
-    if ((this.prevPhase < 0.85 && phaseVal >= 0.85) || (burstTrig && !this.prevBurstTrig)) {
-      this.shardLife = 1.0
-      this.scaleVel += 0.032
+    const hit = burst > SHARD_THRESHOLD ? Math.min(1, newAttack(burst, this.prevBurst) / 0.9) : 0
+    const strength = this.prevPhase < 0.85 && phaseVal >= 0.85 ? 1 : hit
+    if (strength > 0) {
+      this.shardLife = Math.max(this.shardLife, 0.75 + 0.25 * strength)
+      this.scaleVel += 0.032 * strength
     }
     this.prevPhase = phaseVal
-    this.prevBurstTrig = burstTrig
+    this.prevBurst = burst
 
     // Spring scale response (like Robert Leitl's wobble/freeze scale spring)
     if (dt > 0) {
@@ -669,11 +675,13 @@ class PhaseTransitionScene implements SceneInstance {
     // Update crystal shards
     if (this.shardLife > 0.002) {
       const easeT = easeOutExpo(1 - this.shardLife)
-      const offsetScale = easeT * 0.65 - 0.04
-      const scale = Math.max(0.001, (1 - easeT) * 0.78)
+      const offsetScale = easeT * 0.65 * num(p.shardSpread, 1) - 0.04
+      const scale = Math.max(0.001, (1 - easeT) * 0.78) * num(p.shardSize, 1)
       this.shardMat.opacity = Math.min(0.85, (1 - easeT) * 0.85)
-      this.shardMesh.visible = true
-      for (let i = 0; i < this.shards.length; i++) {
+      this.shardMesh.visible = num(p.shardCount, 900) >= 1
+      const count = Math.min(MAX_SHARDS, Math.max(0, Math.round(num(p.shardCount, 900))))
+      this.shardMesh.count = count
+      for (let i = 0; i < count; i++) {
         const s = this.shards[i]!
         if (!paused && dt > 0) {
           s.rotX += dt * s.spinX

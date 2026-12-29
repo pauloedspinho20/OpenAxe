@@ -302,14 +302,14 @@ const mod = (
 const modulations: readonly Modulation[] = [
   // Volume: the main pulse.
   mod('exp-vol', 'exposure', 'volume', 0.22, 'ease'),
-  mod('exp-onset', 'exposure', 'onset', 0.1, 'expo'),
+  mod('exp-onset', 'exposure', 'onset', 0.1, 'ease'),
   mod('speed-vol', 'crystalSpeed', 'volume', 0.35),
   mod('spin-sustain', 'rotSpeed', 'sustain', 0.15),
   mod('soft-sustain', 'reflSoft', 'sustain', 0.25),
   // Attacks knock the cube and punch the camera in.
-  mod('kick-onset', 'spinKick', 'onset', 0.45, 'expo'),
+  mod('kick-onset', 'spinKick', 'onset', 0.18, 'ease'),
   mod('kick-note', 'spinKick', 'noteChange', 0.18),
-  mod('fov-onset', 'fov', 'onset', -0.04, 'expo'),
+  mod('fov-onset', 'fov', 'onset', -0.04, 'ease'),
   // Pitch: note -> colour, register -> scale/motion, expression -> wobble/film.
   mod('hue-note', 'hueShift', 'pitchClass', 1, 'linear', 0.05),
   mod('fov-register', 'fov', 'register', 0.14, 'ease', 0.2, 0.4),
@@ -330,6 +330,8 @@ export const distilledCube: SceneDefinition = {
   id: 'distilled-cube',
   name: 'Distilled Cube',
   description: 'Laminated optical glass with mirror and dichroic coatings, ray-traced per pixel.',
+  kind: 'glass',
+  audioGesture: 'turn',
   credit: {
     author: 'Sabo Sugi',
     url: 'https://codepen.io/sabosugi/pen/01a1f895-1c8d-7e50-a098-757f603b58d5',

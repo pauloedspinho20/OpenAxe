@@ -14,7 +14,9 @@ import { create } from 'zustand'
 import { persist } from 'zustand/middleware'
 
 import { DEFAULT_FEATURE_SETTINGS, type FeatureSettings } from './audio/FeatureEngine'
+import { DEFAULT_AUDIO_POINTER, type AudioPointerSettings } from './engine/AudioPointer'
 import type { MidiMatch } from '../midi/types'
+import { builtinPresets } from './builtinPresets'
 import { findScene } from './registry'
 import {
   defaultParams,
@@ -31,6 +33,8 @@ export interface SceneState {
   params: ParamValues
   /** null = use the definition's modulations unchanged. */
   modulations: Modulation[] | null
+  /** Scales every audio route at once; unset = 1. */
+  reaction?: number
 }
 
 export interface VisualPreset {
@@ -39,6 +43,7 @@ export interface VisualPreset {
   /** Snapshot of the scene's overrides and routes when saved. */
   params: ParamValues
   modulations: Modulation[] | null
+  reaction?: number
   updatedAt: number
 }
 
@@ -66,6 +71,8 @@ export interface VisualsState {
   scenes: Record<string, SceneState>
   source: AudioSourceMode
   analysis: FeatureSettings
+  /** How playing acts as a click and drag, in every scene that has one. */
+  audioPointer: AudioPointerSettings
   performance: PerformancePrefs
   record: RecordPrefs
   midi: MidiBinding[]
@@ -84,9 +91,12 @@ export interface VisualsState {
   setParam: (sceneId: string, key: string, value: ParamValue) => void
   resetParams: (sceneId: string) => void
   setModulations: (sceneId: string, mods: Modulation[]) => void
+  /** Back to the scene's own routes, at their normal strength. */
   resetModulations: (sceneId: string) => void
+  setReaction: (sceneId: string, reaction: number) => void
   setSource: (source: AudioSourceMode) => void
   setAnalysis: (patch: Partial<FeatureSettings>) => void
+  setAudioPointer: (patch: Partial<AudioPointerSettings>) => void
   setPerformance: (patch: Partial<PerformancePrefs>) => void
   setRecord: (patch: Partial<RecordPrefs>) => void
   setShowMeters: (show: boolean) => void
@@ -110,6 +120,7 @@ const EMPTY_SCENE: SceneState = { params: {}, modulations: null }
 const snapshot = (state: SceneState | undefined) => ({
   params: { ...(state?.params ?? {}) },
   modulations: state?.modulations ? state.modulations.map((m) => ({ ...m })) : null,
+  reaction: state?.reaction ?? 1,
 })
 
 let presetSeq = 0
@@ -120,7 +131,8 @@ export function presetIsDirty(preset: VisualPreset, state: SceneState | undefine
   const cur = snapshot(state)
   return (
     JSON.stringify(cur.params) !== JSON.stringify(preset.params) ||
-    JSON.stringify(cur.modulations) !== JSON.stringify(preset.modulations)
+    JSON.stringify(cur.modulations) !== JSON.stringify(preset.modulations) ||
+    cur.reaction !== (preset.reaction ?? 1)
   )
 }
 
@@ -131,6 +143,7 @@ export const useVisualsStore = create<VisualsState>()(
       scenes: {},
       source: 'hybrid',
       analysis: { ...DEFAULT_FEATURE_SETTINGS },
+      audioPointer: { ...DEFAULT_AUDIO_POINTER },
       performance: { resolution: 0.75, fpsCap: 60 },
       record: { sizeId: '1080p', fps: 60 },
       midi: [],
@@ -164,11 +177,16 @@ export const useVisualsStore = create<VisualsState>()(
         set((s) => ({
           scenes: {
             ...s.scenes,
-            [sceneId]: { ...(s.scenes[sceneId] ?? EMPTY_SCENE), modulations: null },
+            [sceneId]: { ...(s.scenes[sceneId] ?? EMPTY_SCENE), modulations: null, reaction: 1 },
           },
+        })),
+      setReaction: (sceneId, reaction) =>
+        set((s) => ({
+          scenes: { ...s.scenes, [sceneId]: { ...(s.scenes[sceneId] ?? EMPTY_SCENE), reaction } },
         })),
       setSource: (source) => set({ source }),
       setAnalysis: (patch) => set((s) => ({ analysis: { ...s.analysis, ...patch } })),
+      setAudioPointer: (patch) => set((s) => ({ audioPointer: { ...s.audioPointer, ...patch } })),
       setPerformance: (patch) => set((s) => ({ performance: { ...s.performance, ...patch } })),
       setRecord: (patch) => set((s) => ({ record: { ...s.record, ...patch } })),
       setShowMeters: (showMeters) => set({ showMeters }),
@@ -222,7 +240,10 @@ export const useVisualsStore = create<VisualsState>()(
         })),
       loadPreset: (sceneId, id) =>
         set((s) => {
-          const preset = (s.presets[sceneId] ?? []).find((p) => p.id === id)
+          const preset = [
+            ...builtinPresets(findScene(sceneId)),
+            ...(s.presets[sceneId] ?? []),
+          ].find((p) => p.id === id)
           if (!preset) return s
           return {
             scenes: { ...s.scenes, [sceneId]: snapshot(preset) },

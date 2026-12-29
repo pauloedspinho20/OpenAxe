@@ -397,8 +397,8 @@ const modulations: readonly Modulation[] = [
   mod('curl-high', 'curl', 'bandHighMid', 0.2, 'ease'),
   mod('exposure-high', 'exposure', 'bandHigh', 0.1, 'ease'),
   // Attacks kick the agents' steering and shove the fluid.
-  mod('angle-onset', 'senseAngle', 'onset', 0.12, 'expo'),
-  mod('force-onset', 'splatForce', 'onset', 0.25, 'expo'),
+  mod('angle-onset', 'senseAngle', 'onset', 0.12, 'ease'),
+  mod('force-onset', 'splatForce', 'onset', 0.25, 'ease'),
   // Grit makes the flow turbulent.
   mod('fluid-grit', 'fluidInfluence', 'grit', 0.2, 'ease'),
   // Sustain: held notes leave longer trails and slower-fading dye.
@@ -414,6 +414,7 @@ export const physarum: SceneDefinition = {
   name: 'Physarum',
   description:
     'A slime-mould network that grows along its own trails, carried by a swirling fluid that your playing stirs.',
+  kind: 'nature',
   credit: {
     author: 'Domenicobrz',
     url: 'https://github.com/Domenicobrz/Physarum-experiments/tree/master/7',

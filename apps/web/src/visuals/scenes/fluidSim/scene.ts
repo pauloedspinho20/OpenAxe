@@ -30,6 +30,7 @@ import {
   vec4,
 } from 'three/tsl'
 
+import { newAttack } from '../../audio/attack'
 import type {
   ParamValues,
   SceneContext,
@@ -550,7 +551,7 @@ class FluidSim implements SceneInstance {
 
     // Burst on every attack (rising edge), scaled by how hard it was.
     const onset = frame.audio.onset
-    if (onset > 0.5 && this.prevOnset <= 0.5) {
+    if (newAttack(onset, this.prevOnset) > 0) {
       const n = Math.round(num(p.onsetSplats, 5))
       if (n > 0) this.multipleSplats(n, 0.5 + frame.audio.volume)
     }

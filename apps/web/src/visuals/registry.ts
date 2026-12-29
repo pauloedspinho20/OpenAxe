@@ -20,36 +20,26 @@ import { neuralBrain } from './scenes/neuralBrain/definition'
 import { phaseTransition } from './scenes/phaseTransition/definition'
 import { physarum } from './scenes/physarum/definition'
 import { plasmaGlobe } from './scenes/plasmaGlobe/definition'
-import { playerOutlineScene } from './scenes/playerOutline/definition'
 import { proceduralFire } from './scenes/proceduralFire/definition'
 import { quantumCore } from './scenes/quantumCore/definition'
 import { singularity } from './scenes/singularity/definition'
 import type { SceneDefinition } from './types'
 
 /**
- * Every scene the VISUALS view lists, in display order. Adding a scene:
+ * Every scene the VISUALS view lists, in display order and kept together by
+ * creator. Adding a scene:
  * create `scenes/<name>/definition.ts` (params, default modulations, credit,
  * `load: () => import('./scene')`) and a `scene.ts` exporting `createScene`,
  * then list the definition here. Nothing else in the host needs to change.
  */
 export const SCENES: readonly SceneDefinition[] = [
+  // Sabo Sugi
   distilledCube,
   holoGrid,
   digitalCore,
-  cymatics,
-  plasmaGlobe,
   neuralBrain,
-  fractalStudio,
-  fluidSim,
   neonKaleidoscope,
   quantumCore,
-  proceduralFire,
-  physarum,
-  ferrofluid,
-  singularity,
-  cloudLab,
-  cinematicDof,
-  phaseTransition,
   auraSmoke,
   layeredMatter,
   holoFish,
@@ -58,7 +48,19 @@ export const SCENES: readonly SceneDefinition[] = [
   armillary,
   glassFractal,
   kifsFractal,
-  playerOutlineScene,
+  // Robert Leitl
+  ferrofluid,
+  phaseTransition,
+  // One scene each, by name
+  plasmaGlobe, // Adam Chernick
+  fractalStudio, // Bianca Dogareci
+  physarum, // Domenicobrz
+  cinematicDof, // kajukabla
+  proceduralFire, // Leon Lin
+  cloudLab, // Lovis Odin
+  singularity, // MisterPrada
+  fluidSim, // Pavel Dobryakov
+  cymatics, // Sidmaz666
 ]
 
 export function findScene(id: string | null | undefined): SceneDefinition {

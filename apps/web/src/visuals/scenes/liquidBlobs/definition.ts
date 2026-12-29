@@ -83,6 +83,8 @@ export const liquidBlobs: SceneDefinition = {
   id: 'liquid-blobs',
   name: 'Liquid Blobs',
   description: 'Iridescent glass around liquid chrome, rippling with every note.',
+  kind: 'glass',
+  audioGesture: 'turn',
   credit: {
     author: 'Sabo Sugi',
     url: 'https://codepen.io/editor/sabosugi/pen/01a1f2fa-85fa-78bf-9593-eeabead0a4a5',
@@ -95,8 +97,8 @@ export const liquidBlobs: SceneDefinition = {
     route('ripple-vol', 'rippleAmp', 'volume', 0.25, 'ease', 0.02, 0.25),
     route('speed-sustain', 'animSpeed', 'sustain', 0.2, 'ease', 0.1, 0.5),
     // Attacks light the volume and the coloured rims.
-    route('glow-onset', 'glowStrength', 'onset', 0.5, 'expo', 0, 0.2),
-    route('wash-onset', 'washIntensity', 'onset', 0.3, 'expo', 0, 0.2),
+    route('glow-onset', 'glowStrength', 'onset', 0.5, 'ease', 0, 0.2),
+    route('wash-onset', 'washIntensity', 'onset', 0.3, 'ease', 0, 0.2),
     // Bass separates the blobs; bends split the light.
     route('smooth-low', 'blobSmooth', 'bandLow', -0.2, 'ease', 0.03, 0.25),
     route('disp-bend', 'glassDispersion', 'bend', 0.4, 'linear', 0.05, 0.3),

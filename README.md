@@ -125,11 +125,14 @@ when the view is opened, and each scene is its own chunk.
 - **Scenes** declare their params, default audio routes and credit as data;
   the control panel, persistence, presets and MIDI learn are generic. Each
   route maps a feature to a param with an amount, curve and smoothing.
+- **Audio as click and drag** (`engine/AudioPointer.ts`): volume and attacks
+  send scenes the pointer events a mouse would, so playing turns, sways or
+  stirs them. On by default; the real mouse takes over when used.
 - **Control panel:** editable audio and camera-motion routes (with tuned opt-in
   `motionPresets.ts`), live feature meters, per-scene saved presets, MIDI CC
   learn, fullscreen, and live recording at preset sizes with the monitor mix
   (MediaRecorder).
-- **Scenes shipped (26):** Armillary, Aura Smoke, Digital Core, Distilled
+- **Scenes shipped (25):** Armillary, Aura Smoke, Digital Core, Distilled
   Cube, Folded Glass Fractal, Glass Cube Fractal, Holo Fish, Holographic Cube
   Grid, Inside Quantum Core, Layered Matter, Liquid Blobs, Liquid Ink, Neon
   Kaleidoscope and Neural Brain by
@@ -137,8 +140,8 @@ when the view is opened, and each scene is its own chunk.
   Ferrofluid and Phase Transition (Robert Leitl); Fluid Simulation (Pavel
   Dobryakov); Fractal Studio (Bianca Dogareci); Physarum (Domenicobrz);
   Plasma Globe (Adam Chernick); Procedural Fire (Leon Lin); Singularity
-  (MisterPrada); Cloud Lab (Lovis Odin); Cinematic DoF (kajukabla); and
-  Player Outline (built-in camera-landmark silhouette, no camera pixels).
+  (MisterPrada); Cloud Lab (Lovis Odin); and Cinematic DoF (kajukabla).
+  The list has a search and type and creator filters.
   Ported scenes are adapted to TSL, or run their original GLSL through
   `engine/glslStage.ts`, and are credited in their `definition.ts`.
 

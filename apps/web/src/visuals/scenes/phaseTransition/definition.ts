@@ -71,6 +71,18 @@ const params: readonly SceneParam[] = [
     description: 'Internal refraction depth across the 15 equirectangular parallax layers.',
   },
   {
+    key: 'crackDensity',
+    label: 'Crack density',
+    group: 'Phase',
+    type: 'number',
+    min: 0.5,
+    max: 2.5,
+    step: 0.1,
+    default: 1,
+    rebuild: true,
+    description: 'How many cracks and plates the ice has.',
+  },
+  {
     key: 'shardBurst',
     label: 'Shard burst',
     group: 'Phase',
@@ -80,7 +92,38 @@ const params: readonly SceneParam[] = [
     step: 0.01,
     default: 0,
     description:
-      'Triggers outward crystal shard bursts when driven above 0.45 (e.g. by pick attacks).',
+      'Throws crystal shards outward each time it jumps above 0.25, as pick attacks do. Harder is stronger.',
+  },
+  {
+    key: 'shardCount',
+    label: 'Shards',
+    group: 'Phase',
+    type: 'number',
+    min: 0,
+    max: 2400,
+    step: 50,
+    default: 900,
+  },
+  {
+    key: 'shardSize',
+    label: 'Shard size',
+    group: 'Phase',
+    type: 'number',
+    min: 0.3,
+    max: 8,
+    step: 0.05,
+    default: 1,
+  },
+  {
+    key: 'shardSpread',
+    label: 'Shard spread',
+    group: 'Phase',
+    type: 'number',
+    min: 0.3,
+    max: 3,
+    step: 0.05,
+    default: 1,
+    description: 'How far the shards fly.',
   },
   { key: 'shatter', label: 'Shatter shards', group: 'Phase', type: 'action' },
 
@@ -216,13 +259,13 @@ const mod = (
 ): Modulation => ({ id, param, source, amount, curve, attack, release, enabled: true })
 
 const modulations: readonly Modulation[] = [
-  mod('shard-onset', 'shardBurst', 'onset', 0.9, 'expo'),
+  mod('shard-onset', 'shardBurst', 'onset', 0.9, 'ease'),
   mod('wobble-low', 'wobble', 'bandLow', 0.42, 'ease', 0.03, 0.22),
   mod('phase-sustain', 'phase', 'sustain', -0.25, 'ease', 0.08, 0.4),
   mod('disp-lowmid', 'displacement', 'bandLowMid', 0.35, 'ease', 0.04, 0.25),
   mod('env-bright', 'envIntensity', 'brightness', 0.32, 'ease'),
   mod('bloom-vol', 'bloomStrength', 'volume', 0.3, 'ease'),
-  mod('bloom-onset', 'bloomStrength', 'onset', 0.25, 'expo'),
+  mod('bloom-onset', 'bloomStrength', 'onset', 0.25, 'ease'),
   mod('hue-note', 'hueShift', 'pitchClass', 0.18, 'linear', 0.25, 0.35),
   mod('rot-act', 'rotSpeed', 'activity', 0.18, 'ease', 0.3, 0.8),
 ]
@@ -232,6 +275,8 @@ export const phaseTransition: SceneDefinition = {
   name: 'Phase Transition',
   description:
     'Interactive water-to-ice sphere with procedural Voronoi fractures, 15-layer equirectangular parallax depth and shattering crystal shards.',
+  kind: 'glass',
+  audioGesture: 'turn',
   credit: {
     author: 'Robert Leitl',
     url: 'https://github.com/robert-leitl/phase-transition',

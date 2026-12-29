@@ -5,7 +5,7 @@ import * as THREE from 'three/webgpu'
 // From Adam Chernick's Codevember 2026, day 21 "Bolt" (Plasma), MIT:
 // https://github.com/acher249/codevember-2026/tree/main/21-bolt
 // Kept as close to the original as possible: only the two shared-engine imports below (a seeded random and the
-// quality tier type) are inlined. The rest is the original simulation, unchanged.
+// quality tier type) are inlined. The rest is the original simulation, plus `share` in `step`.
 
 export type QualityTier = 'low' | 'medium' | 'high'
 
@@ -646,6 +646,8 @@ export function createPlasma(tier: QualityTier) {
     storm: number,
     eye: THREE.Vector3,
     lens: { pixel: number; focus: number; defocus: number },
+    // Added in the port: scales how many are lit.
+    share = 1,
   ) {
     seconds += dt
     frameCount++
@@ -664,7 +666,7 @@ export function createPlasma(tier: QualityTier) {
     const drift = 0.88 + 0.12 * Math.sin(seconds * 0.11 + 1.3) * Math.sin(seconds * 0.07)
     const count = Math.min(
       LIMIT,
-      Math.round(LIMIT * (0.5 + storm * 0.5) * (drift + surging * 0.25)),
+      Math.max(3, Math.round(LIMIT * share * (0.5 + storm * 0.5) * (drift + surging * 0.25))),
     )
     totals.surging = surging
     const speed = 0.35 + storm * 0.7

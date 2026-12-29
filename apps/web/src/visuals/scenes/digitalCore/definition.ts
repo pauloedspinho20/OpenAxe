@@ -42,6 +42,18 @@ const params: readonly SceneParam[] = [
   num('shake', 'Shake', 'Camera', 0, 1, 0.01, 0, {
     description: 'Fast camera wobble; route Vibrato here.',
   }),
+  {
+    key: 'dragSensitivity',
+    label: 'Drag sensitivity',
+    group: 'Camera',
+    type: 'number',
+    min: 0.1,
+    max: 3,
+    step: 0.05,
+    default: 1,
+    description: 'How far dragging, or playing, turns the camera.',
+  },
+  { key: 'resetView', label: 'Reset view', group: 'Camera', type: 'action' },
 
   num('timeScale', 'Time scale', 'Animation', 0, 3, 0.01, 1),
   num('corePulse', 'Core pulse', 'Animation', 0, 1.5, 0.01, 0.55),
@@ -135,10 +147,10 @@ const modulations: readonly Modulation[] = [
   mod('bloom-vol', 'bloomStrength', 'volume', 0.12),
   mod('time-vol', 'timeScale', 'volume', 0.1),
   // Attacks: flash, bloom spike, code burst, camera kick.
-  mod('flash-onset', 'flash', 'onset', 0.35, 'expo'),
-  mod('bloom-onset', 'bloomStrength', 'onset', 0.15, 'expo'),
+  mod('flash-onset', 'flash', 'onset', 0.26, 'ease'),
+  mod('bloom-onset', 'bloomStrength', 'onset', 0.11, 'ease'),
   mod('code-onset', 'codeSpeed', 'onset', 0.5),
-  mod('kick-onset', 'cameraKick', 'onset', 0.25, 'expo'),
+  mod('kick-onset', 'cameraKick', 'onset', 0.1, 'ease'),
   // New notes advance the shift register.
   mod('block-note', 'blockSpeed', 'noteChange', 0.6),
   // Pitch: note -> palette, register -> camera distance, expression -> shake/shafts.
@@ -166,6 +178,8 @@ export const digitalCore: SceneDefinition = {
   name: 'Digital Core',
   description:
     'A data core of glass voxels and amber blocks shifting like register bits, inside a room of LED panels.',
+  kind: 'energy',
+  audioGesture: 'sway',
   credit: {
     author: 'Sabo Sugi',
     url: 'https://codepen.io/sabosugi/pen/01a1bbba-a139-7eee-a104-e40e6b693b28',

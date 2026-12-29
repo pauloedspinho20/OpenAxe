@@ -65,6 +65,7 @@ import {
   vec4,
 } from 'three/tsl'
 
+import { newAttack } from '../../audio/attack'
 import type {
   ParamValues,
   SceneContext,
@@ -670,7 +671,7 @@ class Ferrofluid implements SceneInstance {
     const p = frame.params
     const n = Math.round(num(p.onsetPokes, 3))
     const onset = frame.audio.onset
-    if (onset > 0.5 && this.prevOnset <= 0.5 && n > 0) this.poke(n, 0.5 + frame.audio.volume)
+    if (newAttack(onset, this.prevOnset) > 0 && n > 0) this.poke(n, 0.5 + frame.audio.volume)
     this.prevOnset = onset
     const change = frame.audio.noteChange
     if (change > 0.5 && this.prevNoteChange <= 0.5 && n > 0) {

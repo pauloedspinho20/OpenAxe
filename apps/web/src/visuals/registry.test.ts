@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 
 import { FEATURE_IDS } from './audio/features'
 import { SCENES, findScene } from './registry'
+import { shape } from './modulation'
 import { isModulatable } from './types'
 
 /** Guards every scene definition, current and future, against config mistakes. */
@@ -28,6 +29,14 @@ describe.each(SCENES.map((s) => [s.id, s] as const))('scene %s', (_id, def) => {
       expect(targets.has(m.param), `${m.id} -> ${m.param}`).toBe(true)
       expect(FEATURE_IDS).toContain(m.source)
       expect(Math.abs(m.amount)).toBeLessThanOrEqual(1)
+    }
+  })
+
+  // An attack is 0.4 (soft) to 1. A steep curve leaves nothing of the soft ones.
+  it('lets a soft pick through its attack routes', () => {
+    for (const m of def.modulations) {
+      if (m.source !== 'onset' && m.source !== 'noteChange') continue
+      expect(shape(m.curve, 0.4), m.id).toBeGreaterThan(0.3)
     }
   })
 

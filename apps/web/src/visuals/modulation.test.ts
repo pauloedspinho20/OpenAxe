@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 
 import { emptyFeatures } from './audio/features'
-import { Modulator, shape } from './modulation'
+import { Modulator, scaleReaction, shape } from './modulation'
 import type { Modulation, SceneParam } from './types'
 
 const params: SceneParam[] = [
@@ -115,5 +115,19 @@ describe('Modulator', () => {
     const out = m.apply(params, base, [route], { ...emptyFeatures(), volume: 1 }, 1 / 60, {})
     expect(out.a as number).toBeGreaterThan(5)
     expect(out.a as number).toBeLessThan(5.2)
+  })
+})
+
+describe('scaleReaction', () => {
+  it('scales audio routes, and leaves camera routes alone', () => {
+    const [audio, camera] = scaleReaction([mod({}), mod({ source: 'headYaw' })], 1.5)
+    expect(audio!.amount).toBeCloseTo(0.75)
+    expect(camera!.amount).toBe(0.5)
+  })
+
+  it('fades note routes out but never pushes them past their place', () => {
+    const note = mod({ source: 'pitchClass', amount: 1 })
+    expect(scaleReaction([note], 2)[0]!.amount).toBe(1)
+    expect(scaleReaction([note], 0)[0]!.amount).toBe(0)
   })
 })

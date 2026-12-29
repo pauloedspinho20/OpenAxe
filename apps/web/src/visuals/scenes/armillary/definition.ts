@@ -83,6 +83,8 @@ export const armillary: SceneDefinition = {
   id: 'armillary',
   name: 'Armillary',
   description: 'Heat-tinted titanium rings turn around a core that burns with your playing.',
+  kind: 'glass',
+  audioGesture: 'stir',
   credit: {
     author: 'Sabo Sugi',
     url: 'https://codepen.io/editor/sabosugi/pen/01a1c59d-04e7-7214-8d3a-f1c8b26e1cc7',
@@ -94,7 +96,7 @@ export const armillary: SceneDefinition = {
     // Level feeds the core; attacks flare it.
     route('core-vol', 'coreRadius', 'volume', 0.15, 'ease', 0.02, 0.25),
     route('halo-vol', 'coreHalo', 'volume', 0.3, 'ease', 0.02, 0.3),
-    route('halo-onset', 'coreHalo', 'onset', 0.4, 'expo', 0, 0.2),
+    route('halo-onset', 'coreHalo', 'onset', 0.4, 'ease', 0, 0.2),
     // Held notes turn the rings; bass widens them.
     route('spin-sustain', 'spinSpeed', 'sustain', 0.3, 'ease', 0.1, 0.5),
     route('width-low', 'ringWidth', 'bandLow', 0.15, 'ease', 0.03, 0.25),

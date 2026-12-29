@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 
 import { SCENES } from './registry'
 import { useVisualsStore } from './visualsStore'
@@ -16,6 +16,7 @@ vi.mock('./engine/VisualsEngine', () => {
     setViewport = vi.fn()
     setTaps = vi.fn()
     setAnalysis = vi.fn()
+    setAudioPointer = vi.fn()
     setPerformance = vi.fn()
     setPaused = vi.fn()
     loadScene = vi.fn().mockResolvedValue(undefined)
@@ -139,5 +140,40 @@ describe('VisualsView', () => {
       screen.getByRole('complementary', { name: `${first.name} controls` }),
     ).toBeInTheDocument()
     expect(screen.queryByRole('dialog', { name: `${first.name} controls` })).not.toBeInTheDocument()
+  })
+
+  it('offers built-in presets and scales the reaction', () => {
+    render(
+      <VisualsView active context={null} rig={null} outputAnalyser={null} inputAnalyser={null} />,
+    )
+    const preset = screen.getByRole('combobox', { name: 'Preset' })
+    expect(preset).toHaveTextContent('Balanced')
+    const reaction = screen.getByRole('slider', { name: /Reaction/ })
+    fireEvent.change(reaction, { target: { value: '0.5' } })
+    const { sceneId, scenes } = useVisualsStore.getState()
+    expect(scenes[sceneId]?.reaction).toBe(0.5)
+    expect(preset).toHaveTextContent('Unsaved settings')
+    expect(screen.queryByRole('button', { name: 'Delete' })).not.toBeInTheDocument()
+  })
+
+  it('searches and filters the list', async () => {
+    stubMatchMedia(false)
+    render(
+      <VisualsView active context={null} rig={null} outputAnalyser={null} inputAnalyser={null} />,
+    )
+    await waitFor(() => expect(screen.getByText('WebGL2')).toBeInTheDocument())
+
+    expect(screen.queryByText('Robert Leitl')).not.toBeInTheDocument()
+    const search = screen.getByRole('searchbox', { name: 'Search visuals' })
+    fireEvent.change(search, { target: { value: 'black hole' } })
+    const nav = screen.getByRole('navigation', { name: 'Visuals' })
+    expect(within(nav).getAllByRole('button')).toHaveLength(1)
+    fireEvent.click(within(nav).getByRole('button', { name: 'Singularity' }))
+    expect(useVisualsStore.getState().sceneId).toBe('singularity')
+
+    fireEvent.change(search, { target: { value: 'zzz' } })
+    expect(screen.getByText('No visuals match.')).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Clear filters' }))
+    expect(within(nav).getAllByRole('button')).toHaveLength(SCENES.length)
   })
 })
