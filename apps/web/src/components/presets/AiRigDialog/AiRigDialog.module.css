@@ -114,37 +114,6 @@
   color: var(--text-muted, #7f8794);
 }
 
-.progressWrap {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  padding: var(--space-3, 12px);
-  border-radius: var(--radius-md, 8px);
-  border: 1px solid var(--border-subtle, #2a2d34);
-  background: var(--surface-sunken, #121418);
-}
-
-.progressHeader {
-  display: flex;
-  justify-content: space-between;
-  gap: var(--space-2, 8px);
-  font-size: var(--text-xs, 12px);
-  color: var(--text-secondary, #a8b0bd);
-}
-
-.progressTrack {
-  height: 6px;
-  border-radius: 999px;
-  background: var(--surface-elevated, #1d2027);
-  overflow: hidden;
-}
-
-.progressFill {
-  height: 100%;
-  background: var(--led-active, #38bdf8);
-  transition: width 150ms ease;
-}
-
 .preview {
   display: flex;
   flex-direction: column;

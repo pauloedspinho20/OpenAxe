@@ -14,6 +14,7 @@ import { usePresetBankStore } from '../../../state/presetBankStore'
 import { Tone3000Library, type Tone3000LibraryEntry } from '../../../tone3000/library'
 import type { Tone } from '../../../tone3000/types'
 import { usePresetSaving } from '../usePresetSaving'
+import { rigLoadingState } from './rigLoadingState'
 import styles from './AiRigDialog.module.css'
 
 export interface AiRigDialogProps {
@@ -36,7 +37,8 @@ export function AiRigDialog({ rig, context }: AiRigDialogProps) {
   const setTier = useAiRigStore((s) => s.setTier)
   const cachedByTier = useAiRigStore((s) => s.cachedByTier)
   const status = useAiRigStore((s) => s.status)
-  const progress = useAiRigStore((s) => s.progress)
+  const activity = useAiRigStore((s) => s.activity)
+  const downloadedModel = useAiRigStore((s) => s.downloadedModel)
   const error = useAiRigStore((s) => s.error)
   const prompt = useAiRigStore((s) => s.prompt)
   const setPrompt = useAiRigStore((s) => s.setPrompt)
@@ -50,7 +52,7 @@ export function AiRigDialog({ rig, context }: AiRigDialogProps) {
 
   const [previewSceneIdx, setPreviewSceneIdx] = useState(0)
   const [refineText, setRefineText] = useState('')
-  const [applying, setApplying] = useState(false)
+  const [applying, setApplying] = useState<'apply' | 'save' | null>(null)
   const [library, setLibrary] = useState<Tone3000LibraryEntry[]>([])
   const [t3kResults, setT3kResults] = useState<Record<string, Tone[]>>({})
   const [t3kSearching, setT3kSearching] = useState<string | null>(null)
@@ -111,9 +113,10 @@ export function AiRigDialog({ rig, context }: AiRigDialogProps) {
 
   const handleRefine = () => {
     if (!refineText.trim() || busy || blockedByCapture) return
-    const text = refineText
-    setRefineText('')
-    void generate(text, { refine: true })
+    // Kept if it fails or is cancelled, so it can be sent again.
+    void generate(refineText, { refine: true }).then(() => {
+      if (useAiRigStore.getState().blueprint !== blueprint) setRefineText('')
+    })
   }
 
   const requestApplyToRig = (saveToBank: boolean) => {
@@ -127,7 +130,7 @@ export function AiRigDialog({ rig, context }: AiRigDialogProps) {
 
   const handleApplyToRig = async (saveToBank: boolean) => {
     if (!compiled) return
-    setApplying(true)
+    setApplying(saveToBank ? 'save' : 'apply')
     try {
       // The dialog keeps its result, so each save needs an id of its own.
       const now = Date.now()
@@ -173,7 +176,7 @@ export function AiRigDialog({ rig, context }: AiRigDialogProps) {
         description: err instanceof Error ? err.message : String(err),
       })
     } finally {
-      setApplying(false)
+      setApplying(null)
     }
   }
 
@@ -243,6 +246,7 @@ export function AiRigDialog({ rig, context }: AiRigDialogProps) {
       maxHeight="min(86svh, 780px)"
       zIndex={320}
       mobilePresentation="fullscreen"
+      loading={activity && rigLoadingState(activity, { downloadedModel, onCancel: cancel })}
     >
       <div className={styles.body}>
         {!supported ? (
@@ -324,40 +328,21 @@ export function AiRigDialog({ rig, context }: AiRigDialogProps) {
                 <span className={styles.privacyHint}>
                   100% free &amp; private — runs on your GPU via WebGPU, no API key or account.
                 </span>
-                <div style={{ display: 'flex', gap: 8 }}>
-                  {busy ? (
-                    <HardwareButton size="small" label="CANCEL" onClick={cancel} />
-                  ) : (
-                    <HardwareButton
-                      size="small"
-                      variant="accent"
-                      label={compiled ? 'REGENERATE' : 'GENERATE RIG'}
-                      disabled={!prompt.trim() || blockedByCapture}
-                      onClick={handleGenerate}
-                    />
-                  )}
-                </div>
+                <HardwareButton
+                  size="small"
+                  variant="accent"
+                  label={compiled ? 'REGENERATE' : 'GENERATE RIG'}
+                  disabled={!prompt.trim() || blockedByCapture}
+                  onClick={handleGenerate}
+                />
               </div>
             </div>
 
-            {busy && progress && (
-              <div className={styles.progressWrap} role="status" aria-live="polite">
-                <div className={styles.progressHeader}>
-                  <span>{progress.text}</span>
-                  <span>{Math.round(Math.max(0, Math.min(1, progress.progress)) * 100)}%</span>
-                </div>
-                <div className={styles.progressTrack}>
-                  <div
-                    className={styles.progressFill}
-                    style={{
-                      width: `${Math.round(Math.max(0.03, Math.min(1, progress.progress)) * 100)}%`,
-                    }}
-                  />
-                </div>
+            {error && (
+              <div className={styles.errorBox} role="alert">
+                {error}
               </div>
             )}
-
-            {error && <div className={styles.errorBox}>{error}</div>}
 
             {compiled && blueprint && (
               <div className={styles.preview}>
@@ -483,8 +468,8 @@ export function AiRigDialog({ rig, context }: AiRigDialogProps) {
                             )}
                             <HardwareButton
                               size="small"
-                              label={t3kSearching === key ? 'Searching' : 'Search T3K'}
-                              disabled={t3kSearching === key}
+                              label="Search T3K"
+                              loading={t3kSearching === key}
                               title="Search TONE3000 for this gear capture"
                               onClick={() => void handleSearchT3k(key, res.kind, res.match.query)}
                             />
@@ -508,7 +493,8 @@ export function AiRigDialog({ rig, context }: AiRigDialogProps) {
                                       </span>
                                       <HardwareButton
                                         size="small"
-                                        label={t3kImporting === importKey ? 'Importing' : 'Import'}
+                                        label="Import"
+                                        loading={t3kImporting === importKey}
                                         disabled={t3kImporting !== null}
                                         onClick={() => void handleImportT3kHit(key, res.kind, tone)}
                                       />
@@ -556,7 +542,8 @@ export function AiRigDialog({ rig, context }: AiRigDialogProps) {
                   <HardwareButton
                     size="small"
                     label="APPLY TO RIG"
-                    disabled={busy || applying || !rig}
+                    loading={applying === 'apply'}
+                    disabled={applying !== null || !rig}
                     title={rig ? 'Load this rig into the live engine' : 'Power on audio to apply'}
                     onClick={() => requestApplyToRig(false)}
                   />
@@ -564,7 +551,8 @@ export function AiRigDialog({ rig, context }: AiRigDialogProps) {
                     size="small"
                     variant="accent"
                     label="SAVE AS NEW PRESET"
-                    disabled={busy || applying}
+                    loading={applying === 'save'}
+                    disabled={applying !== null}
                     onClick={() => requestApplyToRig(true)}
                   />
                 </>

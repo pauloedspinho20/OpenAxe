@@ -1,5 +1,6 @@
 import { act, fireEvent, render, screen } from '@testing-library/react'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import type { LoadingStateProps } from '../LoadingState/LoadingState'
 import { Dialog } from './Dialog'
 
 const originalGetAnimations = Element.prototype.getAnimations
@@ -135,6 +136,63 @@ describe('Dialog', () => {
     })
 
     expect(screen.getByRole('dialog', { name: 'Sheet' })).toBeInTheDocument()
+  })
+
+  describe('loading', () => {
+    beforeEach(() => vi.useFakeTimers())
+    afterEach(() => vi.useRealTimers())
+
+    const pass = (ms: number) => act(() => vi.advanceTimersByTime(ms))
+    const dialog = (loading?: LoadingStateProps) => (
+      <Dialog open onClose={vi.fn()} title="Builder" loading={loading}>
+        <input aria-label="Prompt" defaultValue="" />
+      </Dialog>
+    )
+
+    it('replaces the content, keeps what was typed, and gives focus back', () => {
+      const { rerender } = render(dialog())
+      const field = screen.getByLabelText('Prompt') as HTMLInputElement
+      fireEvent.change(field, { target: { value: 'bass rig' } })
+      field.focus()
+
+      rerender(dialog({ message: 'Reading' }))
+      pass(200)
+      expect(screen.getByRole('group', { name: 'Reading' })).toHaveFocus()
+      expect(field.closest('[inert]')).not.toBeNull()
+      expect(screen.getByRole('button', { name: 'Close' })).toBeEnabled()
+
+      rerender(dialog({ message: 'Designing' }))
+      expect(screen.getByRole('status')).toHaveTextContent('Designing')
+
+      rerender(dialog())
+      pass(400)
+      expect(screen.queryByRole('status')).not.toBeInTheDocument()
+      expect(field.closest('[inert]')).toBeNull()
+      expect(field).toHaveValue('bass rig')
+      expect(field).toHaveFocus()
+    })
+
+    it('shows nothing for short work, and does not flash once shown', () => {
+      const { rerender } = render(dialog())
+      rerender(dialog({ message: 'Quick' }))
+      pass(150)
+      rerender(dialog())
+      pass(1000)
+      expect(screen.queryByText('Quick')).not.toBeInTheDocument()
+
+      rerender(dialog({ message: 'Slow' }))
+      pass(210)
+      rerender(dialog())
+      pass(300)
+      expect(screen.getByText('Slow')).toBeInTheDocument()
+      pass(100)
+      expect(screen.queryByText('Slow')).not.toBeInTheDocument()
+    })
+
+    it('shows at once when it opens on work already running', () => {
+      render(dialog({ message: 'Still going' }))
+      expect(screen.getByText('Still going')).toBeInTheDocument()
+    })
   })
 
   it('puts header actions right before the close button, after any header content', () => {

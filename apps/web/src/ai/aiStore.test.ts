@@ -1,4 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { toast } from '@openaxe/ui'
+import { getToasts } from '../../../../packages/ui/src/shared/Toaster/toast'
 import type { RigAiBackend } from './backend'
 import { setAiBackendsForTest, useAiRigStore } from './aiStore'
 
@@ -33,8 +35,8 @@ function createMockBackend(): RigAiBackend & {
   return {
     kind: 'webllm',
     ensureLoaded: vi.fn(async (_modelId, onProgress) => {
-      onProgress?.({ progress: 0.5, text: 'Downloading…' })
-      onProgress?.({ progress: 1, text: 'Ready' })
+      onProgress?.({ phase: 'download', progress: 0.5, detail: '512 MB' })
+      onProgress?.({ phase: 'gpu', progress: 1 })
     }),
     generate: generateSpy,
     unload: unloadSpy,
@@ -56,7 +58,7 @@ describe('useAiRigStore', () => {
       open: false,
       tier: 'compact',
       status: 'idle',
-      progress: null,
+      activity: null,
       error: null,
       prompt: '',
       blueprint: null,
@@ -93,6 +95,41 @@ describe('useAiRigStore', () => {
     state = useAiRigStore.getState()
     expect(state.compiled?.preset.name).toBe('5150 Refined')
     expect(mock.generateSpy).toHaveBeenCalledTimes(2)
+  })
+
+  it('says what it is doing, from the events of the model', async () => {
+    const seen: unknown[] = []
+    const stop = useAiRigStore.subscribe((s, prev) => {
+      if (s.activity !== prev.activity) seen.push(s.activity)
+    })
+    mock.generateSpy.mockImplementationOnce(async (_id, params) => {
+      params.onRetry()
+      return { blueprint: { name: 'X', blocks: [], scenes: [{ name: 'A', on: [] }] }, warnings: [] }
+    })
+    await useAiRigStore.getState().generate('Peavey 5150')
+    stop()
+    expect(seen).toEqual([
+      { phase: 'preparing' },
+      { phase: 'download', progress: 0.5, detail: '512 MB' },
+      { phase: 'gpu', progress: 1 },
+      { phase: 'designing', refining: false },
+      { phase: 'retrying', refining: false },
+      null,
+    ])
+    expect(useAiRigStore.getState().downloadedModel).toBe(true)
+  })
+
+  it('announces a rig that finishes while the dialog is closed, and only then', async () => {
+    getToasts().forEach((t) => toast.dismiss(t.id))
+    useAiRigStore.setState({ open: true })
+    await useAiRigStore.getState().generate('Peavey 5150')
+    expect(getToasts()).toHaveLength(0)
+
+    useAiRigStore.setState({ open: false })
+    await useAiRigStore.getState().generate('Peavey 5150')
+    expect(getToasts()).toHaveLength(1)
+    getToasts()[0]!.action!.onClick()
+    expect(useAiRigStore.getState().open).toBe(true)
   })
 
   it('clears cached model via backend', async () => {

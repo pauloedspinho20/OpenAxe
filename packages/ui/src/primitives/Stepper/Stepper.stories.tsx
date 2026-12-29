@@ -39,3 +39,15 @@ export const Speed: Story = {
   },
   render: () => <SpeedStepperExample />,
 }
+
+export const Loading: Story = {
+  args: {
+    label: 'BPM',
+    value: '120',
+    loading: true,
+    onDecrement: () => {},
+    onIncrement: () => {},
+    decrementLabel: 'Slower',
+    incrementLabel: 'Faster',
+  },
+}

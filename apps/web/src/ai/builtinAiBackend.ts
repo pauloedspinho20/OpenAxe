@@ -28,7 +28,7 @@ export class BuiltinAiRigBackend implements RigAiBackend {
     if (!lm?.create) {
       throw new Error('Browser Built-in AI (LanguageModel API) is not available.')
     }
-    onProgress?.({ progress: 1, text: 'Browser Built-in AI ready' })
+    onProgress?.({ phase: 'gpu', progress: 1 })
   }
 
   async generate(_modelId: string, params: GenerateRigParams): Promise<GenerateRigResult> {
