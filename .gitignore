@@ -71,6 +71,9 @@ apps/desktop/packaging/openaxe.iconset
 # scripts/release-local.sh by hand. See docs/ci-github-actions.md.
 .env
 
+# Promo videos and their recordings (pnpm promo)
+apps/landing/promo/
+
 # Manual release staging (release-local.sh)
 dist-release/
 
