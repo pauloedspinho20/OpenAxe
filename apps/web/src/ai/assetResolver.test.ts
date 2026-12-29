@@ -90,6 +90,37 @@ describe('resolveBlueprintAsset', () => {
   })
 
   it.each([
+    ['Darkglass bass preamp', 'Dark Glass B7K Ultra'],
+    ['dark glass bass preamp pedal', 'Darkglass Microtubes'],
+    ['Boss Metal Zone', 'Boss MT-2'],
+    ['MT-2', 'BOSS Metal Zone (modded)'],
+    ['Boss MT2', 'MT-2 all knobs at noon'],
+    ['Big Muff', 'EHX BigMuff Pi'],
+    ['Electro-Harmonix Big Muff', 'EHX Big Muff Green Russian'],
+    ['Boss HM-2 Heavy Metal', 'HM2 chainsaw'],
+    ['Tech 21 SansAmp Bass Driver', 'SansAmp Bass Driver DI'],
+  ])('takes the pedal %s for %s', (query, name) => {
+    expect(resolveBlueprintAsset('pedal', query, [entry('x', name, 'pedal')]).source).toBe('local')
+  })
+
+  it.each([
+    ['Darkglass bass preamp', 'Ampeg SCR-DI bass preamp'],
+    ['bass preamp', 'Bass Big Muff'],
+    ['Boss Metal Zone', 'Boss Metal Core'],
+  ])('does not take the pedal %s for %s', (query, name) => {
+    expect(resolveBlueprintAsset('pedal', query, [entry('x', name, 'pedal')]).source).not.toBe(
+      'local',
+    )
+  })
+
+  it('prefers a bass capture when any amp of the maker will do', () => {
+    const amps = [entry('twin', 'Fender Twin', 'amp-cab'), entry('b', 'Fender Bass 400', 'amp-cab')]
+    expect(resolveBlueprintAsset('amp-cab', 'Fender bass amp', amps).assetId).toBe('b')
+    const ampeg = [entry('svt', 'Ampeg SVT', 'amp-cab')]
+    expect(resolveBlueprintAsset('amp-cab', 'Ampeg bass amp', ampeg).assetId).toBe('svt')
+  })
+
+  it.each([
     ['Peavey 5150', 'EVH 5150III'],
     ['Marshall JCM800', 'Marshall JCM 800 2203'],
     ['Marshall JCM 800', 'Marshall JCM800 crunch'],

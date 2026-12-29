@@ -1,18 +1,35 @@
+import { getFactoryBlockPresets } from '../blockPresets/factoryBlockPresets'
 import { getParamSchema } from '../effects/paramSchema'
 import { FACTORY_PACK } from '../factory/factoryPack'
 import type { Tone3000LibraryEntry } from '../tone3000/library'
-import { AI_ALLOWED_BLOCK_KINDS, type RigBlueprint } from './blueprint'
+import { rankLibraryForRequest } from './assetResolver'
+import type { GenerateRigParams } from './backend'
+import { AI_ALLOWED_BLOCK_KINDS, MAX_PATHS, type RigBlueprint } from './blueprint'
+
+/** What every offered model can hold, prompt and reply together. */
+const CONTEXT_TOKENS = 4096
+export const MAX_REPLY_TOKENS = 1280
+/** Kept free for the chat markup and the note a retry adds. */
+const SPARE_TOKENS = 160
+/**
+ * Low on purpose: JSON and gear names take more tokens per character than prose, and a
+ * prompt that is too long is refused outright.
+ */
+const CHARS_PER_TOKEN = 3
+export const MAX_PROMPT_CHARS = (CONTEXT_TOKENS - MAX_REPLY_TOKENS - SPARE_TOKENS) * CHARS_PER_TOKEN
+
+/** Longer requests are cut. The dialog stops typing here. */
+export const MAX_REQUEST_CHARS = 1000
+
+function summarizePresets(): string {
+  return AI_ALLOWED_BLOCK_KINDS.flatMap((kind) => {
+    const slugs = getFactoryBlockPresets(kind).map((p) => p.id.slice(`factory:${kind}:`.length))
+    return slugs.length > 0 ? [`- ${kind}: ${slugs.join(', ')}`] : []
+  }).join('\n')
+}
 
 function summarizePrimaryOptions(): string {
-  const interesting = [
-    'amp-cab',
-    'delay',
-    'reverb',
-    'filter',
-    'compressor',
-    'tremolo',
-    'chorus',
-  ] as const
+  const interesting = ['amp-cab', 'delay', 'reverb', 'filter', 'compressor'] as const
   const lines: string[] = []
   for (const kind of interesting) {
     const schema = getParamSchema(kind)
@@ -32,89 +49,151 @@ function summarizePrimaryOptions(): string {
   return lines.join('\n')
 }
 
-function summarizeLocalCatalog(library: readonly Tone3000LibraryEntry[], maxItems = 24): string {
-  if (library.length === 0) {
-    const factoryNames = FACTORY_PACK.models
-      .slice(0, 12)
-      .map((m) => `${m.gear}: ${m.name}`)
-      .join('; ')
-    return `Local library is empty. Starter pack gear available: ${factoryNames}.`
+/** The captures to name, as many as fit in `maxChars`, the ones the request is about first. */
+function summarizeCaptures(
+  library: readonly Tone3000LibraryEntry[],
+  request: string,
+  maxChars: number,
+): string {
+  const [intro, names] =
+    library.length === 0
+      ? ['Starter captures', FACTORY_PACK.models.map((m) => `${m.gear}: ${m.name}`)]
+      : [
+          "The user's captures",
+          rankLibraryForRequest(request, library).map(
+            (e) =>
+              `${e.tone?.gear ?? (e.kind === 'ir' ? 'cab' : 'amp-cab')}: ${(e.toneTitle ?? e.name).slice(0, 60)}`,
+          ),
+        ]
+  let line = `${intro}, to prefer when they suit the request:`
+  let listed = 0
+  for (const name of [...new Set(names)].slice(0, MAX_CAPTURES)) {
+    if (line.length + name.length + 2 > maxChars) break
+    line += `${listed > 0 ? ';' : ''} ${name}`
+    listed++
   }
-  const unique = library.slice(0, maxItems).map((e) => {
-    const gear = e.tone?.gear ?? (e.kind === 'ir' ? 'cab' : 'amp-cab')
-    return `${gear}: ${e.toneTitle ?? e.name}`
-  })
-  return `User's local captures (${library.length} total, showing up to ${maxItems}): ${unique.join('; ')}.`
+  return listed > 0 ? line : ''
+}
+
+const MAX_CAPTURES = 24
+
+const CHAIN_EXAMPLE_REQUEST =
+  'Peavey 5150 with a tubescreamer for scene 1, and a delay and reverb for scene 2'
+
+const CHAIN_EXAMPLE: RigBlueprint = {
+  name: '5150 Rhythm & Lead',
+  tags: ['high-gain', 'metal'],
+  notes: 'Tight boosted 5150 rhythm. Scene 2 adds delay, reverb and a slight lead boost.',
+  blocks: [
+    { id: 'gate', kind: 'noise-gate', preset: 'high-gain' },
+    { id: 'ts', kind: 'pedal', assetQuery: 'Ibanez TS9 Tube Screamer' },
+    { id: 'amp', kind: 'amp-cab', assetQuery: 'Peavey 5150' },
+    { id: 'delay', kind: 'delay', preset: 'analog-lead', params: { time: 420 } },
+    { id: 'reverb', kind: 'reverb', preset: 'concert-hall' },
+  ],
+  scenes: [
+    { name: 'Rhythm', on: ['gate', 'ts', 'amp'] },
+    { name: 'Lead', on: ['gate', 'ts', 'amp', 'delay', 'reverb'], levelDb: 2 },
+  ],
+}
+
+const PATHS_EXAMPLE_REQUEST =
+  'bass rig with a gate split into a clean path with eq and compressor, and a SansAmp path. Scene 2 is only the clean path'
+
+const PATHS_EXAMPLE: RigBlueprint = {
+  name: 'Clean + Grit Bass',
+  tags: ['bass', 'parallel'],
+  notes: 'A clean low end under a SansAmp path. Scene 2 is the clean path alone.',
+  paths: [{ name: 'Clean' }, { name: 'SansAmp', levelDb: -2 }],
+  blocks: [
+    { id: 'gate', kind: 'noise-gate', preset: 'bass' },
+    { id: 'eq', kind: 'eq', path: 1 },
+    { id: 'comp', kind: 'compressor', path: 1, preset: 'bass-leveler' },
+    { id: 'sansamp', kind: 'pedal', path: 2, assetQuery: 'Tech 21 SansAmp Bass Driver' },
+  ],
+  scenes: [
+    { name: 'Full', on: ['gate', 'eq', 'comp', 'sansamp'], paths: [1, 2] },
+    { name: 'Clean', on: ['gate', 'eq', 'comp'], paths: [1] },
+  ],
+}
+
+/** One example only, of the shape asked for: small models copy the example's structure. */
+function exampleFor(request: string): string {
+  const parallel = /\b(split\w*|parallel|paths?|flows?|blend\w*|branch\w*|wet.?dry)\b/i.test(
+    request,
+  )
+  const [input, rig] = parallel
+    ? [PATHS_EXAMPLE_REQUEST, PATHS_EXAMPLE]
+    : [CHAIN_EXAMPLE_REQUEST, CHAIN_EXAMPLE]
+  return `Example input: "${input}"\nExample output:\n${JSON.stringify(rig)}`
+}
+
+const RULES = [
+  'You are an expert guitar & bass rig designer for OpenAxe (a Neural Amp Modeler studio).',
+  'Output ONLY one valid RigBlueprint JSON object. No markdown, no extra text.',
+  '',
+  `Allowed block kinds: ${AI_ALLOWED_BLOCK_KINDS.join(', ')}.`,
+  'Gear:',
+  '- "amp-cab" is an amp with its cab (the default). Use "amp" + "cab" when a separate cab is requested. "pedal" is any overdrive, distortion, fuzz, boost or preamp pedal.',
+  '- Always set "assetQuery" to the maker and model on amp, amp-cab, pedal, cab, outboard and space blocks, e.g. "Peavey 5150", "Boss MT-2 Metal Zone".',
+  '- If scenes switch between different amps or pedals, use "channelQueries": {"A": "...", "B": "..."} on one block and set scene.channels.',
+  'Signal order:',
+  '- List blocks in signal order: noise-gate, compressor/filter/pitch, pedal, amp, cab, eq, modulation, delay, reverb. At most 10 in a row.',
+  `- When the request splits the signal into flows, paths or parallel chains, list them in "paths" (2 to ${MAX_PATHS}) and give each of their blocks its "path" number, from 1. Otherwise leave out "paths" and "path".`,
+  '- Blocks without "path" are shared: list those before the split first, and those after the paths are mixed last. The mixer is added for you.',
+  '- Change how loud a path is with "levelDb" in "paths".',
+  'Scenes:',
+  '- Up to 8. "on" lists the ids of the active blocks; "paths" lists the paths heard.',
+  '- For other settings in one scene, use scene.params: {"amp": {"input_level": 1.5}} or scene.presets: {"delay": "slapback"}.',
+  '- Keep amps, cabs and gates on unless the user asks otherwise.',
+].join('\n')
+
+/** The rig as the model needs it to make a change. */
+function compactBlueprint({ notes: _notes, tags: _tags, ...rig }: RigBlueprint): string {
+  return JSON.stringify(rig)
 }
 
 /**
- * Builds a concise, grounded system prompt for small WebGPU LLMs (1.5B–3B).
- * Kept short so prefill stays fast (<1s) on integrated GPUs.
+ * The prompts for a request, kept within `MAX_PROMPT_CHARS`. Everything the model needs is
+ * always there; captures fill the room that is left. A refine shows the current rig in
+ * place of the example.
  */
-export function buildRigSystemPrompt(library: readonly Tone3000LibraryEntry[]): string {
-  return [
-    'You are an expert guitar & bass rig designer for OpenAxe (a Neural Amp Modeler studio).',
-    'Output ONLY a single valid JSON object matching the RigBlueprint schema. No markdown, no extra text.',
-    '',
-    `Allowed block kinds: ${AI_ALLOWED_BLOCK_KINDS.join(', ')}.`,
-    'Gear capture rules:',
-    '- Amps, amp+cab rigs, overdrive/distortion/fuzz/boost pedals, and cabs are NAM/IR captures.',
-    '- Use kind "amp-cab" for full amp+cab captures (default when no separate cab is requested), "amp" + "cab" when a separate cab is requested, and "pedal" for overdrive/distortion/fuzz/boost pedals (like Tube Screamer, SD-1, Klon, Rat, Big Muff).',
-    '- Always set "assetQuery" on amp, amp-cab, pedal, cab, outboard, and space blocks (e.g. "Peavey 5150", "Ibanez TS9 Tube Screamer", "Mesa 4x12 V30").',
-    '- If a scene switches between different amps or pedals, use "channelQueries": {"A": "...", "B": "..."} on one block and set scene.channels.',
-    '- Put blocks in logical signal order (noise-gate -> compressor/filter/pitch -> pedal -> amp/amp-cab -> cab -> eq -> modulation -> delay -> reverb). Maximum 10 blocks.',
-    '- Scenes: up to 8 scenes. Each scene lists "on": [block ids that are active]. Blocks omitted from "on" are bypassed in that scene.',
-    '- To change a block\'s settings in one scene, use scene.params: {"amp": {"input_level": 1.5}}. For more or less gain, change input_level on the amp.',
-    '- Usually keep amps, cabs, and noise gates active across scenes unless the user asks for a dry/bypassed scene.',
-    '',
-    'Key built-in effect params:',
-    summarizePrimaryOptions(),
-    '',
-    summarizeLocalCatalog(library),
-    '',
-    'Example input: "Peavey 5150 with a tubescreamer for scene 1, and a delay and reverb for scene 2"',
-    'Example output:',
-    JSON.stringify({
-      name: '5150 Rhythm & Lead',
-      tags: ['high-gain', 'metal'],
-      notes:
-        'Tight boosted 5150 rhythm in Scene 1; adds delay, reverb, and a slight lead boost in Scene 2.',
-      blocks: [
-        { id: 'gate', kind: 'noise-gate', params: { threshold: -48 } },
-        { id: 'ts', kind: 'pedal', assetQuery: 'Ibanez TS9 Tube Screamer' },
-        { id: 'amp', kind: 'amp-cab', assetQuery: 'Peavey 5150' },
-        {
-          id: 'delay',
-          kind: 'delay',
-          params: { model: 'digital', time: 420, feedback: 0.35, mix: 0.25 },
-        },
-        {
-          id: 'reverb',
-          kind: 'reverb',
-          params: { reverbAlgorithm: 'hall', roomSize: 0.65, wetLevel: 35 },
-        },
-      ],
-      scenes: [
-        { name: 'Rhythm', on: ['gate', 'ts', 'amp'] },
-        { name: 'Lead', on: ['gate', 'ts', 'amp', 'delay', 'reverb'], levelDb: 2 },
-      ],
-    }),
-  ].join('\n')
-}
+export function buildRigPrompts({
+  prompt,
+  library,
+  previousBlueprint,
+}: Pick<GenerateRigParams, 'prompt' | 'library' | 'previousBlueprint'>): {
+  system: string
+  user: string
+} {
+  const request = prompt.trim().slice(0, MAX_REQUEST_CHARS)
+  const user = previousBlueprint
+    ? [
+        'Current RigBlueprint JSON:',
+        compactBlueprint(previousBlueprint),
+        '',
+        'Change it as follows, keep everything else, and return the whole RigBlueprint:',
+        request,
+      ].join('\n')
+    : `Create an OpenAxe RigBlueprint JSON for this request:\n${request}`
 
-export function buildGenerateUserPrompt(userRequest: string): string {
-  return `Create an OpenAxe RigBlueprint JSON for this request:\n${userRequest.trim()}`
-}
-
-export function buildRefineUserPrompt(
-  currentBlueprint: RigBlueprint,
-  refinementRequest: string,
-): string {
-  return [
-    'Current RigBlueprint JSON:',
-    JSON.stringify(currentBlueprint),
+  const required = [
+    RULES,
     '',
-    `Update the RigBlueprint according to this instruction (keep unchanged parts intact):`,
-    refinementRequest.trim(),
+    'Effect presets, for "preset" (then only add params the user asks for):',
+    summarizePresets(),
   ].join('\n')
+  const optional = [
+    ...(previousBlueprint ? [] : [exampleFor(request)]),
+    `Main params:\n${summarizePrimaryOptions()}`,
+  ]
+
+  let system = required
+  const room = () => MAX_PROMPT_CHARS - system.length - user.length - 4
+  for (const part of optional) {
+    if (part.length <= room()) system += `\n\n${part}`
+  }
+  const captures = summarizeCaptures(library, `${request} ${user}`, room())
+  if (captures) system += `\n\n${captures}`
+  return { system, user }
 }

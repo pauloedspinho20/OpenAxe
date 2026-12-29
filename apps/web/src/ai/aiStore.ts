@@ -8,9 +8,11 @@ import {
   detectAiCapabilities,
   type AiCapabilities,
   type AiModelTier,
+  type RetryReason,
   type RigAiBackend,
 } from './backend'
 import type { RigBlueprint } from './blueprint'
+import type { DesignStep } from './designProgress'
 import { compileBlueprintToPreset, type CompileBlueprintResult } from './blueprintToPreset'
 import { BuiltinAiRigBackend } from './builtinAiBackend'
 import { AI_TIER_STORAGE_KEY } from './modelCache'
@@ -20,7 +22,8 @@ import { WebLlmRigBackend } from './webllmBackend'
 export type AiActivity =
   | { phase: 'preparing' }
   | { phase: 'download' | 'gpu'; progress: number; detail?: string }
-  | { phase: 'designing' | 'retrying'; refining: boolean }
+  | { phase: 'designing'; refining: boolean; step?: DesignStep }
+  | { phase: 'retrying'; refining: boolean; reason: RetryReason }
 
 export type AiStatus = 'idle' | 'loading-model' | 'generating' | 'ready' | 'error'
 
@@ -210,9 +213,14 @@ export const useAiRigStore = create<AiRigState>((set, get) => ({
         library,
         previousBlueprint: isRefine ? prevBlueprint : null,
         signal: controller.signal,
-        onRetry: () => {
+        onDesignStep: (step) => {
           if (!controller.signal.aborted) {
-            set({ activity: { phase: 'retrying', refining: isRefine } })
+            set({ activity: { phase: 'designing', refining: isRefine, step } })
+          }
+        },
+        onRetry: (reason) => {
+          if (!controller.signal.aborted) {
+            set({ activity: { phase: 'retrying', refining: isRefine, reason } })
           }
         },
       })

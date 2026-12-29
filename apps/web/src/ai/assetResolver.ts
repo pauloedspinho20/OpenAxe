@@ -46,9 +46,14 @@ const STOP_WORDS = new Set([
   'sound',
 ])
 
+/** Words that say what gear is for, not which gear it is. */
+const DESCRIPTIVE_WORDS = new Set(['bass', 'guitar', 'preamp', 'pre', 'head', 'combo', 'cabinet'])
+
 /** Makers. Sharing only the maker doesn't make two pieces of gear a match. */
 const BRANDS = new Set([
+  'aguilar',
   'ampeg',
+  'ashdown',
   'bogner',
   'boogie',
   'boss',
@@ -59,15 +64,20 @@ const BRANDS = new Set([
   'evh',
   'fender',
   'friedman',
+  'gallien',
+  'hartke',
   'hiwatt',
   'ibanez',
+  'krueger',
   'laney',
+  'markbass',
   'marshall',
   'mesa',
   'mxr',
   'orange',
   'peavey',
   'soldano',
+  'tech21',
   'vox',
 ])
 
@@ -82,17 +92,32 @@ const SYNONYMS = new Map<string, readonly string[]>([
   ['sd1', ['sd 1']],
   ['ac30', ['ac 30']],
   ['v30', ['vintage 30']],
+  ['metalzone', ['mt2', 'mt 2', 'metal zone']],
+  ['mt2', ['mt 2', 'metalzone', 'metal zone']],
+  ['heavymetal', ['hm2', 'hm 2', 'heavy metal']],
+  ['hm2', ['hm 2', 'heavymetal', 'heavy metal']],
+  ['bluesdriver', ['bd2', 'bd 2', 'blues driver']],
+  ['bd2', ['bd 2', 'bluesdriver', 'blues driver']],
+  ['bigmuff', ['big muff']],
+  ['ds1', ['ds 1']],
+  ['b7k', ['b 7k', 'b7k ultra']],
 ])
 
 function words(text: string): string[] {
-  return text
+  const split = text
     .toLowerCase()
+    .replace(/electro[\s-]*harmonix/g, 'ehx')
     .split(/[^a-z0-9]+/)
     .filter(Boolean)
+  // "Dark Glass" and "Tech 21" are one maker's name written as two words.
+  return split.flatMap((word, i) => {
+    if (BRANDS.has(split[i - 1] + word)) return []
+    return BRANDS.has(word + split[i + 1]) ? [word + split[i + 1]] : [word]
+  })
 }
 
 function tokenize(text: string): string[] {
-  return words(text).filter((t) => !STOP_WORDS.has(t))
+  return words(text).filter((t) => !STOP_WORDS.has(t) && !DESCRIPTIVE_WORDS.has(t))
 }
 
 /** A model number such as 5150 or JCM800, but not a cab size such as 4x12. */
@@ -110,7 +135,11 @@ function scoreTextMatch(query: string, candidateText: string): number {
   const brands = tokens.filter((t) => BRANDS.has(t))
   const models = tokens.filter((t) => !BRANDS.has(t))
   const names = (phrase: string) => text.includes(` ${phrase} `)
-  if (models.length === 0) return brands.some(names) ? 0.8 : 0
+  if (models.length === 0) {
+    if (!brands.some(names)) return 0
+    // "Ampeg bass amp": any Ampeg will do, one that says bass is better.
+    return words(query).some((w) => DESCRIPTIVE_WORDS.has(w) && names(w)) ? 0.85 : 0.8
+  }
 
   const isNamed = (token: string) => names(token) || (SYNONYMS.get(token)?.some(names) ?? false)
   const hits = models.map(
@@ -151,6 +180,29 @@ function entrySearchableText(entry: Tone3000LibraryEntry): string {
 }
 
 const MIN_MATCH_SCORE = 0.6
+
+/** The library with the captures a request names first, for a prompt that cannot list them all. */
+export function rankLibraryForRequest(
+  request: string,
+  library: readonly Tone3000LibraryEntry[],
+): Tone3000LibraryEntry[] {
+  const asked = new Set(
+    tokenize(request).flatMap((token, i, all) => [
+      token,
+      ...[token, token + all[i + 1]].flatMap((name) => SYNONYMS.get(name) ?? []).flatMap(words),
+    ]),
+  )
+  const isBass = words(request).includes('bass')
+  const relevance = (entry: Tone3000LibraryEntry) => {
+    const text = new Set(words(entrySearchableText(entry)))
+    const named = [...asked].filter((word) => text.has(word)).length
+    return named * 2 + (isBass && text.has('bass') ? 1 : 0)
+  }
+  return library
+    .map((entry) => ({ entry, score: relevance(entry) }))
+    .toSorted((a, b) => b.score - a.score)
+    .map(({ entry }) => entry)
+}
 
 /**
  * Resolves a natural-language gear query against the user's local library first,

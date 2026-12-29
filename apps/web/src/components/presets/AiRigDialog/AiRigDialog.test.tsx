@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { setAiBackendsForTest, useAiRigStore } from '../../../ai/aiStore'
 import type { RigAiBackend } from '../../../ai/backend'
@@ -124,7 +124,7 @@ describe('AiRigDialog', () => {
     render(<AiRigDialog rig={null} context={null} />)
     fireEvent.click(screen.getByRole('button', { name: 'GENERATE RIG' }))
 
-    const status = await screen.findByText('Designing your rig and scenes')
+    const status = await screen.findByText('Reading your request')
     expect(status).toHaveAttribute('role', 'status')
     // Nothing measures the design, so no bar pretends to.
     expect(screen.queryByRole('progressbar')).not.toBeInTheDocument()
@@ -134,6 +134,35 @@ describe('AiRigDialog', () => {
     expect(screen.getByRole('textbox', { name: /Describe the guitar/i })).toHaveValue(
       'Three-way bass',
     )
+  })
+
+  it('draws parallel paths, and which of them a scene mutes', async () => {
+    const backend = createMockBackend()
+    backend.generate = vi.fn(async () => ({
+      blueprint: {
+        name: 'Two paths',
+        paths: [{ name: 'Clean' }, { name: 'Dirt' }],
+        blocks: [
+          { id: 'eq', kind: 'eq' as const, path: 1 },
+          { id: 'dly', kind: 'delay' as const, path: 2 },
+        ],
+        scenes: [
+          { name: 'Both', on: ['eq', 'dly'] },
+          { name: 'Clean', on: ['eq'], paths: [1] },
+        ],
+      },
+      warnings: [],
+    }))
+    setAiBackendsForTest({ webllm: backend })
+    await useAiRigStore.getState().generate('two paths')
+    render(<AiRigDialog rig={null} context={null} />)
+
+    const paths = within(screen.getByRole('list', { name: 'Parallel paths' }))
+    expect(paths.getByText('1. Clean')).toBeInTheDocument()
+    expect(paths.getByText('2. Dirt')).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('tab', { name: /Scene 2/ }))
+    expect(paths.getByText('1. Clean')).toBeInTheDocument()
+    expect(paths.getByText('2. Dirt · MUTED')).toBeInTheDocument()
   })
 
   it('keeps the refine text when refining fails', async () => {

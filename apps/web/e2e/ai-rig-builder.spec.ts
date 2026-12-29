@@ -17,7 +17,28 @@ test.beforeEach(async ({ page }) => {
       ) {
         onProgress?.({ phase: 'gpu', progress: 1 })
       },
-      async generate() {
+      async generate(_id: string, { prompt }: { prompt: string }) {
+        if (prompt.startsWith('Bass rig')) {
+          return {
+            blueprint: {
+              name: 'Three-Way Bass',
+              paths: [{ name: 'Clean' }, { name: 'Darkglass + Ampeg' }, { name: 'Metal Zone' }],
+              blocks: [
+                { id: 'gate', kind: 'noise-gate', preset: 'bass' },
+                { id: 'eq', kind: 'eq', path: 1 },
+                { id: 'comp', kind: 'compressor', path: 1, preset: 'bass-leveler' },
+                { id: 'dg', kind: 'pedal', path: 2, assetQuery: 'Darkglass bass preamp' },
+                { id: 'ampeg', kind: 'amp-cab', path: 2, assetQuery: 'Ampeg bass amp' },
+                { id: 'mt', kind: 'pedal', path: 3, assetQuery: 'Boss Metal Zone' },
+              ],
+              scenes: [
+                { name: 'Full', on: ['gate', 'eq', 'comp', 'dg', 'ampeg', 'mt'] },
+                { name: 'Clean', on: ['gate', 'eq', 'comp'], paths: [1] },
+              ],
+            },
+            warnings: [],
+          }
+        }
         return {
           blueprint: {
             name: '5150 Rhythm & Lead',
@@ -86,5 +107,46 @@ test('generates a two-scene 5150 rig from text and applies it to the live rig', 
   await expect(sceneBar.getByRole('button', { name: '2 Lead' })).toBeVisible()
   await sceneBar.getByRole('button', { name: '2 Lead' }).click()
 
+  expect(problems).toEqual([])
+})
+
+test('splits a bass rig into three paths and mutes two of them in the clean scene', async ({
+  page,
+}) => {
+  const problems: string[] = []
+  page.on('console', (m) => {
+    if (/\[rig\]|\[bindGraphRig\]|staged apply failed/.test(m.text())) problems.push(m.text())
+  })
+  await page.goto('/')
+  await powerOn(page)
+
+  await page.getByRole('button', { name: 'AI RIG', exact: true }).click()
+  const dialog = page.getByRole('dialog', { name: /AI RIG BUILDER/i })
+  await dialog.getByRole('button', { name: /^Bass rig with a gate split/ }).click()
+  await dialog.getByRole('button', { name: 'GENERATE RIG' }).click()
+
+  const paths = dialog.getByRole('list', { name: 'Parallel paths' })
+  await expect(paths.getByRole('listitem')).toHaveCount(3)
+  await dialog.getByRole('button', { name: 'SAVE AS NEW PRESET' }).click()
+  await expect(dialog).toBeHidden({ timeout: 10000 })
+
+  const rig = () =>
+    page.evaluate(async () => {
+      const path = '/src/state/graphStore.ts'
+      const { useGraphStore } = await import(/* @vite-ignore */ path)
+      const { blocks, edges } = useGraphStore.getState()
+      const all = [...blocks.values()] as { kind: string; params: Record<string, number> }[]
+      const mixer = all.find((b) => b.kind === 'mixer')
+      return {
+        blocks: all.length,
+        cables: [...edges.values()].length,
+        mutes: [0, 1, 2].map((i) => mixer?.params[`in${i}_mute`]),
+      }
+    })
+  await expect.poll(rig).toEqual({ blocks: 7, cables: 10, mutes: [0, 0, 0] })
+
+  const sceneBar = page.getByRole('group', { name: 'Preset scenes' })
+  await sceneBar.getByRole('button', { name: '2 Clean' }).click()
+  await expect.poll(rig).toEqual({ blocks: 7, cables: 10, mutes: [0, 1, 1] })
   expect(problems).toEqual([])
 })

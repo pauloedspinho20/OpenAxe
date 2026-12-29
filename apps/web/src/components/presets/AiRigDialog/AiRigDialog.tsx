@@ -13,7 +13,9 @@ import { useGraphStore } from '../../../state/graphStore'
 import { usePresetBankStore } from '../../../state/presetBankStore'
 import { Tone3000Library, type Tone3000LibraryEntry } from '../../../tone3000/library'
 import type { Tone } from '../../../tone3000/types'
+import { MAX_REQUEST_CHARS } from '../../../ai/catalogPrompt'
 import { usePresetSaving } from '../usePresetSaving'
+import { AiRigChain } from './AiRigChain'
 import { rigLoadingState } from './rigLoadingState'
 import styles from './AiRigDialog.module.css'
 
@@ -26,6 +28,7 @@ const EXAMPLE_PROMPTS = [
   'Peavey 5150 with a tubescreamer for scene 1, and a delay and reverb for scene 2',
   'Fender clean with compressor and spring reverb for scene 1, slapback delay for scene 2',
   'Marshall JCM800 crunch for scene 1, chorus clean for scene 2, solo boost with delay and hall reverb for scene 3',
+  'Bass rig with a gate split into 3 paths: clean with EQ and compressor, a Darkglass preamp into an Ampeg amp, and a Metal Zone',
   'Ambient shoegaze with chorus, granular delay, and huge reverb',
 ] as const
 
@@ -302,6 +305,7 @@ export function AiRigDialog({ rig, context }: AiRigDialogProps) {
                 aria-label="Describe the guitar or bass rig you want to build"
                 placeholder='e.g. "Peavey 5150 with a tubescreamer for scene 1, and a delay and reverb for scene 2"'
                 value={prompt}
+                maxLength={MAX_REQUEST_CHARS}
                 disabled={busy}
                 onChange={(e) => setPrompt(e.target.value)}
                 onKeyDown={(e) => {
@@ -385,35 +389,16 @@ export function AiRigDialog({ rig, context }: AiRigDialogProps) {
                   })}
                 </div>
 
-                <div className={styles.chain} aria-label="Generated signal chain">
-                  <span className={styles.railNode}>IN</span>
-                  {compiled.preset.blocks.map((block) => {
-                    const sceneBlock = activePreviewScene?.blocks[block.id]
-                    const bypassed = sceneBlock?.bypass === true
-                    const subLabel =
-                      block.kind === 'cab'
-                        ? (block.irName ?? 'Pick IR')
-                        : (block.modelName ?? (block.channels ? 'Pick capture' : undefined))
-                    return (
-                      <div key={block.id} style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-                        <span className={styles.arrow}>→</span>
-                        <div className={styles.blockCard} data-bypassed={bypassed}>
-                          <span className={styles.blockKind}>
-                            {block.kind} {bypassed ? '· OFF' : '· ON'}
-                          </span>
-                          <span className={styles.blockName}>{block.id}</span>
-                          {subLabel && (
-                            <span className={styles.blockSub} title={subLabel}>
-                              {subLabel}
-                            </span>
-                          )}
-                        </div>
-                      </div>
-                    )
-                  })}
-                  <span className={styles.arrow}>→</span>
-                  <span className={styles.railNode}>OUT</span>
-                </div>
+                <AiRigChain
+                  blocks={compiled.preset.blocks}
+                  paths={compiled.paths}
+                  scene={activePreviewScene}
+                />
+                {compiled.paths && (
+                  <p className={styles.presetNotes}>
+                    If the paths sound thin together, try the Ø button on one of the Mixer’s inputs.
+                  </p>
+                )}
 
                 {compiled.resolutions.length > 0 && (
                   <div className={styles.resolutions}>
@@ -516,6 +501,7 @@ export function AiRigDialog({ rig, context }: AiRigDialogProps) {
                     className={styles.refineInput}
                     placeholder='Refine this rig, e.g. "add a noise gate and make scene 2 +3 dB louder"'
                     value={refineText}
+                    maxLength={MAX_REQUEST_CHARS}
                     disabled={busy}
                     onChange={(e) => setRefineText(e.target.value)}
                     onKeyDown={(e) => {

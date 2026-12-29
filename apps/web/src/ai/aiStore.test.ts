@@ -103,7 +103,8 @@ describe('useAiRigStore', () => {
       if (s.activity !== prev.activity) seen.push(s.activity)
     })
     mock.generateSpy.mockImplementationOnce(async (_id, params) => {
-      params.onRetry()
+      params.onDesignStep({ type: 'block', kind: 'eq', path: 2 })
+      params.onRetry('misfit')
       return { blueprint: { name: 'X', blocks: [], scenes: [{ name: 'A', on: [] }] }, warnings: [] }
     })
     await useAiRigStore.getState().generate('Peavey 5150')
@@ -113,7 +114,8 @@ describe('useAiRigStore', () => {
       { phase: 'download', progress: 0.5, detail: '512 MB' },
       { phase: 'gpu', progress: 1 },
       { phase: 'designing', refining: false },
-      { phase: 'retrying', refining: false },
+      { phase: 'designing', refining: false, step: { type: 'block', kind: 'eq', path: 2 } },
+      { phase: 'retrying', refining: false, reason: 'misfit' },
       null,
     ])
     expect(useAiRigStore.getState().downloadedModel).toBe(true)

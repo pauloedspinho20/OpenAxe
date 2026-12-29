@@ -1,5 +1,6 @@
 import type { Tone3000LibraryEntry } from '../tone3000/library'
 import type { RigBlueprint } from './blueprint'
+import type { DesignStep } from './designProgress'
 
 export type AiModelTier = 'compact' | 'builtin'
 
@@ -62,14 +63,18 @@ export interface AiLoadProgress {
   detail?: string
 }
 
+export type RetryReason = 'unreadable' | 'misfit'
+
 export interface GenerateRigParams {
   prompt: string
   library: readonly Tone3000LibraryEntry[]
   previousBlueprint?: RigBlueprint | null
   signal?: AbortSignal
   onProgress?: (p: AiLoadProgress) => void
-  /** The first reply was unusable and the model is asked again. */
-  onRetry?: () => void
+  /** The model finished writing another block or scene. */
+  onDesignStep?: (step: DesignStep) => void
+  /** The first reply was unusable, or did not fit the grid, and the model is asked again. */
+  onRetry?: (reason: RetryReason) => void
 }
 
 export interface GenerateRigResult {

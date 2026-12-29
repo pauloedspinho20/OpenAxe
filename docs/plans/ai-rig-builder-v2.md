@@ -1,6 +1,6 @@
 # PRD: AI Rig Builder v2
 
-Status: proposal, nothing here is built. Written 2026-12-29 against `feat/effect-factory-presets`
+Status: phases 1 and 2 are built, without the phase 0 benchmark. Written 2026-12-29 against `feat/effect-factory-presets`
 (`0e183f35`). Tracked in
 [#827](https://github.com/pauloedspinho20/OpenAxe/issues/827). Follows the [first version](./ai-rig-preset-generator.md)
 ([#798](https://github.com/pauloedspinho20/OpenAxe/issues/798)), which left parallel rigs out of scope.
@@ -114,7 +114,7 @@ interface BlueprintBlock {
 
 interface BlueprintScene {
   // existing: name, on, levelDb, channels, params
-  paths?: number[] // the paths heard in this scene. Left out: all of them
+  paths?: number[] // the paths heard in this scene. Left out: those with a block in `on`
   presets?: Record<string, string> // block id to preset slug, for this scene only
 }
 
