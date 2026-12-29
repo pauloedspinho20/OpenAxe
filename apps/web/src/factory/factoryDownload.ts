@@ -51,11 +51,15 @@ async function resolvePackModel(ref: FactoryPackModel): Promise<ResolvedModel> {
   }
 }
 
-/** Downloads the whole curated pack, then seeds presets. Never throws for individual model failures. */
+/**
+ * Downloads the whole curated pack, then seeds presets. Never throws for individual model
+ * failures. Aborting throws before the next file and places no presets; the files stay cached.
+ */
 export async function downloadFactoryPack(
   onProgress?: (progress: FactoryDownloadProgress) => void,
   pack: FactoryPack = FACTORY_PACK,
   rigs: readonly FactoryRig[] = FACTORY_RIGS,
+  signal?: AbortSignal,
 ): Promise<FactoryDownloadSummary> {
   const summary: FactoryDownloadSummary = {
     downloaded: 0,
@@ -68,6 +72,7 @@ export async function downloadFactoryPack(
   let done = 0
 
   for (let i = 0; i < pack.models.length; i++) {
+    signal?.throwIfAborted()
     const ref = pack.models[i]!
     onProgress?.({ done, total, name: ref.name })
     try {
@@ -89,6 +94,7 @@ export async function downloadFactoryPack(
     onProgress?.({ done, total, name: ref.name })
   }
 
+  signal?.throwIfAborted()
   summary.placedPresets = await placeRigs(rigs.flatMap((rig) => buildRig(rig, resolved) ?? []))
   return summary
 }

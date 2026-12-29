@@ -22,6 +22,7 @@ import {
   type AccountImportProgress,
   type AccountImportScope,
 } from '../../tone3000/accountImport'
+import { accountImportLoading } from '../../tone3000/importLoading'
 import { NamModelDetails } from '../grid/NamModelDetails/NamModelDetails'
 import { useIsMobile } from '../../hooks/useViewport'
 import {
@@ -107,7 +108,11 @@ export function Tone3000Browser({ target, context, rig = null }: Props) {
   const [detailTone, setDetailTone] = useState<Tone | Tone3000ToneSnapshot | null>(null)
   const [quickDownloadingToneId, setQuickDownloadingToneId] = useState<number | null>(null)
   const [accountScope, setAccountScope] = useState<AccountImportScope>('all')
-  const [accountBusy, setAccountBusy] = useState(false)
+  /** The account import that is running, and whether Cancel was pressed. */
+  const [accountImport, setAccountImport] = useState<{
+    abort: AbortController
+    stopping: boolean
+  } | null>(null)
   const [accountProgress, setAccountProgress] = useState<AccountImportProgress | null>(null)
   const [confirmDeleteGroup, setConfirmDeleteGroup] = useState<LibraryGroup | null>(null)
   const [audioSearchOpen, setAudioSearchOpen] = useState(false)
@@ -336,18 +341,22 @@ export function Tone3000Browser({ target, context, rig = null }: Props) {
   }
 
   const handleAccountImport = async () => {
-    setAccountBusy(true)
     setImportError(null)
     setImportNotice(null)
-    setAccountProgress(null)
+    const abort = new AbortController()
+    setAccountImport({ abort, stopping: false })
     try {
       const result = await importAccountTones({
         scope: accountScope,
-        onProgress: (p) => setAccountProgress(p),
+        onProgress: setAccountProgress,
+        signal: abort.signal,
       })
-      setAccountProgress(null)
       await Tone3000Library.refresh()
-      if (result.tones === 0) {
+      if (abort.signal.aborted) {
+        setImportNotice(
+          `Import stopped: ${result.ok} downloaded, ${result.skipped} already cached.`,
+        )
+      } else if (result.tones === 0) {
         setImportError('No tones found for that scope in your Tone3000 account.')
       } else if (result.failed > 0) {
         setImportError(
@@ -368,9 +377,9 @@ export function Tone3000Browser({ target, context, rig = null }: Props) {
       } else {
         setImportError(`Account import failed: ${message}`)
       }
-      setAccountProgress(null)
     } finally {
-      setAccountBusy(false)
+      setAccountProgress(null)
+      setAccountImport(null)
     }
   }
 
@@ -391,7 +400,6 @@ export function Tone3000Browser({ target, context, rig = null }: Props) {
     setImportNotice(null)
     setDetailTone(null)
     setQuickDownloadingToneId(null)
-    setAccountProgress(null)
     setAudioSearchOpen(false)
     setAudioResult(null)
   }
@@ -504,24 +512,15 @@ export function Tone3000Browser({ target, context, rig = null }: Props) {
           ></HardwareButton>
           <HardwareButton
             variant={isLoaded ? 'accent' : 'default'}
-            disabled={isDownloading || (hasCached && isBrowseOnly)}
+            loading={isDownloading}
+            disabled={hasCached && isBrowseOnly}
             onClick={(e) => {
               e.stopPropagation()
               if (hasCached) void handleQuickLoadFirst(tone)
               else if (browser.pick) void handleQuickUse(tone)
               else void handleQuickDownloadAll(tone)
             }}
-            label={
-              isDownloading
-                ? 'DOWNLOADING'
-                : browser.pick
-                  ? 'USE'
-                  : isLoaded
-                    ? 'LOADED'
-                    : hasCached
-                      ? 'LOAD'
-                      : 'DOWNLOAD'
-            }
+            label={browser.pick ? 'USE' : isLoaded ? 'LOADED' : hasCached ? 'LOAD' : 'DOWNLOAD'}
             title={
               browser.pick
                 ? 'Use this capture'
@@ -547,6 +546,16 @@ export function Tone3000Browser({ target, context, rig = null }: Props) {
       width="min(1040px, 96vw)"
       // Above the dialog that asked for the capture.
       zIndex={browser.pick ? 360 : 300}
+      loading={
+        accountImport &&
+        accountImportLoading(accountProgress, {
+          stopping: accountImport.stopping,
+          onCancel: () => {
+            accountImport.abort.abort()
+            setAccountImport({ ...accountImport, stopping: true })
+          },
+        })
+      }
       mobilePresentation="fullscreen"
       className={styles.dialog}
       headerContent={
@@ -830,7 +839,6 @@ export function Tone3000Browser({ target, context, rig = null }: Props) {
               value={accountScope}
               onChange={(e) => setAccountScope(e.target.value as AccountImportScope)}
               aria-label="Account tones scope"
-              disabled={accountBusy}
             >
               <option value="all">All</option>
               <option value="downloaded">Downloaded</option>
@@ -838,28 +846,14 @@ export function Tone3000Browser({ target, context, rig = null }: Props) {
               <option value="created">My models</option>
             </Select>
             <HardwareButton
-              label={
-                accountProgress
-                  ? `Importing ${accountProgress.currentTone}/${accountProgress.totalTones}`
-                  : 'IMPORT FROM TONE3000'
-              }
-              disabled={accountBusy || auth.status !== 'connected'}
+              label="IMPORT FROM TONE3000"
+              disabled={auth.status !== 'connected'}
               onClick={() => void handleAccountImport()}
             />
-            {auth.status !== 'connected' && !accountBusy && (
+            {auth.status !== 'connected' && (
               <OutlineButton onClick={() => void auth.connect()}>Connect Tone3000</OutlineButton>
             )}
           </div>
-          {accountProgress && (
-            <p className={styles.hint}>
-              {accountProgress.status === 'fetching_models'
-                ? `Fetching models for ${accountProgress.toneTitle}`
-                : accountProgress.status === 'downloading'
-                  ? `Downloading ${accountProgress.toneTitle}`
-                  : `${accountProgress.toneTitle} — ${accountProgress.status}`}{' '}
-              {accountProgress.currentTone}/{accountProgress.totalTones} tones
-            </p>
-          )}
           <div className={styles.filters}>
             <InputField
               type="text"

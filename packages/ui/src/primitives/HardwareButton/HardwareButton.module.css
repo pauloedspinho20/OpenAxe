@@ -151,12 +151,22 @@
 /* See-through rather than hidden, so the label keeps its width and still names the button. */
 .loading > :not(.spinner) {
   opacity: 0;
+  transition: opacity 0s 200ms;
 }
 
 .spinner {
   position: absolute;
   inset: 0;
-  margin: auto;
+  display: grid;
+  place-items: center;
+  transition: opacity 0s 200ms;
+}
+
+/* Work that is over within 200 ms shows no spinner at all, so quick actions don't flicker. */
+@starting-style {
+  .spinner {
+    opacity: 0;
+  }
 }
 
 .button:focus-visible {

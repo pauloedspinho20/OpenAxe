@@ -216,7 +216,7 @@ describe('NamModelDetails', () => {
       await screen.findByText('GA-9 Vol2 EdgeOfBreakup VeryLongModelFilenameWithoutSpaces'),
     ).toBeInTheDocument()
     expect(screen.getByText('standard · A2')).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Download' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: /^Download GA-9/ })).toBeInTheDocument()
   })
 
   describe('Load', () => {

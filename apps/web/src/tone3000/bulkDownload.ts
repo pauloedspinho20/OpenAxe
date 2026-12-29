@@ -23,6 +23,8 @@ export interface BulkDownloadOptions {
   models: Tone3000Model[]
   slot: Tone3000Slot
   onProgress?: (progress: BulkDownloadProgress) => void
+  /** Stops before the next file. */
+  signal?: AbortSignal | undefined
 }
 
 const RATE_LIMIT_DELAY_MS = 610
@@ -39,13 +41,14 @@ function delay(ms: number): Promise<void> {
 export async function bulkDownloadToneModels(
   options: BulkDownloadOptions,
 ): Promise<BulkDownloadResult> {
-  const { tone, models, slot, onProgress } = options
+  const { tone, models, slot, onProgress, signal } = options
   let ok = 0
   let skipped = 0
   let failed = 0
   const errors: string[] = []
 
   for (let i = 0; i < models.length; i++) {
+    if (signal?.aborted) break
     const model = models[i]!
     const id = toneAssetId(slot, model.id)
     const progressBase = {
@@ -75,7 +78,7 @@ export async function bulkDownloadToneModels(
       onProgress?.({ ...progressBase, status: 'failed' })
     }
 
-    if (i < models.length - 1) {
+    if (i < models.length - 1 && !signal?.aborted) {
       await delay(RATE_LIMIT_DELAY_MS)
     }
   }

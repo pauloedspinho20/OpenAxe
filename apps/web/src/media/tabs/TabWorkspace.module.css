@@ -2018,12 +2018,6 @@ fieldset.printGrid {
   background: none;
 }
 
-.videoProgress {
-  flex: 1;
-  min-width: 120px;
-  accent-color: var(--state-on);
-}
-
 /* Read-only scale / chord marks on the neck (issue #519). */
 .fretDot.fretDotScale,
 .fretDot.fretDotRoot {

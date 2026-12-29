@@ -163,6 +163,10 @@
   margin: 0;
 }
 
+.statusText {
+  margin-inline-end: auto;
+}
+
 .statusRow {
   display: flex;
   align-items: center;

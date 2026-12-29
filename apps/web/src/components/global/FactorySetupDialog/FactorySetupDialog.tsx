@@ -1,8 +1,12 @@
 import { useRef, useState } from 'react'
-import { Dialog, HardwareButton, OutlineButton, Select } from '@openaxe/ui'
+import { Dialog, HardwareButton, OutlineButton, Select, type LoadingStateProps } from '@openaxe/ui'
 import { useTone3000Auth } from '../../../tone3000/authStore'
 import { Tone3000Library } from '../../../tone3000/library'
-import { downloadFactoryPack, type FactoryDownloadSummary } from '../../../factory/factoryDownload'
+import {
+  downloadFactoryPack,
+  type FactoryDownloadProgress,
+  type FactoryDownloadSummary,
+} from '../../../factory/factoryDownload'
 import { FACTORY_PACK } from '../../../factory/factoryPack'
 import { STARTER_RIGS, starterRigContents } from '../../../factory/factoryRigs'
 import {
@@ -11,6 +15,11 @@ import {
   type AccountImportResult,
   type AccountImportScope,
 } from '../../../tone3000/accountImport'
+import {
+  accountImportCount,
+  describeAccountImport,
+  factoryDownloadLoading,
+} from '../../../tone3000/importLoading'
 import {
   installOfflineFactorySetup,
   refreshBanks,
@@ -51,7 +60,14 @@ export function FactorySetupDialog({ open, onDone }: FactorySetupDialogProps) {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [needsConnect, setNeedsConnect] = useState(false)
-  const [progress, setProgress] = useState<{ done: number; total: number } | null>(null)
+  const [progress, setProgress] = useState<FactoryDownloadProgress | null>(null)
+  /** The starter rig download that is running, and whether Cancel was pressed. */
+  const [download, setDownload] = useState<{ abort: AbortController; stopping: boolean } | null>(
+    null,
+  )
+  const [stopped, setStopped] = useState(false)
+  /** Restoring a backup. */
+  const [restoring, setRestoring] = useState<LoadingStateProps | null>(null)
   const [summary, setSummary] = useState<FactoryDownloadSummary | null>(null)
   const fileInputRef = useRef<HTMLInputElement>(null)
   const [step, setStep] = useState<'choose' | 'review'>('choose')
@@ -82,9 +98,11 @@ export function FactorySetupDialog({ open, onDone }: FactorySetupDialogProps) {
     setError(null)
     setNeedsConnect(false)
     setSummary(null)
+    setStopped(false)
+    const abort = new AbortController()
+    setDownload({ abort, stopping: false })
     try {
-      const result = await downloadFactoryPack((p) => setProgress({ done: p.done, total: p.total }))
-      setProgress(null)
+      const result = await downloadFactoryPack(setProgress, undefined, undefined, abort.signal)
       setSummary(result)
       // Auto-close when every model landed; otherwise keep the dialog open so
       // the failures can be seen and retried.
@@ -95,13 +113,18 @@ export function FactorySetupDialog({ open, onDone }: FactorySetupDialogProps) {
       }
     } catch (err) {
       const message = err instanceof Error ? err.message : String(err)
-      if (message === NOT_AUTHENTICATED) {
+      if (abort.signal.aborted) {
+        setStopped(true)
+      } else if (message === NOT_AUTHENTICATED) {
         setNeedsConnect(true)
         setError('Downloading the factory pack needs a Tone3000 account connection.')
       } else {
         setError(`Factory pack download failed: ${message}`)
       }
       setBusy(false)
+    } finally {
+      setProgress(null)
+      setDownload(null)
     }
   }
 
@@ -140,9 +163,18 @@ export function FactorySetupDialog({ open, onDone }: FactorySetupDialogProps) {
   const handleImportFile = async (file: File) => {
     setBusy(true)
     setError(null)
+    setRestoring({ message: 'Reading the backup' })
     try {
       const bundle = await readDataBundleFromFile(file)
-      await importDataBundle(bundle)
+      setRestoring({ message: 'Restoring your session' })
+      await importDataBundle(bundle, (done, total) =>
+        setRestoring({
+          message: 'Restoring your amps, cabs and pedals',
+          detail: `${done} of ${total} files`,
+          progress: done / total,
+        }),
+      )
+      setRestoring({ message: 'Loading your presets' })
       // Restore the in-memory stores the backup just replaced, without reloading.
       await refreshBanks()
       await Tone3000Library.refresh()
@@ -152,6 +184,8 @@ export function FactorySetupDialog({ open, onDone }: FactorySetupDialogProps) {
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err))
       setBusy(false)
+    } finally {
+      setRestoring(null)
     }
   }
 
@@ -206,6 +240,17 @@ export function FactorySetupDialog({ open, onDone }: FactorySetupDialogProps) {
       onClose={() => {}}
       width={step === 'choose' ? 'min(860px, 94vw)' : 'min(560px, 94vw)'}
       zIndex={120}
+      loading={
+        download
+          ? factoryDownloadLoading(progress, {
+              stopping: download.stopping,
+              onCancel: () => {
+                download.abort.abort()
+                setDownload({ ...download, stopping: true })
+              },
+            })
+          : restoring
+      }
       mobilePresentation="sheet"
     >
       <div className={styles.content}>
@@ -300,25 +345,16 @@ export function FactorySetupDialog({ open, onDone }: FactorySetupDialogProps) {
                       <option value="created">My models</option>
                     </Select>
                     <HardwareButton
-                      label={
-                        accountProgress
-                          ? `Importing ${accountProgress.currentTone}/${accountProgress.totalTones}`
-                          : 'Import from account'
-                      }
+                      label="Import from account"
                       onClick={() => void handleAccountImport()}
-                      disabled={accountBusy}
+                      loading={accountBusy}
                     />
                   </div>
                 )}
-                {accountProgress && (
+                {accountBusy && (
                   <p className={styles.hint} role="status">
-                    {accountProgress.status === 'fetching_models'
-                      ? `Fetching models for ${accountProgress.toneTitle}`
-                      : accountProgress.status === 'downloading'
-                        ? `Downloading ${accountProgress.toneTitle}`
-                        : `${accountProgress.toneTitle} — ${accountProgress.status}`}
-                    {' — '}
-                    {accountProgress.currentTone}/{accountProgress.totalTones} tones
+                    {describeAccountImport(accountProgress)}
+                    {accountProgress && `. ${accountImportCount(accountProgress)}`}
                   </p>
                 )}
                 {accountSummary && !accountProgress && (
@@ -368,11 +404,7 @@ export function FactorySetupDialog({ open, onDone }: FactorySetupDialogProps) {
                 />
               ) : (
                 <HardwareButton
-                  label={
-                    progress
-                      ? `Downloading ${progress.done}/${progress.total}`
-                      : `Download ${FACTORY_PACK.models.length} models`
-                  }
+                  label={`Download ${FACTORY_PACK.models.length} models`}
                   onClick={() => void handleDownload()}
                   disabled={busy || packEmpty}
                 />
@@ -387,9 +419,9 @@ export function FactorySetupDialog({ open, onDone }: FactorySetupDialogProps) {
                 disabled={busy}
               />
             </div>
-            {progress && (
-              <p className={styles.hint} role="status" aria-live="polite">
-                Downloading {progress.done}/{progress.total}
+            {stopped && (
+              <p className={styles.hint} role="status">
+                Download stopped. The files that finished are kept, so the next download skips them.
               </p>
             )}
             {needsConnect && (
