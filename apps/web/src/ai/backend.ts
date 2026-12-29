@@ -1,7 +1,7 @@
 import type { Tone3000LibraryEntry } from '../tone3000/library'
 import type { RigBlueprint } from './blueprint'
 
-export type AiModelTier = 'compact' | 'quality' | 'builtin'
+export type AiModelTier = 'compact' | 'builtin'
 
 export interface AiModelOption {
   tier: AiModelTier
@@ -24,16 +24,18 @@ export const AI_MODEL_OPTIONS: readonly AiModelOption[] = [
     license: 'Apache-2.0',
     description: 'Fast download and quick generation on integrated GPUs and laptops.',
   },
-  {
-    tier: 'quality',
-    modelId: 'Qwen2.5-3B-Instruct-q4f16_1-MLC',
-    label: 'Quality (Qwen 2.5 3B)',
-    sizeLabel: '~1.9 GB',
-    vramHint: '6 GB+ GPU',
-    license: 'Apache-2.0',
-    description: 'Better multi-scene reasoning and broader amp/pedal knowledge.',
-  },
 ]
+
+/**
+ * A model the builder no longer offers: Qwen 2.5 3B is under the Qwen Research
+ * License, which only allows non-commercial use. Kept so that a copy downloaded
+ * by an earlier version can still be found and deleted from Settings.
+ */
+export const RETIRED_AI_MODEL = {
+  modelId: 'Qwen2.5-3B-Instruct-q4f16_1-MLC',
+  label: 'Qwen 2.5 3B, no longer used',
+  sizeLabel: '~1.9 GB',
+} as const
 
 export const BUILTIN_AI_OPTION: AiModelOption = {
   tier: 'builtin',

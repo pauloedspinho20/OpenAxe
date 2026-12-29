@@ -142,7 +142,7 @@ Tube Screamer captures, sets Scene 1 (`on: ['ts', 'amp']`) and Scene 2 (`on: ['t
 - **Model tiers (all Apache-2.0 / MIT weights, downloaded on-demand and cached in browser Cache/IDB):**
   - _Compact (~1.0 GB, default):_ `Qwen2.5-1.5B-Instruct-q4f16_1-MLC` (or best 1.5B–2B MLC model
     validated in Phase 0).
-  - _Quality (~1.9 GB, optional):_ `Qwen2.5-3B-Instruct-q4f16_1-MLC` for users with ≥ 6 GB VRAM who
+  - _Quality (removed 2026-12-29: its license is non-commercial, not Apache-2.0):_ `Qwen2.5-3B-Instruct-q4f16_1-MLC` for users with ≥ 6 GB VRAM who
     want richer genre/gear knowledge and multi-scene reasoning.
 - **Never bundle weights** in the web build or native installers. Show exact download size, license,
   and cache status before the first download, and provide a one-click **Delete cached model** button.

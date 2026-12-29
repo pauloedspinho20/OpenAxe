@@ -136,4 +136,26 @@ describe('useAiRigStore', () => {
     await useAiRigStore.getState().deleteCachedModel('compact')
     expect(mock.clearCacheSpy).toHaveBeenCalledWith('Qwen2.5-1.5B-Instruct-q4f16_1-MLC')
   })
+
+  it('finds and deletes the retired 3B model an earlier version downloaded', async () => {
+    const retired = 'Qwen2.5-3B-Instruct-q4f16_1-MLC'
+    const cached = new Set([retired])
+    mock.isCached = vi.fn(async (id: string) => cached.has(id))
+    mock.clearCacheSpy.mockImplementation(async (id: string) => void cached.delete(id))
+
+    await useAiRigStore.getState().refreshCacheStatus()
+    expect(useAiRigStore.getState().retiredModelCached).toBe(true)
+
+    await useAiRigStore.getState().deleteRetiredModel()
+    expect(mock.clearCacheSpy).toHaveBeenCalledWith(retired)
+    expect(useAiRigStore.getState().retiredModelCached).toBe(false)
+  })
+
+  it('falls back to the compact model when the retired one was the saved choice', async () => {
+    localStorage.setItem('openaxe:ai:modelTier', 'quality')
+    vi.resetModules()
+    const fresh = await import('./aiStore')
+    expect(fresh.useAiRigStore.getState().tier).toBe('compact')
+    localStorage.removeItem('openaxe:ai:modelTier')
+  })
 })
