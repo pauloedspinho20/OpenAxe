@@ -9,10 +9,15 @@
 # runs (like actions/cache in CI). node_modules is NOT shared with the macOS
 # host — pnpm installs natively inside the container, avoiding the
 # wrong-architecture native-binding trap scripts/setup.mjs repairs on Mac.
+#
+# The container runs as a non-root user. The `:nonroot` tag and the
+# `openaxe-ci-user-*` volumes are named apart from the earlier root ones
+# (`openaxe-ci-linux:latest`, `openaxe-ci-nm*`, `-ccache`, `-playwright`), whose
+# files this user can't write. Those can be deleted.
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
-IMAGE="${OPENAXE_CI_IMAGE:-openaxe-ci-linux}"
+IMAGE="${OPENAXE_CI_IMAGE:-openaxe-ci-linux:nonroot}"
 # CI runners are x86_64; on Apple Silicon this emulates (slower) but matches.
 PLATFORM="${OPENAXE_CI_PLATFORM:-linux/amd64}"
 # The seqlock stress test (vst3_monitor_tap) deadlocks under Rosetta emulation
@@ -35,24 +40,18 @@ else
   docker build --platform "$PLATFORM" -t "$IMAGE" "$ROOT/docker/ci-linux"
 fi
 
-# System deps for Playwright chromium (cheap when already installed).
-docker run --rm --platform "$PLATFORM" \
-  -v openaxe-ci-playwright:/root/.cache/ms-playwright \
-  "$IMAGE" bash -lc \
-  "pnpm --filter @openaxe/web exec playwright install-deps chromium >/dev/null 2>&1 || true" || true
-
 docker run --rm --platform "$PLATFORM" \
   -v "$ROOT:/work" \
-  -v openaxe-ci-ccache:/root/.cache/ccache \
-  -v openaxe-ci-playwright:/root/.cache/ms-playwright \
+  -v openaxe-ci-user-ccache:/home/ubuntu/.cache/ccache \
+  -v openaxe-ci-user-playwright:/home/ubuntu/.cache/ms-playwright \
   `# node_modules overlays: the container gets its own Linux pnpm install` \
   `# without clobbering the macOS host's native bindings (see setup.mjs).` \
-  -v openaxe-ci-nm:/work/node_modules \
-  -v openaxe-ci-nm-web:/work/apps/web/node_modules \
-  -v openaxe-ci-nm-desktop:/work/apps/desktop/node_modules \
-  -v openaxe-ci-nm-landing:/work/apps/landing/node_modules \
-  -v openaxe-ci-nm-ui:/work/packages/ui/node_modules \
-  -e CCACHE_DIR=/root/.cache/ccache \
-  -e PLAYWRIGHT_BROWSERS_PATH=/root/.cache/ms-playwright \
+  -v openaxe-ci-user-nm:/work/node_modules \
+  -v openaxe-ci-user-nm-web:/work/apps/web/node_modules \
+  -v openaxe-ci-user-nm-desktop:/work/apps/desktop/node_modules \
+  -v openaxe-ci-user-nm-landing:/work/apps/landing/node_modules \
+  -v openaxe-ci-user-nm-ui:/work/packages/ui/node_modules \
+  -e CCACHE_DIR=/home/ubuntu/.cache/ccache \
+  -e PLAYWRIGHT_BROWSERS_PATH=/home/ubuntu/.cache/ms-playwright \
   -e OPENAXE_CI_SKIP_MONITOR_TAP="$SKIP_MONITOR_TAP" \
   "$IMAGE" node scripts/ci-local.mjs "$@"

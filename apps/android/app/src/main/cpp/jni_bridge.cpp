@@ -4,6 +4,7 @@
 
 #include <cstdlib>
 #include <exception>
+#include <mutex>
 #include <string>
 #include <vector>
 
@@ -32,6 +33,7 @@ StudioBridge& Bridge() {
 }
 
 std::string FromString(JNIEnv* env, jstring value) {
+  if (value == nullptr) return {};
   const char* chars = env->GetStringUTFChars(value, nullptr);
   if (chars == nullptr) return {};
   std::string result(chars);
@@ -44,10 +46,15 @@ std::string FromString(JNIEnv* env, jstring value) {
 extern "C" JNIEXPORT void JNICALL
 Java_com_openaxe_android_NativeBridge_setDirs(JNIEnv* env, jobject, jstring files, jstring cache) {
   // Android sets neither; the shared storage code looks for its folder here.
-  const std::string home = FromString(env, files);
-  setenv("HOME", home.c_str(), 1);
-  setenv("XDG_DATA_HOME", home.c_str(), 1);
-  setenv("TMPDIR", FromString(env, cache).c_str(), 1);
+  // Once per process: a new activity calls this again while the bridge's threads
+  // may be in getenv, and setenv is not safe against that.
+  static std::once_flag once;
+  std::call_once(once, [&] {
+    const std::string home = FromString(env, files);
+    setenv("HOME", home.c_str(), 1);
+    setenv("XDG_DATA_HOME", home.c_str(), 1);
+    setenv("TMPDIR", FromString(env, cache).c_str(), 1);
+  });
 }
 
 extern "C" JNIEXPORT jobjectArray JNICALL
@@ -66,6 +73,7 @@ Java_com_openaxe_android_NativeBridge_methodNames(JNIEnv* env, jobject) {
 
 extern "C" JNIEXPORT jbyteArray JNICALL
 Java_com_openaxe_android_NativeBridge_call(JNIEnv* env, jobject, jstring method, jbyteArray args) {
+  if (args == nullptr) return nullptr;
   std::string request(static_cast<size_t>(env->GetArrayLength(args)), '\0');
   env->GetByteArrayRegion(args, 0, static_cast<jsize>(request.size()),
                           reinterpret_cast<jbyte*>(request.data()));
@@ -75,6 +83,9 @@ Java_com_openaxe_android_NativeBridge_call(JNIEnv* env, jobject, jstring method,
   } catch (const std::exception& e) {
     // A C++ exception must not cross into the JVM.
     openaxe_desktop::WriteLog(std::string("bridge call failed: ") + e.what());
+    result = R"({"ok":false,"error":"internal error"})";
+  } catch (...) {
+    openaxe_desktop::WriteLog("bridge call failed: unknown exception");
     result = R"({"ok":false,"error":"internal error"})";
   }
   jbyteArray bytes = env->NewByteArray(static_cast<jsize>(result.size()));
@@ -122,6 +133,8 @@ Java_com_openaxe_android_NativeBridge_setAudioDevices(JNIEnv* env, jobject, jbyt
     openaxe_desktop::SetAndroidAudioDevices(std::move(devices));
   } catch (const std::exception& e) {
     openaxe_desktop::WriteLog(std::string("setAudioDevices failed: ") + e.what());
+  } catch (...) {
+    openaxe_desktop::WriteLog("setAudioDevices failed: unknown exception");
   }
 }
 
