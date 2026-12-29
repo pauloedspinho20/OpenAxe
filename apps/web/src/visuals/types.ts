@@ -19,7 +19,7 @@
 import type { WebGPURenderer } from 'three/webgpu'
 
 import type { AudioFeatures, FeatureId } from './audio/features'
-import type { MotionFeatureId, MotionFrame, VisionTask } from '../motion/types'
+import type { MotionFeatureId, MotionFrame } from '../motion/types'
 
 interface ParamBase {
   /** Stable id, used in persistence and MIDI bindings. Never rename a shipped key. */
@@ -122,12 +122,31 @@ export interface SceneContext {
 }
 
 export interface ScenePointerEvent {
-  readonly type: 'down' | 'move' | 'up'
+  /** `leave`: the pointer left the canvas, for scenes that follow it without a press. */
+  readonly type: 'down' | 'move' | 'up' | 'leave'
   readonly id: number
   /** CSS pixels relative to the canvas. */
   readonly x: number
   readonly y: number
 }
+
+/**
+ * What dragging does in a scene, so playing can do the same (engine/AudioPointer.ts):
+ * `turn` spins an object, `sway` moves the camera or picture and comes back,
+ * `stir` follows the pointer around the canvas.
+ */
+export type AudioGesture = 'turn' | 'sway' | 'stir'
+
+/** What a scene is made of, for the list's filter. */
+export const SCENE_KINDS = [
+  { id: 'glass', label: 'Glass and solids' },
+  { id: 'fluid', label: 'Fluids and smoke' },
+  { id: 'fractal', label: 'Fractals and tunnels' },
+  { id: 'nature', label: 'Nature and space' },
+  { id: 'energy', label: 'Energy and light' },
+] as const
+
+export type SceneKind = (typeof SCENE_KINDS)[number]['id']
 
 export interface SceneInstance {
   /** Advance and render one frame (the scene calls the renderer itself). */
@@ -149,12 +168,13 @@ export interface SceneDefinition {
   readonly id: string
   readonly name: string
   readonly description?: string
-  readonly credit?: SceneCredit
+  readonly kind: SceneKind
+  readonly credit: SceneCredit
+  /** Leave out when the scene has no pointer input, or already plays it from the audio itself. */
+  readonly audioGesture?: AudioGesture
   readonly params: readonly SceneParam[]
   /** The tuned starting routes; users can edit, disable or reset them. */
   readonly modulations: readonly Modulation[]
-  /** Vision models a scene needs to draw `frame.motion.landmarks`. */
-  readonly motionTasks?: readonly VisionTask[]
   readonly load: () => Promise<SceneModule>
 }
 

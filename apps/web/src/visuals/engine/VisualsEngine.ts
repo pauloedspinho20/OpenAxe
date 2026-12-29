@@ -17,6 +17,7 @@ import {
 } from '../audio/FeatureEngine'
 import type { AudioFeatures } from '../audio/features'
 import { Modulator } from '../modulation'
+import { AudioPointer, type AudioPointerSettings } from './AudioPointer'
 import { DisplayRateTracker } from './displayRate'
 import type {
   Modulation,
@@ -63,6 +64,7 @@ export class VisualsEngine {
   private readonly featureEngine = new FeatureEngine()
   private readonly modulator = new Modulator()
   private readonly modulated: ParamValues = {}
+  private readonly audioPointer = new AudioPointer((e) => this.scene?.pointer?.(e))
 
   private renderer: WebGPURenderer | null = null
   private scene: SceneInstance | null = null
@@ -180,6 +182,7 @@ export class VisualsEngine {
       if (this.def?.id !== def.id) this.modulator.reset()
       this.def = def
       this.scene = instance
+      this.audioPointer.reset()
       this.sceneTime = 0
       this.setStatus({ kind: 'running', sceneId: def.id })
     } catch (error) {
@@ -206,6 +209,10 @@ export class VisualsEngine {
 
   setAnalysis(settings: FeatureSettings) {
     this.analysis = settings
+  }
+
+  setAudioPointer(settings: AudioPointerSettings) {
+    this.audioPointer.setSettings(settings)
   }
 
   setTaps(taps: EngineTaps) {
@@ -254,6 +261,7 @@ export class VisualsEngine {
   }
 
   pointer(ev: ScenePointerEvent) {
+    this.audioPointer.real(ev, this.def?.audioGesture)
     this.scene?.pointer?.(ev)
   }
 
@@ -333,6 +341,13 @@ export class VisualsEngine {
       motion,
     )
     try {
+      this.audioPointer.update(
+        dt,
+        this.features,
+        def.audioGesture,
+        { width: this.canvas.clientWidth, height: this.canvas.clientHeight },
+        this.modulated.paused === true,
+      )
       scene.update({
         dt,
         time: this.sceneTime,

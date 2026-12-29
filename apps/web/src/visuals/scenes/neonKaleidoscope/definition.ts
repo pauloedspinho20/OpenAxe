@@ -61,6 +61,17 @@ const params: readonly SceneParam[] = [
     step: 0.01,
     default: 0.45,
   },
+  {
+    key: 'mirrors',
+    label: 'Mirrors',
+    group: 'Geometry',
+    type: 'number',
+    min: 0,
+    max: 16,
+    step: 1,
+    default: 0,
+    description: 'Mirrored slices around the centre, from 2 up. 0 keeps the plain folds.',
+  },
 
   {
     key: 'timeScale',
@@ -118,6 +129,32 @@ const params: readonly SceneParam[] = [
   },
 
   {
+    key: 'palette',
+    label: 'Palette',
+    group: 'Material',
+    type: 'select',
+    default: 'neon',
+    options: [
+      { value: 'neon', label: 'Neon blue' },
+      { value: 'sunset', label: 'Sunset' },
+      { value: 'emerald', label: 'Emerald' },
+      { value: 'candy', label: 'Candy' },
+      { value: 'gold', label: 'Gold' },
+      { value: 'rainbow', label: 'Rainbow' },
+    ],
+  },
+  {
+    key: 'glow',
+    label: 'Glow',
+    group: 'Material',
+    type: 'number',
+    min: 0,
+    max: 2,
+    step: 0.01,
+    default: 0,
+    description: 'Soft light around the bands.',
+  },
+  {
     key: 'bandFrequency',
     label: 'Band frequency',
     group: 'Material',
@@ -167,6 +204,38 @@ const params: readonly SceneParam[] = [
     step: 0.01,
     default: 1,
   },
+  {
+    key: 'centreX',
+    label: 'Centre X',
+    group: 'Camera',
+    type: 'number',
+    min: -1.5,
+    max: 1.5,
+    step: 0.01,
+    default: 0,
+  },
+  {
+    key: 'centreY',
+    label: 'Centre Y',
+    group: 'Camera',
+    type: 'number',
+    min: -1,
+    max: 1,
+    step: 0.01,
+    default: 0,
+  },
+  {
+    key: 'dragSensitivity',
+    label: 'Drag sensitivity',
+    group: 'Camera',
+    type: 'number',
+    min: 0.1,
+    max: 3,
+    step: 0.05,
+    default: 1,
+    description: 'How far dragging, or playing, moves the centre.',
+  },
+  { key: 'resetView', label: 'Reset view', group: 'Camera', type: 'action' },
 ]
 
 const mod = (
@@ -184,7 +253,7 @@ const modulations: readonly Modulation[] = [
   mod('width-vol', 'lightWidth', 'volume', 0.2, 'ease'),
   mod('bright-vol', 'brightness', 'volume', 0.15, 'ease'),
   // Attacks flash the bands.
-  mod('width-onset', 'lightWidth', 'onset', 0.15, 'expo'),
+  mod('width-onset', 'lightWidth', 'onset', 0.15, 'ease'),
   // Bass breathes the shapes; treble tightens the bands.
   mod('radius-low', 'formRadius', 'bandLow', 0.08, 'ease', 0.02, 0.25),
   mod('freq-high', 'bandFrequency', 'bandHigh', 0.1, 'ease'),
@@ -200,6 +269,8 @@ export const neonKaleidoscope: SceneDefinition = {
   id: 'neon-kaleidoscope',
   name: 'Neon Kaleidoscope',
   description: 'Recursive neon geometry that folds in on itself and pulses with your playing.',
+  kind: 'fractal',
+  audioGesture: 'sway',
   credit: {
     author: 'Sabo Sugi',
     url: 'https://codepen.io/sabosugi/pen/01a02f92-c5a4-7680-9919-88d6778ba369',

@@ -297,8 +297,8 @@ const mod = (
 const modulations: readonly Modulation[] = [
   mod('scat-vol', 'scattering', 'volume', 0.28, 'ease'),
   mod('rays-vol', 'rays', 'volume', 0.3, 'ease'),
-  mod('rays-onset', 'rays', 'onset', 0.35, 'expo'),
-  mod('lift-onset', 'lift', 'onset', 0.42, 'expo'),
+  mod('rays-onset', 'rays', 'onset', 0.35, 'ease'),
+  mod('lift-onset', 'lift', 'onset', 0.42, 'ease'),
   mod('density-low', 'density', 'bandLow', 0.22, 'ease', 0.03, 0.25),
   mod('swirl-lowmid', 'swirl', 'bandLowMid', 0.3, 'ease', 0.05, 0.3),
   mod('wind-sustain', 'wind', 'sustain', 0.28, 'linear'),
@@ -313,6 +313,8 @@ export const cloudLab: SceneDefinition = {
   name: 'Cloud Lab',
   description:
     'Real-time volumetric cloud renderer with eight seeded formations, seven atmospheric lighting rigs and crepuscular light shafts.',
+  kind: 'nature',
+  audioGesture: 'sway',
   credit: {
     author: 'Lovis Odin',
     url: 'https://github.com/lovisdotio/cloud-lab',

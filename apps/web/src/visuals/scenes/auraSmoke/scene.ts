@@ -404,7 +404,8 @@ class AuraSmoke implements SceneInstance {
   }
 
   pointer(e: ScenePointerEvent) {
-    if (e.type === 'up') return
+    if (e.type === 'leave') this.hover.leave()
+    if (e.type === 'up' || e.type === 'leave') return
     const entering = !this.hover.inside
     this.hover.move(e.x, e.y)
     if (!entering) return

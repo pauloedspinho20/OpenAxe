@@ -68,6 +68,133 @@ function rotateColorHue(src: THREE.Color, turns: number, out: THREE.Color): THRE
   return out
 }
 
+type Rgb = readonly [number, number, number]
+interface Palette {
+  /** Tidal's three streams: each bead row lies between two colours. */
+  readonly streams: readonly [readonly [Rgb, Rgb], readonly [Rgb, Rgb], readonly [Rgb, Rgb]]
+  /** Afterglow: filament tips in the dark, their two crest colours and the strands. */
+  readonly deep: Rgb
+  readonly tip: Rgb
+  readonly crest: Rgb
+  readonly crestHot: Rgb
+  readonly strand: Rgb
+}
+
+const PALETTES: Record<string, Palette> = {
+  original: {
+    streams: [
+      [
+        [1, 0.13, 0.032],
+        [1, 0.67, 0.032],
+      ],
+      [
+        [0.012, 0.36, 1],
+        [0.012, 0.94, 1],
+      ],
+      [
+        [0.66, 0.22, 0.95],
+        [0.66, 0.22, 0.95],
+      ],
+    ],
+    deep: [0.057, 0.09, 0.7],
+    tip: [0.012, 0.67, 0.89],
+    crest: [1, 0.185, 0.016],
+    crestHot: [1, 0.68, 0.29],
+    strand: [0.047, 0.63, 1],
+  },
+  ocean: {
+    streams: [
+      [
+        [0.02, 0.75, 0.6],
+        [0.25, 1, 0.75],
+      ],
+      [
+        [0.01, 0.12, 0.9],
+        [0.02, 0.45, 1],
+      ],
+      [
+        [0.4, 0.8, 1],
+        [0.75, 0.95, 1],
+      ],
+    ],
+    deep: [0.01, 0.05, 0.5],
+    tip: [0.01, 0.35, 0.9],
+    crest: [0.02, 0.8, 0.55],
+    crestHot: [0.5, 1, 0.85],
+    strand: [0.02, 0.4, 1],
+  },
+  rose: {
+    streams: [
+      [
+        [1, 0.05, 0.25],
+        [1, 0.35, 0.45],
+      ],
+      [
+        [0.45, 0.04, 0.9],
+        [0.85, 0.12, 1],
+      ],
+      [
+        [1, 0.62, 0.35],
+        [1, 0.8, 0.55],
+      ],
+    ],
+    deep: [0.2, 0.02, 0.45],
+    tip: [0.7, 0.05, 0.75],
+    crest: [1, 0.08, 0.22],
+    crestHot: [1, 0.6, 0.5],
+    strand: [0.75, 0.1, 0.9],
+  },
+  forest: {
+    streams: [
+      [
+        [0.3, 0.9, 0.03],
+        [0.85, 1, 0.08],
+      ],
+      [
+        [0.01, 0.45, 0.12],
+        [0.02, 0.9, 0.4],
+      ],
+      [
+        [1, 0.55, 0.06],
+        [1, 0.75, 0.2],
+      ],
+    ],
+    deep: [0.01, 0.16, 0.08],
+    tip: [0.03, 0.7, 0.25],
+    crest: [0.6, 0.85, 0.03],
+    crestHot: [1, 0.95, 0.4],
+    strand: [0.05, 0.7, 0.3],
+  },
+  mono: {
+    streams: [
+      [
+        [0.9, 0.86, 0.8],
+        [1, 0.97, 0.92],
+      ],
+      [
+        [0.45, 0.55, 0.7],
+        [0.75, 0.85, 1],
+      ],
+      [
+        [0.6, 0.6, 0.6],
+        [0.6, 0.6, 0.6],
+      ],
+    ],
+    deep: [0.12, 0.14, 0.18],
+    tip: [0.45, 0.52, 0.6],
+    crest: [0.85, 0.8, 0.72],
+    crestHot: [1, 0.97, 0.9],
+    strand: [0.5, 0.58, 0.7],
+  },
+}
+
+interface TidalRow {
+  branch: number
+  /** 0..1 between the stream's two colours. */
+  tone: number
+  color: THREE.Color
+}
+
 interface TidalBead {
   branch: number
   width: number
@@ -229,6 +356,7 @@ class CinematicDofScene implements SceneInstance {
 
   // Tidal state
   private beads: TidalBead[] = []
+  private readonly rows: TidalRow[] = []
   private tidalMesh: THREE.InstancedMesh | null = null
   private tidalGeo: THREE.BufferGeometry | null = null
   private tidalMat: THREE.Material | null = null
@@ -244,6 +372,14 @@ class CinematicDofScene implements SceneInstance {
   private readonly agWaveU = uniform(1)
   private readonly agPulseU = uniform(1)
   private readonly agHueU = uniform(0)
+  private readonly agDeepU = uniform(new THREE.Color())
+  private readonly agTipU = uniform(new THREE.Color())
+  private readonly agCrestU = uniform(new THREE.Color())
+  private readonly agCrestHotU = uniform(new THREE.Color())
+  private readonly agStrandU = uniform(new THREE.Color())
+  private readonly dustWarm = new THREE.Color()
+  private readonly dustCool = new THREE.Color()
+  private palette: Palette | null = null
 
   private readonly tmpMat = new THREE.Matrix4()
   private readonly tmpCol = new THREE.Color()
@@ -323,12 +459,8 @@ class CinematicDofScene implements SceneInstance {
       for (let row = 0; row < rows; row++) {
         const width = row / (rows - 1) - 0.5
         const offset = rand()
-        const color =
-          branch === 0
-            ? new THREE.Color(1, 0.13 + 0.54 * rand(), 0.032)
-            : branch === 1
-              ? new THREE.Color(0.012, 0.36 + 0.58 * rand(), 1)
-              : new THREE.Color(0.66, 0.22, 0.95)
+        const color = new THREE.Color()
+        this.rows.push({ branch, tone: branch < 2 ? rand() : 0, color })
         for (let j = 0; j < 110; j++) {
           const star = rand() > 0.972
           const gain = (star ? 26 : 0.45 + rand() ** 6 * 8) * branchGain
@@ -365,12 +497,9 @@ class CinematicDofScene implements SceneInstance {
     const roots: number[] = []
     const shape: number[] = []
     const gains: number[] = []
-    const colorA: number[] = []
+    const tipMix: number[] = []
     const pose = 0.266
     const a = TAU * pose
-    const tint = new THREE.Color()
-    const teal = new THREE.Color(0.012, 0.67, 0.89)
-    const indigo = new THREE.Color(0.057, 0.09, 0.7)
 
     for (let i = 0; i < n; i++) {
       const x = (((i % nx) + 0.16 + 0.68 * rand()) / nx - 0.5) * 2.87
@@ -391,8 +520,7 @@ class CinematicDofScene implements SceneInstance {
       roots.push(x, z, wave, top)
       shape.push(wind + 0.028 * lean, 0.078 * Math.sin(wave + 0.5) + 0.017 * lean, rad, id)
       gains.push(star ? 32 : 1.25 + 7.4 * glint, 0.07 + 0.25 * id)
-      tint.copy(indigo).lerp(teal, 0.5 + 0.5 * Math.sin(2.9 * z - 3 * x + 0.86 * a))
-      colorA.push(tint.r, tint.g, tint.b)
+      tipMix.push(0.5 + 0.5 * Math.sin(2.9 * z - 3 * x + 0.86 * a))
     }
 
     const field = new THREE.InstancedBufferGeometry()
@@ -412,7 +540,7 @@ class CinematicDofScene implements SceneInstance {
     field.setAttribute('rootData', new THREE.InstancedBufferAttribute(new Float32Array(roots), 4))
     field.setAttribute('shapeData', new THREE.InstancedBufferAttribute(new Float32Array(shape), 4))
     field.setAttribute('gains', new THREE.InstancedBufferAttribute(new Float32Array(gains), 2))
-    field.setAttribute('baseTint', new THREE.InstancedBufferAttribute(new Float32Array(colorA), 3))
+    field.setAttribute('tipMix', new THREE.InstancedBufferAttribute(new Float32Array(tipMix), 1))
     this.hairGeo = field
 
     const root = attribute('rootData', 'vec4')
@@ -442,11 +570,12 @@ class CinematicDofScene implements SceneInstance {
       .mul(0.27)
       .add(0.73)
     const orange = mix(
-      vec3(1, 0.185, 0.016),
-      vec3(1, 0.68, 0.29),
+      vec3(this.agCrestU),
+      vec3(this.agCrestHotU),
       heat.mul(flash.mul(0.4).add(0.6)),
     )
-    const rawCol = mix(attribute('baseTint', 'vec3'), orange, smoothstep(0.11, 0.37, heat))
+    const tipCol = mix(vec3(this.agDeepU), vec3(this.agTipU), attribute('tipMix', 'float'))
+    const rawCol = mix(tipCol, orange, smoothstep(0.11, 0.37, heat))
       .mul(gain.x)
       .mul(pulse)
       .mul(heat.mul(0.81).add(flash.mul(0.79).mul(this.agPulseU)).add(0.112))
@@ -476,7 +605,7 @@ class CinematicDofScene implements SceneInstance {
     const u = s.mul(s)
     const q = u.mul(u)
     const h = q.mul(0.98).add(0.018).mul(gain.y).mul(flash.mul(0.8).add(0.2))
-    const strand = max(rotHue(vec3(0.047, 0.63, 1)), vec3(0))
+    const strand = max(rotHue(vec3(this.agStrandU)), vec3(0))
       .mul(h)
       .add(col.mul(q.mul(q).mul(0.064)))
 
@@ -496,7 +625,6 @@ class CinematicDofScene implements SceneInstance {
     hair.frustumCulled = false
     this.scene.add(hair)
 
-    const cream = new THREE.Color(1, 0.68, 0.29)
     this.sparks = Array.from({ length: 132 }, () => ({
       x: 2.12 * (rand() - 0.5),
       y: 0.34 + 0.43 * rand(),
@@ -504,7 +632,7 @@ class CinematicDofScene implements SceneInstance {
       rate: 0.14 + 0.19 * rand(),
       phase: TAU * rand(),
       radius: 0.0012 + 0.0018 * rand(),
-      color: rand() < 0.67 ? cream : teal,
+      color: rand() < 0.67 ? this.dustWarm : this.dustCool,
     }))
     this.dustGeo = new THREE.CircleGeometry(1, 6)
     this.dustMat = new THREE.MeshBasicMaterial()
@@ -557,7 +685,25 @@ class CinematicDofScene implements SceneInstance {
     }
   }
 
+  private applyPalette(p: Readonly<ParamValues>) {
+    const next = PALETTES[String(p.palette)] ?? PALETTES.original!
+    if (next === this.palette) return
+    this.palette = next
+    for (const row of this.rows) {
+      const [from, to] = next.streams[row.branch]!
+      row.color.setRGB(...from).lerp(this.tmpCol.setRGB(...to), row.tone)
+    }
+    ;(this.agDeepU.value as THREE.Color).setRGB(...next.deep)
+    ;(this.agTipU.value as THREE.Color).setRGB(...next.tip)
+    ;(this.agCrestU.value as THREE.Color).setRGB(...next.crest)
+    ;(this.agCrestHotU.value as THREE.Color).setRGB(...next.crestHot)
+    ;(this.agStrandU.value as THREE.Color).setRGB(...next.strand)
+    this.dustWarm.setRGB(...next.crestHot)
+    this.dustCool.setRGB(...next.tip)
+  }
+
   private sync(p: Readonly<ParamValues>, dt: number) {
+    this.applyPalette(p)
     if (p.paused !== true && dt > 0) {
       this.phase += dt * num(p.flowSpeed, 0.45) * 0.18
     }
@@ -697,6 +843,10 @@ class CinematicDofScene implements SceneInstance {
     }
 
     // Lens uniforms
+    this.dofU.focusDistance.value = Math.max(
+      1,
+      (this.dofU.focusDistance.value as number) + num(p.focusPull, 0),
+    )
     this.dofU.fStop.value = num(p.fStop, 1.2)
     this.dofU.focalLength.value = num(p.focalLength, 85)
     this.dofU.bladeCount.value = Number(p.blades ?? 9) || 0

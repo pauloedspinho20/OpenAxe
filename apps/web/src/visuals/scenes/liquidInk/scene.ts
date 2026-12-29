@@ -10,6 +10,7 @@
  */
 import * as THREE from 'three'
 
+import { newAttack } from '../../audio/attack'
 import {
   GlslStage,
   HoverPointer,
@@ -913,8 +914,7 @@ class LiquidInk implements SceneInstance {
     const onset = frame.audio.onset
     if (
       this.p.bool('onsetPour') &&
-      onset > 0.55 &&
-      this.prevOnset <= 0.55 &&
+      newAttack(onset, this.prevOnset) > 0.55 &&
       this.onsetCooldown <= 0
     ) {
       this.startPour(undefined, undefined, 0.65 + 0.55 * frame.audio.volume)
@@ -976,7 +976,7 @@ class LiquidInk implements SceneInstance {
         this.startPour(px, py, 0.8)
       }
       if (e.id === this.stirState.downId) this.stirState.downId = -1
-    }
+    } else this.hover.leave()
   }
 
   dispose() {

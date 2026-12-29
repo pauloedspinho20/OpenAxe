@@ -64,6 +64,20 @@ const params: readonly SceneParam[] = [
     wrap: true,
   },
   {
+    key: 'palette',
+    label: 'Palette',
+    group: 'Subject',
+    type: 'select',
+    default: 'original',
+    options: [
+      { value: 'original', label: 'Amber and blue' },
+      { value: 'ocean', label: 'Ocean' },
+      { value: 'rose', label: 'Rose' },
+      { value: 'forest', label: 'Forest' },
+      { value: 'mono', label: 'Silver' },
+    ],
+  },
+  {
     key: 'paused',
     label: 'Paused',
     group: 'Subject',
@@ -92,6 +106,18 @@ const params: readonly SceneParam[] = [
     unit: 'm',
     description:
       'Focal plane distance along the camera axis (used when Auto focus is off, or as offset).',
+  },
+  {
+    key: 'focusPull',
+    label: 'Focus pull',
+    group: 'Lens',
+    type: 'number',
+    min: -1.5,
+    max: 1.5,
+    step: 0.01,
+    default: 0,
+    unit: 'm',
+    description: 'Moves the focus from where it is, nearer below 0. Attacks pull it closer.',
   },
   {
     key: 'fStop',
@@ -254,13 +280,15 @@ const mod = (
 ): Modulation => ({ id, param, source, amount, curve, attack, release, enabled: true })
 
 const modulations: readonly Modulation[] = [
-  mod('pulse-onset', 'pulseIntensity', 'onset', 0.55, 'expo'),
+  mod('pulse-onset', 'pulseIntensity', 'onset', 0.42, 'ease'),
   mod('bokeh-vol', 'bokehGain', 'volume', 0.32, 'ease'),
   mod('bloom-vol', 'bloomStrength', 'volume', 0.25, 'ease'),
   mod('bloom-high', 'bloomStrength', 'bandHigh', 0.22, 'ease'),
   mod('wave-low', 'waveAmp', 'bandLow', 0.28, 'ease', 0.03, 0.25),
   mod('fstop-low', 'fStop', 'bandLow', -0.14, 'ease', 0.04, 0.3),
   mod('flow-sustain', 'flowSpeed', 'sustain', 0.25, 'linear'),
+  // Attacks snap the focus closer, then let it drift back.
+  mod('focus-onset', 'focusPull', 'onset', -0.22, 'ease', 0.02, 0.4),
   mod('squeeze-bend', 'anamorphicSqueeze', 'bend', 0.4, 'ease'),
   mod('hue-note', 'hueShift', 'pitchClass', 0.2, 'linear', 0.25, 0.35),
 ]
@@ -270,6 +298,8 @@ export const cinematicDof: SceneDefinition = {
   name: 'Cinematic DoF',
   description:
     'Cinematic thin-lens depth of field with polygonal anamorphic bokeh over Tidal light streams and Afterglow bioluminescent filaments.',
+  kind: 'energy',
+  audioGesture: 'sway',
   credit: {
     author: 'kajukabla',
     url: 'https://github.com/kajukabla/three-cinematic-dof',

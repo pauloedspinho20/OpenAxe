@@ -97,6 +97,8 @@ export const holoFish: SceneDefinition = {
   id: 'holo-fish',
   name: 'Holo Fish',
   description: 'A pearlescent betta that swims to your playing, sings along and follows you.',
+  kind: 'nature',
+  audioGesture: 'stir',
   credit: {
     author: 'Sabo Sugi',
     url: 'https://codepen.io/editor/sabosugi/pen/01a1ff12-579b-7514-8858-2260361a2c64',
@@ -111,7 +113,7 @@ export const holoFish: SceneDefinition = {
     route('beat-sustain', 'tailBeat', 'sustain', 0.2, 'ease', 0.1, 0.4),
     // Attacks open the mouth and flash the highlights.
     route('mouth-onset', 'mouth', 'onset', 1, 'ease', 0.02, 0.18),
-    route('bloom-onset', 'bloomStrength', 'onset', 0.2, 'expo', 0, 0.2),
+    route('bloom-onset', 'bloomStrength', 'onset', 0.2, 'ease', 0, 0.2),
     // Bass folds the fins; pick noise ruffles their edges.
     route('fold-low', 'foldDepth', 'bandLow', 0.25, 'ease', 0.05, 0.3),
     route('ruffle-high', 'edgeRuffle', 'bandHigh', 0.3, 'ease', 0.05, 0.3),

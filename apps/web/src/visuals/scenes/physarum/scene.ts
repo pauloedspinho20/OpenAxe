@@ -53,6 +53,7 @@ import {
   vec4,
 } from 'three/tsl'
 
+import { newAttack } from '../../audio/attack'
 import type {
   ParamValues,
   SceneContext,
@@ -511,7 +512,7 @@ class Physarum implements SceneInstance {
     // note (even legato) adds a smaller one.
     const n = Math.round(num(p.onsetSplats, 4))
     const onset = frame.audio.onset
-    if (onset > 0.5 && this.prevOnset <= 0.5 && n > 0) {
+    if (newAttack(onset, this.prevOnset) > 0 && n > 0) {
       this.multipleSplats(n, 0.5 + frame.audio.volume)
     }
     this.prevOnset = onset

@@ -322,7 +322,7 @@ const modulations: readonly Modulation[] = [
   mod('visc-grit', 'viscosity', 'grit', -0.25, 'ease'),
   mod('wiggle-grit', 'wiggle', 'grit', 0.4, 'ease'),
   // Attacks shove the fluid.
-  mod('strength-onset', 'pointerStrength', 'onset', 0.25, 'expo'),
+  mod('strength-onset', 'pointerStrength', 'onset', 0.25, 'ease'),
   // Treble sharpens the glints; tone opens the iridescence.
   mod('spec-high', 'specular', 'bandHigh', 0.3, 'ease'),
   mod('iri-bright', 'iridescence', 'brightness', 0.3, 'ease'),
@@ -335,6 +335,7 @@ export const ferrofluid: SceneDefinition = {
   name: 'Ferrofluid',
   description:
     'A glossy, iridescent ferrofluid whose spikes rise and fall with your pitch, and that you can push around.',
+  kind: 'fluid',
   credit: {
     author: 'Robert Leitl',
     url: 'https://github.com/robert-leitl/ferrofluid',

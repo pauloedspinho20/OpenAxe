@@ -83,6 +83,8 @@ export const auraSmoke: SceneDefinition = {
   id: 'aura-smoke',
   name: 'Aura Smoke',
   description: 'Coloured smoke pours in from the edges and glows with your playing.',
+  kind: 'fluid',
+  audioGesture: 'stir',
   credit: {
     author: 'Sabo Sugi',
     url: 'https://codepen.io/editor/sabosugi/pen/01a2a3a1-94b1-7b47-828e-67c9e55db11d',
@@ -95,7 +97,7 @@ export const auraSmoke: SceneDefinition = {
     route('aura-vol', 'auraIntensity', 'volume', 0.25, 'ease', 0.02, 0.2),
     route('inward-vol', 'inwardFlow', 'volume', 0.3, 'ease', 0.05, 0.3),
     // Attacks flash the edge.
-    route('width-onset', 'auraWidth', 'onset', 0.2, 'expo', 0, 0.15),
+    route('width-onset', 'auraWidth', 'onset', 0.2, 'ease', 0, 0.15),
     // Bass stirs it; held notes keep it moving.
     route('turb-low', 'turbulence', 'bandLow', 0.25, 'ease', 0.03, 0.25),
     route('speed-sustain', 'speed', 'sustain', 0.2, 'ease', 0.1, 0.5),

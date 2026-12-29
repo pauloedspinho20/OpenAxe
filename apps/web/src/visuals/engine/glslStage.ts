@@ -229,7 +229,7 @@ export class HoverPointer {
   y = 0
   inside = false
   private readonly canvas: HTMLCanvasElement
-  private readonly leave = () => {
+  readonly leave = () => {
     this.inside = false
   }
 

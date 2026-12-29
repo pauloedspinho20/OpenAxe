@@ -12,8 +12,15 @@
  */
 import * as THREE from 'three/webgpu'
 
+import { DragOffset } from '../../engine/dragOffset'
 import { emptyFeatures } from '../../audio/features'
-import type { ParamValues, SceneContext, SceneFrame, SceneInstance } from '../../types'
+import type {
+  ParamValues,
+  SceneContext,
+  SceneFrame,
+  SceneInstance,
+  ScenePointerEvent,
+} from '../../types'
 import {
   buildCore,
   buildHaze,
@@ -55,8 +62,12 @@ const smoothstepJS = (e0: number, e1: number, x: number) => {
   return t * t * (3 - 2 * t)
 }
 
+/** Radians the camera turns per canvas height dragged. */
+const TURN_PER_HEIGHT = 2.5
+
 class DigitalCore implements SceneInstance {
   private readonly renderer: THREE.WebGPURenderer
+  private readonly drag: DragOffset
   private readonly scene = new THREE.Scene()
   private readonly camera: THREE.PerspectiveCamera
   private readonly u: Uniforms
@@ -85,6 +96,7 @@ class DigitalCore implements SceneInstance {
 
   constructor(ctx: SceneContext) {
     this.renderer = ctx.renderer
+    this.drag = new DragOffset(ctx.canvas)
     const p = ctx.params
     const geo: GeometryParams = {
       seed: Math.round(num(p.seed, 11)),
@@ -209,10 +221,11 @@ class DigitalCore implements SceneInstance {
     const tumble = num(p.tumble, 0.9)
     const shake = num(p.shake, 0)
     const st = this.shakeTime
-    const yaw = Math.PI * 0.25 + o * 0.3 + Math.sin(o * 0.11) * 0.6 * tumble
+    const yaw = Math.PI * 0.25 + o * 0.3 + Math.sin(o * 0.11) * 0.6 * tumble - this.drag.x
     const pitch =
       (-0.62 * Math.cos(o * 0.21) + 0.25 * Math.sin(o * 0.083 + 0.4)) * tumble +
-      shake * 0.035 * Math.sin(st * 23.0)
+      shake * 0.035 * Math.sin(st * 23.0) +
+      this.drag.y
     const roll =
       (0.55 * Math.sin(o * 0.13 + 1.3) + 0.2 * Math.sin(o * 0.29)) * num(p.roll, 0.6) +
       shake * 0.06 * Math.sin(st * 17.0 + 1.0)
@@ -283,6 +296,14 @@ class DigitalCore implements SceneInstance {
     }
   }
 
+  pointer(e: ScenePointerEvent) {
+    this.drag.pointer(e)
+  }
+
+  action(key: string) {
+    if (key === 'resetView') this.drag.reset()
+  }
+
   update(frame: SceneFrame) {
     const { dt, params: p } = frame
     const u = this.u
@@ -304,6 +325,10 @@ class DigitalCore implements SceneInstance {
     const dof = p.depthOfField !== false
     if (dof !== this.dofOn) this.rebuildPost(dof)
 
+    this.drag.update(dt, {
+      sensitivity: num(p.dragSensitivity, 1) * TURN_PER_HEIGHT,
+      limitY: 0.7,
+    })
     this.applyUniforms(p)
     this.updateCamera(p, dolly)
     this.updateEdgeLights(p)

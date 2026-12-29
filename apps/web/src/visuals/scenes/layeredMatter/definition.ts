@@ -101,6 +101,8 @@ export const layeredMatter: SceneDefinition = {
   id: 'layered-matter',
   name: 'Layered Matter',
   description: 'A lacquered solid your playing carves open to silk layers and gold leaf.',
+  kind: 'glass',
+  audioGesture: 'turn',
   credit: {
     author: 'Sabo Sugi',
     url: 'https://codepen.io/editor/sabosugi/pen/01a29dcf-d439-7361-a708-f8a7fe0a16af',
@@ -112,8 +114,8 @@ export const layeredMatter: SceneDefinition = {
     // Level: louder playing cuts deeper.
     route('cavity-vol', 'cavitySize', 'volume', 0.22, 'ease', 0.03, 0.3),
     // Attacks light the heart of the block.
-    route('glow-onset', 'innerGlow', 'onset', 0.35, 'expo', 0, 0.2),
-    route('bloom-onset', 'bloomStrength', 'onset', 0.15, 'expo', 0, 0.2),
+    route('glow-onset', 'innerGlow', 'onset', 0.35, 'ease', 0, 0.2),
+    route('bloom-onset', 'bloomStrength', 'onset', 0.15, 'ease', 0, 0.2),
     // Bass deepens the folds; bright tone adds sheen.
     route('fold-low', 'foldDepth', 'bandLow', 0.25, 'ease', 0.03, 0.25),
     route('sheen-bright', 'silkSheen', 'brightness', 0.3, 'ease', 0.05, 0.3),

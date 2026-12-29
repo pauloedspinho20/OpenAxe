@@ -371,19 +371,19 @@ const mod = (
 
 const modulations: readonly Modulation[] = [
   mod('emission-vol', 'emission', 'volume', 0.28, 'ease'),
-  mod('emission-onset', 'emission', 'onset', 0.18, 'expo'),
+  mod('emission-onset', 'emission', 'onset', 0.13, 'ease'),
   mod('bloom-vol', 'bloomStrength', 'volume', 0.22, 'ease'),
-  mod('bloom-onset', 'bloomStrength', 'onset', 0.14, 'expo'),
+  mod('bloom-onset', 'bloomStrength', 'onset', 0.1, 'ease'),
   mod('gravity-low', 'gravity', 'bandLow', 0.22, 'ease', 0.03, 0.25),
   mod('horizon-low', 'horizonRadius', 'bandLow', 0.12, 'ease', 0.02, 0.2),
   mod('thick-lowmid', 'diskThickness', 'bandLowMid', 0.22, 'ease', 0.05, 0.3),
   mod('swirl-sustain', 'swirlSpeed', 'sustain', 0.22, 'linear'),
-  mod('kick-onset', 'swirlKick', 'onset', 0.55, 'expo'),
+  mod('kick-onset', 'swirlKick', 'onset', 0.22, 'ease'),
   mod('twist-bend', 'twist', 'bend', 0.25, 'ease'),
   mod('ridge-grit', 'ridgeContrast', 'grit', 0.3, 'ease'),
   mod('stars-high', 'starBrightness', 'bandHigh', 0.2, 'ease'),
   mod('hue-note', 'hueShift', 'pitchClass', 0.22, 'linear', 0.25, 0.3),
-  mod('dist-onset', 'camDistance', 'onset', -0.04, 'expo'),
+  mod('dist-onset', 'camDistance', 'onset', -0.04, 'ease'),
   mod('orbit-activity', 'orbitSpeed', 'activity', 0.08, 'ease', 0.3, 0.8),
 ]
 
@@ -392,6 +392,8 @@ export const singularity: SceneDefinition = {
   name: 'Singularity',
   description:
     'Ray-marched black hole with gravitational lensing, swirling accretion disk and lensed starfield.',
+  kind: 'nature',
+  audioGesture: 'sway',
   credit: {
     author: 'MisterPrada',
     url: 'https://github.com/MisterPrada/singularity',

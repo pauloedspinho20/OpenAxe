@@ -72,6 +72,19 @@ function wrapDelta(a: number, b: number) {
 }
 
 /**
+ * Scales the audio routes by the scene's Reaction. Camera routes keep their
+ * amounts, and a note's place on the wheel is never pushed past it, so notes
+ * still land where the scene puts them.
+ */
+export function scaleReaction(mods: readonly Modulation[], reaction: number): Modulation[] {
+  return mods.map((m) => {
+    if (isMotionFeatureId(m.source)) return m
+    const cyclic = FEATURE_BY_ID[m.source as FeatureId]?.cyclic ?? false
+    return { ...m, amount: m.amount * (cyclic ? Math.min(1, reaction) : reaction) }
+  })
+}
+
+/**
  * Applies audio and motion routes to a scene's base values, once per frame.
  * Motion routes rest at zero effect whenever the camera is off or out of view
  * (PRD §6.3 V2). Keeps per-route smoothing state between frames; drop it with

@@ -1,6 +1,6 @@
 ---
 title: VISUALS
-description: Twenty-six 3D scenes that react to your playing and your movement, with modulation routes, MIDI Learn, presets and video recording.
+description: Twenty-five 3D scenes that react to your playing and your movement, with modulation routes, MIDI Learn, presets and video recording.
 ---
 
 VISUALS turns your playing into 3D scenes: glass cubes, plasma, fluid, fire, a black hole. They follow your pitch, attack, dynamics and tone, and can follow your movement through the camera. VISUALS is in the browser, the desktop app and the plugin.
@@ -13,7 +13,7 @@ VISUALS turns your playing into 3D scenes: glass cubes, plasma, fluid, fire, a b
 
 ![The Cymatics scene in VISUALS reacting to the live rig audio](../../assets/screenshots/visuals-scene-cymatics.webp)
 
-Pick a scene from the list on the left:
+Pick a scene from the list on the left. Search it by name, creator or description, or filter it by type and creator:
 
 | Scene                 | What you see                                                           |
 | --------------------- | ---------------------------------------------------------------------- |
@@ -42,9 +42,8 @@ Pick a scene from the list on the left:
 | Armillary             | Heat-tinted titanium rings around a burning core                       |
 | Glass Cube Fractal    | A holographic glass cube crossed within itself                         |
 | Folded Glass Fractal  | Holographic glass that folds and twists into itself                    |
-| Player Outline        | A neon wireframe of you, from camera tracking (never the picture)      |
 
-Some scenes also respond to the mouse or touch.
+Every scene also responds to the mouse or touch, and your playing moves them in the same way.
 
 VISUALS needs WebGPU or WebGL2. The **Performance** panel shows which one it's using.
 
@@ -53,10 +52,12 @@ VISUALS needs WebGPU or WebGL2. The **Performance** panel shows which one it's u
 ![Audio-reactive modulation matrix in VISUALS mapping energy and bands to scene parameters](../../assets/screenshots/visuals-modulation.webp)
 
 - **Audio → Listen to**: **Hybrid** (pitch from your dry input, tone from the output), **Input** or **Output**. Set **Responsiveness**, **Sensitivity** and a **Noise gate** so it rests when you stop.
+- **Audio → Play as click and drag**: your volume and attacks drag the scene as the mouse would: they turn objects, sway the camera or stir the fluid. Choose **Volume and attack**, **Volume**, **Attack** or **Off**, and set the **Drag strength**. Your mouse takes over while you use it. Shown for the scenes that support it.
 - **Audio & Motion routes**: connect a source to any setting of the scene. Sources include volume, sustain, attack, note, register, vibrato, bend, brightness, grit and four frequency bands, plus every camera movement (head, mouth, hands, body, guitar neck). Each route has an amount, a curve, and attack and release times.
+- **Reaction**: turns every audio route of the scene up or down at once, from 0% to 200%. Camera routes keep their amounts.
 - **Gesture triggers** (with the camera on): an open palm goes to the next scene.
 
-**Reset to scene defaults** puts the routes back; **Reset scene params** resets the settings.
+**Reset to scene defaults** puts the routes and the reaction back; **Reset scene params** resets the settings.
 
 ## MIDI Learn
 
@@ -64,7 +65,9 @@ Every setting except colours has a **MIDI** button. Click it, then move a knob o
 
 ## Presets
 
-Save a scene's settings and routes as a preset with **Save as**, then switch between them from the preset menu. Presets are kept per scene.
+Every scene comes with three presets: **Calm** (slower, reacts less), **Balanced** (as the scene was designed) and **Intense** (faster, reacts more).
+
+Save a scene's settings, routes and reaction as your own preset with **Save as**, then switch between them from the preset menu. Presets are kept per scene.
 
 ## Record a video
 

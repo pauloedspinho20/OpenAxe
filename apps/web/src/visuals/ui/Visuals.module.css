@@ -34,30 +34,33 @@
 .sceneList {
   display: flex;
   flex-direction: column;
-  gap: var(--sp-1);
+  gap: var(--sp-2);
   padding: var(--sp-2);
   background: var(--panel);
   border: 1px solid var(--seam);
   border-radius: var(--r-md);
   box-shadow: var(--shadow-panel);
-  overflow-y: auto;
   min-height: 0;
 }
 
-.sectionLabel {
-  font-family: var(--font-display);
-  font-size: 10px;
-  letter-spacing: 0.12em;
-  text-transform: uppercase;
-  color: var(--ink-3);
-  padding: 0 var(--sp-1) var(--sp-1);
-}
-
-.sceneItem {
+.sceneFilters {
+  flex: none;
   display: flex;
   flex-direction: column;
-  gap: 2px;
-  padding-bottom: var(--sp-1);
+  gap: var(--sp-1);
+}
+
+.sceneSearch {
+  width: 100%;
+  min-width: 0;
+}
+
+.sceneButtons {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-1);
+  min-height: 0;
+  overflow-y: auto;
 }
 
 /* ——— Stage ——— */
@@ -489,7 +492,7 @@
 .mobileSceneList {
   display: flex;
   flex-direction: column;
-  gap: var(--sp-1);
+  gap: var(--sp-3);
 }
 
 @media (max-width: var(--mw-lg)) {

@@ -67,6 +67,8 @@ export const kifsFractal: SceneDefinition = {
   id: 'kifs-fractal',
   name: 'Folded Glass Fractal',
   description: 'Holographic glass that folds and twists into itself as you play.',
+  kind: 'fractal',
+  audioGesture: 'turn',
   credit: {
     author: 'Sabo Sugi',
     url: 'https://codepen.io/editor/sabosugi/pen/01a11bb7-b78e-704f-9622-e14dfc85a704',
@@ -79,7 +81,7 @@ export const kifsFractal: SceneDefinition = {
     route('morph-vol', 'morphAmount', 'volume', 0.3, 'ease', 0.03, 0.25),
     route('twist-low', 'twistSpeed', 'bandLow', 0.25, 'ease', 0.05, 0.3),
     // Attacks light the edges.
-    route('glow-onset', 'glowStrength', 'onset', 0.35, 'expo', 0, 0.2),
+    route('glow-onset', 'glowStrength', 'onset', 0.35, 'ease', 0, 0.2),
     // Held notes turn it; vibrato moves the bands.
     route('rot-sustain', 'rotSpeed', 'sustain', 0.1, 'ease', 0.1, 0.5),
     route('holo-vib', 'holoSpeed', 'vibrato', 0.4, 'linear', 0.05, 0.3),
