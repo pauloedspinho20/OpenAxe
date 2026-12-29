@@ -320,7 +320,11 @@
   height: 40px;
   border-radius: var(--r-sm);
   object-fit: cover;
-  background: var(--panel-base);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--ink-3);
+  background: var(--panel-raised);
   flex-shrink: 0;
 }
 
