@@ -106,6 +106,7 @@ export const DEFAULT_KNOB_SIZE = 54
 export const KNOB_SIZE_BY_KIND: Partial<Record<BlockKind, number>> = {
   eq: 40,
   mixer: 36,
+  'multiband-compressor': 40,
 }
 
 /** Kinds whose main panel puts each group of controls in its own titled inner panel. */

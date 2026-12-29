@@ -132,6 +132,18 @@
   gap: var(--sp-3);
 }
 
+/* "Threshold" is wider than its knob: keep it off its neighbour and the panel's edge. */
+.wideLabels .groupPanel .fields {
+  gap: var(--sp-5);
+  padding-inline: var(--sp-1);
+}
+
+@media (max-width: 1200px) {
+  .wideLabels .groupPanel .fields {
+    gap: var(--sp-4);
+  }
+}
+
 /* A graphic-EQ band fader, as tall as its group. */
 .faderCell {
   position: relative;
@@ -176,5 +188,15 @@
   /* Two to a row. */
   .groupPanel {
     flex: 1 1 40%;
+  }
+
+  /* One to a row, so that a band's three knobs stay together. */
+  .wideLabels .groupPanel {
+    flex-basis: 100%;
+  }
+
+  .wideLabels .groupPanel .fields {
+    gap: var(--sp-6);
+    justify-content: center;
   }
 }

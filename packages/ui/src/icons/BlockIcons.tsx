@@ -121,12 +121,12 @@ const GLYPHS: Record<BlockKind, ReactNode> = {
       <path d="M19 8v8l-7-4z" />
     </>
   ),
+  // The compressor's arrows, with a line for each of the two splits.
   'multiband-compressor': (
     <>
-      <path d="M8.5 4v16M15.5 4v16" />
-      <path d="M2.5 8.5l1.8 2 1.8-2M2.5 15.5l1.8-2 1.8 2" />
-      <path d="M10.2 6l1.8 2 1.8-2M10.2 18l1.8-2 1.8 2" />
-      <path d="M17.9 9.5l1.8 2 1.8-2M17.9 14.5l1.8-2 1.8 2" />
+      <path d="M9 1v22M15 1v22" strokeWidth="2" />
+      <path d="M1 4v16l8-8z" strokeWidth="2" />
+      <path d="M23 4v16l-8-8z" strokeWidth="2" />
     </>
   ),
   eq: (

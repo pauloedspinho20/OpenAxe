@@ -114,7 +114,7 @@ const ALL_BLOCK_OPTIONS: BlockOption[] = [
   },
   {
     kind: 'multiband-compressor',
-    label: 'Multi Comp',
+    label: 'M-Comp',
     group: 'Effects',
     vendor: 'DSPark',
   },

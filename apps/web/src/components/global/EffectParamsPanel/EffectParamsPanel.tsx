@@ -73,6 +73,7 @@ export function EffectParamsPanel({ blockId, block, trailing }: EffectParamsPane
   const kindKnobSize = KNOB_SIZE_BY_KIND[block.kind]
   const isMixer = block.kind === 'mixer'
   const groupPanels = GROUP_PANEL_KINDS.has(block.kind)
+  const wideLabels = block.kind === 'multiband-compressor'
   const mixer = useMixerSchema(isMixer ? blockId : null)
   // A reverb's defaults depend on its algorithm.
   const reverbAlgorithm = values.reverbAlgorithm ?? 'hall'
@@ -205,7 +206,9 @@ export function EffectParamsPanel({ blockId, block, trailing }: EffectParamsPane
   const inFields = trailing != null && groups.length === 1 && !groups[0]![0]
   const trailingNode = trailing != null && <div className={styles.trailing}>{trailing}</div>
   return (
-    <div className={`${styles.panel} ${kindKnobSize ? styles.compact : ''}`}>
+    <div
+      className={`${styles.panel} ${kindKnobSize ? styles.compact : ''} ${wideLabels ? styles.wideLabels : ''}`}
+    >
       {groups.map(([groupName, fields]) => {
         // Selects always sit at the right end of the panel, after every knob/fader,
         // never between knobs.

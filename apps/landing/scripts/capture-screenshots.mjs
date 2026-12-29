@@ -108,7 +108,7 @@ const EFFECT_SHOTS = [
   { id: 'effect-flanger', label: 'Flanger', row: 4, col: 1, alreadyPlaced: false },
   {
     id: 'effect-multiband-compressor',
-    label: 'Multi Comp',
+    label: 'M-Comp',
     row: 4,
     col: 7,
     alreadyPlaced: false,
@@ -1019,7 +1019,7 @@ async function captureRigShots(page) {
     await captureBlockDetails(page, eff.label, eff.id, {
       crop: true,
       prepare: eff.prepare,
-      settleMs: ['EQ', 'Multi Comp'].includes(eff.label) ? 750 : 400,
+      settleMs: ['EQ', 'M-Comp'].includes(eff.label) ? 750 : 400,
     })
   }
 
