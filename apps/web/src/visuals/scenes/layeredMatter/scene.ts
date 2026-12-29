@@ -14,7 +14,7 @@ import { GlslStage, floatTarget, passMaterial, swap, type TargetPair } from '../
 import { ParamReader } from '../../sceneParams'
 import type { SceneContext, SceneFrame, SceneInstance, ScenePointerEvent } from '../../types'
 import { layeredMatter } from './definition'
-import { GpuBudget } from './gpuBudget'
+import { GpuBudget } from '../../engine/gpuBudget'
 import { LAYER_WIDTH, buildLayers } from './layers'
 import { PALETTES, type MatterPalette } from './palettes'
 import * as GLSL from './shaders'

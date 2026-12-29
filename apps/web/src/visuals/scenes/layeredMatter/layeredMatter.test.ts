@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 
 import { layeredMatter } from './definition'
-import { nextScale } from './gpuBudget'
+import { nextScale } from '../../engine/gpuBudget'
 import { LAYER_WIDTH, buildLayers } from './layers'
 import { PALETTES } from './palettes'
 import { SHAPES } from './shapes'
