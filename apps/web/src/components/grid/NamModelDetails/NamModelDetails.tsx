@@ -373,7 +373,7 @@ export function NamModelDetails({
           </div>
           <div className={styles.controlsRow}>
             <div className={styles.controls}>
-              <EffectParamsPanel key={blockId} blockId={blockId} block={block} />
+              <EffectParamsPanel inDetails key={blockId} blockId={blockId} block={block} />
             </div>
             <div className={styles.group} data-tour="block-monitor">
               <BlockMonitorControls
