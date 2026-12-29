@@ -16,7 +16,11 @@
       "project": ["scripts/**/*.mjs", ".storybook/*.{ts,tsx,mdx}"],
     },
     "apps/web": {
-      "project": ["src/**/*.{ts,tsx,js}", "e2e/**/*.ts"],
+      "entry": [
+        // scripts/ai-rig-benchmark.mjs loads it in a browser, by its address on the dev server.
+        "src/ai/benchmark/run.ts",
+      ],
+      "project": ["src/**/*.{ts,tsx,js}", "e2e/**/*.ts", "scripts/*.mjs"],
     },
     "apps/landing": {
       "entry": [

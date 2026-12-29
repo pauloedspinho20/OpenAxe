@@ -1,6 +1,7 @@
 # PRD: AI Rig Builder v2
 
-Status: phases 1 to 5 are built (without R2.8, R2.9, R3.9 and R3.10), without the phase 0 benchmark. Since then, scenes can use
+Status: phases 1 to 5 are built (without R2.8, R2.9, R3.9 and R3.10). The phase 0 benchmark came after them
+(`apps/web/src/ai/README.md`). Since then, scenes can use
 different captures on channels A to D, generation is repeatable (no random sampling), and each new rig is
 checked against the gear, effects and scenes the request names. Written 2026-12-29 against `feat/effect-factory-presets`
 (`0e183f35`). Tracked in

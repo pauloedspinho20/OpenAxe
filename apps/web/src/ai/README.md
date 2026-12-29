@@ -1,0 +1,31 @@
+# AI Rig Builder
+
+Turns a description into a preset with a language model that runs in the browser.
+
+1. `catalogPrompt.ts` writes the prompt.
+2. `webllmBackend.ts` or `builtinAiBackend.ts` asks the model for a small JSON rig, the blueprint (`blueprint.ts`).
+3. `designRig.ts` repairs it (`rigChannels.ts`), checks it against the request (`requestCheck.ts`) and asks once more if needed.
+4. `blueprintToPreset.ts` places the blocks, cables, scenes and channels, and finds captures (`assetResolver.ts`).
+
+## Benchmark
+
+30 prompts through the real model, each scored against a list of what a good rig for it has:
+
+```bash
+pnpm --filter @openaxe/web bench:rigs
+```
+
+Run it before and after any change to the prompt, the repairs or the model, and compare the two:
+
+```bash
+pnpm --filter @openaxe/web bench:rigs --label=before
+pnpm --filter @openaxe/web bench:rigs --label=after --compare=bench-results/before.json
+```
+
+- It takes about 15 minutes on an Apple M3. Use `--only=paths,refine` for some of the cases.
+- `--model=Qwen3-1.7B-q4f16_1-MLC` tries another WebLLM model. Check its license before offering it to users.
+- `--repeat=2` also counts how often the same prompt gives the same rig.
+- It needs Google Chrome and a GPU, so CI does not run it. The first run downloads the model to `~/.cache/openaxe/rig-benchmark`.
+- Results go to `apps/web/bench-results/`, which Git ignores.
+
+The prompts and what they need are in `benchmark/cases.ts`. They are written by hand and don't use `requestCheck.ts`: the builder must not mark its own work. A case is right only when all of its checks pass.
