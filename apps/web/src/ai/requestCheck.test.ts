@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { RigBlueprint } from './blueprint'
-import { asksForSeveralAmps, missingFromRig } from './requestCheck'
+import { ampsByScene, asksForSeveralAmps, missingFromRig } from './requestCheck'
 
 const rig = (
   amp: string,
@@ -12,7 +12,7 @@ const rig = (
     { id: 'amp', kind: 'amp-cab', assetQuery: amp },
     ...kinds.map((kind, i) => ({ id: `b${i}`, kind })),
   ],
-  scenes: Array.from({ length: scenes }, () => ({ name: 's', on: [] })),
+  scenes: Array.from({ length: scenes }, () => ({ name: 's', on: ['amp'] })),
 })
 
 describe('asksForSeveralAmps', () => {
@@ -48,4 +48,41 @@ describe('missingFromRig', () => {
     const full = rig('Marshall Fender', ['chorus', 'delay', 'reverb', 'compressor'], scenes)
     expect(missingFromRig(request, full)).toEqual([])
   })
+})
+
+describe('ampsByScene', () => {
+  const names = ['Clean', 'Crunch', 'Lead']
+  it.each([
+    [
+      'Peavey 5150 for scene 1 and a Marshall JCM 900 for scene 2',
+      ['Peavey 5150', 'Marshall JCM 900'],
+    ],
+    [
+      'Fender Twin clean for scene 1, Vox AC30 crunch for scene 2 and Soldano SLO-100 lead for scene 3',
+      ['Fender Twin', 'Vox AC30', 'Soldano SLO-100'],
+    ],
+    [
+      'Fender Deluxe for the clean, Marshall Plexi for the crunch and the lead, with delay only on the lead',
+      ['Fender Deluxe', 'Marshall Plexi', 'Marshall Plexi'],
+    ],
+    ['scene 1: Vox AC30; scenes 2 and 3: 5150 with a boost', ['Vox AC30', '5150', '5150']],
+    ['use a JCM 900 in scene two instead of the 5150', [undefined, 'JCM 900']],
+    // Which of the two goes where can't be told.
+    ['swap the 5150 with a JCM 900 in scene 2', []],
+    ['Vox for scene 1, Marshall for scene 1', []],
+    ['Peavey 5150 into a Mesa 4x12', []],
+    ['Peavey 5150 for scene 7', []],
+  ])('%s', (request, gear) => {
+    const found = ampsByScene(request, names)
+    expect(names.map((_, i) => found.get(i)?.gear)).toEqual(names.map((_, i) => gear[i]))
+  })
+})
+
+it('counts an amp that no scene plays as missing', () => {
+  const unheard: RigBlueprint = {
+    name: 'R',
+    blocks: [{ id: 'amp', kind: 'amp', channelQueries: { A: '5150', B: 'Vox AC30' } }],
+    scenes: [{ name: '1', on: ['amp'] }],
+  }
+  expect(missingFromRig('5150 and a Vox', unheard)).toEqual(['Vox'])
 })

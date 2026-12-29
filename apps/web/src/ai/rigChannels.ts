@@ -2,23 +2,20 @@
 import { hasChannelsKind } from '../presets/channels'
 import {
   CHANNEL_LETTERS,
+  channelQueriesOf,
   type BlueprintBlock,
   type BlueprintScene,
   type ChannelLetter,
   type RigBlueprint,
 } from './blueprint'
 import type { CompiledBlockResolution } from './blueprintToPreset'
+import { ampMakers, ampsByScene } from './requestCheck'
 
 type AssetOverrides = Record<string, { id: string; name: string }>
 
 export interface ChannelEdit {
   blueprint: RigBlueprint
   assetOverrides: AssetOverrides
-}
-
-/** The gear asked for on each channel. A block always has an A. */
-export function channelQueriesOf(block: BlueprintBlock): Partial<Record<ChannelLetter, string>> {
-  return { ...(block.assetQuery && { A: block.assetQuery }), ...block.channelQueries }
 }
 
 const without = <T>(record: Record<string, T> | undefined, key: string): Record<string, T> => {
@@ -134,6 +131,99 @@ export function keepOverrides(
 
 const isAmp = (block: BlueprintBlock) => block.kind === 'amp' || block.kind === 'amp-cab'
 
+/** "JCM 900" and "jcm900" are the same gear. */
+const gearKey = (query: string) => query.toLowerCase().replace(/[^a-z0-9]/g, '')
+
+/**
+ * Models also write an amp again under another id, often next to a block that already has it
+ * on a channel. The repeats are folded into the first block with that gear, so that the signal
+ * does not run through the same amp twice. A repeat that a scene turns on says which channel
+ * it wants, unless the scene chose one.
+ */
+function foldRepeatedAmps(rig: RigBlueprint): RigBlueprint {
+  const amps = rig.blocks.filter(isAmp)
+  const keys = (block: BlueprintBlock) => Object.values(channelQueriesOf(block)).map(gearKey)
+  // Those with channels first, as a block with one amp can be a repeat of one of theirs.
+  const owners = amps.toSorted(
+    (a, b) => Number(Boolean(b.channelQueries)) - Number(Boolean(a.channelQueries)),
+  )
+  const ownerOf = new Map<string, BlueprintBlock>()
+  for (const [i, amp] of owners.entries()) {
+    const gear = keys(amp)
+    const owner = owners
+      .slice(0, i)
+      .find(
+        (o) =>
+          !ownerOf.has(o.id) &&
+          o.path === amp.path &&
+          gear.length > 0 &&
+          gear.every((key) => keys(o).includes(key)),
+      )
+    if (owner) ownerOf.set(amp.id, owner)
+  }
+  if (ownerOf.size === 0) return rig
+
+  let { scenes } = rig
+  for (const owner of new Set(ownerOf.values())) {
+    const repeats = amps.filter((b) => ownerOf.get(b.id) === owner)
+    scenes = scenes.map((scene) => {
+      const played = repeats.filter((b) => scene.on.includes(b.id))
+      const on = scene.on.filter((id) => !repeats.some((b) => b.id === id))
+      if (played.length > 0 && !on.includes(owner.id)) on.push(owner.id)
+      const next = { ...scene, on }
+      const only = played.length === 1 && !played[0]!.channelQueries ? played[0]! : undefined
+      const letter =
+        scene.channels?.[owner.id] ??
+        (only &&
+          CHANNEL_LETTERS.find(
+            (l) => gearKey(channelQueriesOf(owner)[l] ?? '') === gearKey(only.assetQuery ?? ''),
+          ))
+      const params = scene.params?.[owner.id] ?? (only && scene.params?.[only.id])
+      return letter ? withBlock(next, owner.id, letter, params) : next
+    })
+  }
+  return { ...rig, scenes, blocks: rig.blocks.filter((b) => !ownerOf.has(b.id)) }
+}
+
+/**
+ * Puts the amp a request names for a scene on that scene, whatever the model chose. An amp the
+ * rig lacks gets a free channel. With paths, amps can play together, so those are left alone.
+ */
+function followRequest(rig: RigBlueprint, request: string): RigBlueprint {
+  const amps = rig.blocks.filter(isAmp)
+  if (rig.paths || amps.length !== 1) return rig
+  const [amp] = amps as [BlueprintBlock]
+  const queries = channelQueriesOf(amp)
+  let { scenes } = rig
+  for (const [scene, { maker, gear }] of ampsByScene(
+    request,
+    scenes.map((s) => s.name),
+  )) {
+    const letter =
+      CHANNEL_LETTERS.find((l) => ampMakers(queries[l] ?? '').includes(maker)) ??
+      CHANNEL_LETTERS.find((l) => !queries[l])
+    if (!letter) continue
+    queries[letter] ??= gear
+    scenes = scenes.map((s, i) =>
+      i === scene
+        ? withBlock(
+            { ...s, on: [...new Set([...s.on, amp.id])] },
+            amp.id,
+            letter,
+            s.params?.[amp.id],
+          )
+        : s,
+    )
+  }
+  if (Object.keys(queries).length < 2) return rig
+  const { assetQuery: _, ...rest } = amp
+  return {
+    ...rig,
+    scenes,
+    blocks: rig.blocks.map((b) => (b === amp ? { ...rest, channelQueries: queries } : b)),
+  }
+}
+
 /**
  * Models often write one amp block per scene instead of one block with channels. Amps that
  * are never on together become channels of the first, which frees their places on the grid.
@@ -220,5 +310,5 @@ function matchScenesToChannels(rig: RigBlueprint): RigBlueprint {
 }
 
 /** Puts right what a model gets wrong about channels, where its meaning is clear. */
-export const repairChannels = (rig: RigBlueprint): RigBlueprint =>
-  matchScenesToChannels(mergeAlternateAmps(rig))
+export const repairChannels = (rig: RigBlueprint, request = ''): RigBlueprint =>
+  followRequest(matchScenesToChannels(mergeAlternateAmps(foldRepeatedAmps(rig))), request)

@@ -116,6 +116,73 @@ describe('repairChannels', () => {
     (on) => expect(repairChannels(amps(on)).blocks).toHaveLength(3),
   )
 
+  // What Qwen 2.5 1.5B wrote in the benchmark.
+  it('folds amps the model wrote twice into the block with channels', () => {
+    const rig: RigBlueprint = {
+      name: 'R',
+      blocks: [
+        {
+          id: 'amp-cab',
+          kind: 'amp-cab',
+          channelQueries: { A: 'Peavey 5150', B: 'Marshall JCM900' },
+        },
+        { id: 'amp', kind: 'amp-cab', assetQuery: 'Marshall JCM 900' },
+        { id: 'amp-cab_3', kind: 'amp', assetQuery: 'Peavey 5150' },
+        { id: 'pedal', kind: 'pedal', assetQuery: 'Boss SD-1' },
+      ],
+      scenes: [
+        { name: '1', on: ['amp'], channels: { amp: 'A', 'amp-cab': 'A' } },
+        { name: '2', on: ['amp'], channels: { 'amp-cab': 'B' } },
+        { name: '3', on: ['amp'] },
+        { name: '4', on: ['pedal'] },
+      ],
+    }
+    const { blocks, scenes } = repairChannels(rig)
+    expect(blocks.map((b) => b.id)).toEqual(['amp-cab', 'pedal'])
+    expect(scenes.map((s) => [s.on, s.channels?.['amp-cab']])).toEqual([
+      [['amp-cab'], 'A'],
+      [['amp-cab'], 'B'],
+      // No choice of channel, but the repeat it turned on is the Marshall.
+      [['amp-cab'], 'B'],
+      [['pedal'], undefined],
+    ])
+  })
+
+  it('keeps the same amp on two paths', () => {
+    const rig: RigBlueprint = {
+      name: 'R',
+      paths: [{ name: '1' }, { name: '2' }],
+      blocks: [
+        { id: 'a', kind: 'amp-cab', path: 1, assetQuery: 'Peavey 5150' },
+        { id: 'b', kind: 'amp-cab', path: 2, assetQuery: 'Peavey 5150' },
+      ],
+      scenes: [{ name: 'S', on: ['a', 'b'] }],
+    }
+    expect(repairChannels(rig, 'a JCM 900 for scene 1')).toEqual(rig)
+  })
+
+  it('puts the amps on the scenes the request names, and adds one that is missing', () => {
+    const rig: RigBlueprint = {
+      name: 'R',
+      blocks: [{ id: 'amp', kind: 'amp-cab', assetQuery: 'Peavey 5150' }],
+      scenes: [
+        { name: '1', on: ['amp'] },
+        { name: '2', on: [] },
+      ],
+    }
+    const { blocks, scenes } = repairChannels(rig, 'use a Marshall JCM 900 in scene 2')
+    expect(blocks[0]).toEqual({
+      id: 'amp',
+      kind: 'amp-cab',
+      channelQueries: { A: 'Peavey 5150', B: 'Marshall JCM 900' },
+    })
+    expect(scenes.map((s) => [s.on, s.channels?.amp])).toEqual([
+      [['amp'], undefined],
+      [['amp'], 'B'],
+    ])
+    expect(repairChannels(rig, 'Peavey 5150 with a delay in scene 2')).toEqual(rig)
+  })
+
   it('gives each scene a channel when the model wrote one for each and chose none', () => {
     const rig: RigBlueprint = {
       name: 'R',

@@ -464,6 +464,11 @@ export function parseRigBlueprint(rawText: string): ParseBlueprintResult {
   }
 }
 
+/** The gear asked for on each channel. A block always has an A. */
+export function channelQueriesOf(block: BlueprintBlock): Partial<Record<ChannelLetter, string>> {
+  return { ...(block.assetQuery && { A: block.assetQuery }), ...block.channelQueries }
+}
+
 export interface BlueprintLayout {
   /** Shared blocks before the split. A plain chain is all here. */
   before: BlueprintBlock[]

@@ -4,9 +4,8 @@ import { FACTORY_PACK } from '../factory/factoryPack'
 import type { Tone3000LibraryEntry } from '../tone3000/library'
 import { entryGear, entrySearchableText, relevanceTo } from './assetResolver'
 import type { GenerateRigParams } from './backend'
-import { AI_ALLOWED_BLOCK_KINDS, MAX_PATHS, type RigBlueprint } from './blueprint'
+import { AI_ALLOWED_BLOCK_KINDS, channelQueriesOf, MAX_PATHS, type RigBlueprint } from './blueprint'
 import { asksForSeveralAmps } from './requestCheck'
-import { channelQueriesOf } from './rigChannels'
 
 /** What every offered model can hold, prompt and reply together. */
 const CONTEXT_TOKENS = 4096
