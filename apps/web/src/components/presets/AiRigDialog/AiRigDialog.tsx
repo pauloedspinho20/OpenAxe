@@ -15,6 +15,8 @@ import { AI_MODEL_OPTIONS, BUILTIN_AI_OPTION, type AiModelTier } from '../../../
 import { useAiRigStore } from '../../../ai/aiStore'
 import type { RigBlueprint } from '../../../ai/blueprint'
 import { createAiPresetId } from '../../../ai/blueprintToPreset'
+import { bestDownload, rankCaptures } from '../../../ai/captureCandidates'
+import { downloadOf, searchKey, useCaptureStore } from '../../../ai/captureStore'
 import { useCaptureActivity } from '../../../capture/captureActivity'
 import type { GraphRig } from '../../../engine/GraphRig'
 import { useIsMobile } from '../../../hooks/useViewport'
@@ -24,9 +26,13 @@ import { savePreset } from '../../../presets/presetStore'
 import { useCurrentPresetStore } from '../../../state/currentPresetStore'
 import { useGraphStore } from '../../../state/graphStore'
 import { usePresetBankStore } from '../../../state/presetBankStore'
-import { Tone3000Library, type Tone3000LibraryEntry } from '../../../tone3000/library'
+import { useSettingsStore } from '../../../state/settingsStore'
+import { useTone3000Auth } from '../../../tone3000/authStore'
+import { useTone3000Browser } from '../../../tone3000/browserStore'
+import { useTone3000Library } from '../../../tone3000/library'
 import { MAX_REQUEST_CHARS } from '../../../ai/catalogPrompt'
 import { usePresetSaving } from '../usePresetSaving'
+import { GetCapturesDialog } from './GetCapturesDialog'
 import { RigBlockPanel } from './RigBlockPanel'
 import { rigBlocks, rigBlockState } from './rigBlocks'
 import { rigLoadingState } from './rigLoadingState'
@@ -87,7 +93,7 @@ export function AiRigDialog({ rig, context }: AiRigDialogProps) {
   const [previewSceneIdx, setPreviewSceneIdx] = useState(0)
   const [refineText, setRefineText] = useState('')
   const [applying, setApplying] = useState<'apply' | 'save' | null>(null)
-  const [library, setLibrary] = useState<Tone3000LibraryEntry[]>([])
+  const [confirmingCaptures, setConfirmingCaptures] = useState(false)
   const [selectedId, setSelectedId] = useState<string | null>(null)
   const [sheetOpen, setSheetOpen] = useState(false)
   const [modelOpen, setModelOpen] = useState(false)
@@ -104,16 +110,12 @@ export function AiRigDialog({ rig, context }: AiRigDialogProps) {
     zIndex: 350,
   })
 
+  // Captures may have been added or cleared since the rig was made.
+  const libraryEntries = useTone3000Library((s) => s.entries)
+  const refreshLibrary = useAiRigStore((s) => s.refreshLibrary)
   useEffect(() => {
-    if (!open) return
-    let cancelled = false
-    void Tone3000Library.list().then((items) => {
-      if (!cancelled) setLibrary(items)
-    })
-    return () => {
-      cancelled = true
-    }
-  }, [open])
+    if (open) void refreshLibrary()
+  }, [open, libraryEntries, refreshLibrary])
 
   // A new rig opens on its first scene, with a block that still needs a capture selected.
   const presetId = compiled?.preset.id
@@ -124,6 +126,19 @@ export function AiRigDialog({ rig, context }: AiRigDialogProps) {
     setSheetOpen(false)
     setSelectedId((blocks.find((b) => b.needsCapture) ?? blocks[0])?.block.id ?? null)
   }, [presetId])
+
+  // Missing captures are searched for as soon as there is a rig, once the user has agreed to it.
+  const connected = useTone3000Auth((s) => s.status === 'connected')
+  const autoSearch = useSettingsStore((s) => s.aiToneSearch)
+  const setAutoSearch = useSettingsStore((s) => s.setAiToneSearch)
+  const searchMissing = useCaptureStore((s) => s.searchMissing)
+  const retrySignedOut = useCaptureStore((s) => s.retrySignedOut)
+  useEffect(() => {
+    if (presetId && autoSearch) void searchMissing()
+  }, [presetId, autoSearch, searchMissing])
+  useEffect(() => {
+    if (connected) void retrySignedOut()
+  }, [connected, retrySignedOut])
 
   const modelOptions = useMemo(() => {
     const opts = [...AI_MODEL_OPTIONS]
@@ -148,7 +163,48 @@ export function AiRigDialog({ rig, context }: AiRigDialogProps) {
   const scene = Math.min(previewSceneIdx, Math.max(0, scenes.length - 1))
   const blocks = useMemo(() => (compiled ? rigBlocks(compiled, scene) : []), [compiled, scene])
   const selected = blocks.find((b) => b.block.id === selectedId)
-  const capturesNeeded = compiled?.resolutions.filter((r) => r.match.source !== 'local').length ?? 0
+  const library = useAiRigStore((s) => s.library)
+  const account = useCaptureStore((s) => s.account)
+  const readingAccount = useCaptureStore((s) => s.readingAccount)
+  const searches = useCaptureStore((s) => s.searches)
+  const downloads = useCaptureStore((s) => s.downloads)
+  const getting = useCaptureStore((s) => s.getting)
+  const missing = useMemo(
+    () => compiled?.resolutions.filter((r) => r.match.source !== 'local') ?? [],
+    [compiled],
+  )
+  const capturesNeeded = missing.length
+  const wanted = useMemo(
+    () =>
+      missing.flatMap((capture) => {
+        const { kind, match } = capture
+        const found = searches[searchKey(kind, match.query)]
+        const tones = found?.status === 'done' ? found.tones : undefined
+        const candidate = bestDownload(rankCaptures(kind, match.query, { library, account, tones }))
+        return candidate ? [{ capture, candidate }] : []
+      }),
+    [missing, searches, library, account],
+  )
+  const searching = missing.some(
+    ({ kind, match }) =>
+      (readingAccount && match.source === 'unmatched') ||
+      searches[searchKey(kind, match.query)]?.status === 'searching',
+  )
+  const downloading = useMemo(
+    () =>
+      new Set(
+        compiled?.resolutions.flatMap((r) => {
+          const download = downloadOf(downloads, r)
+          return download && !download.problem ? [r.blockId] : []
+        }),
+      ),
+    [compiled, downloads],
+  )
+  const captureStatus = getting
+    ? `Downloading ${getting.done + 1} of ${getting.total}`
+    : capturesNeeded > 0 &&
+      `${capturesNeeded} ${capturesNeeded === 1 ? 'capture' : 'captures'} needed${searching ? (readingAccount ? ' · Looking in your TONE3000 account' : ' · Searching TONE3000') : ''}`
+  const searchable = missing.find((r) => r.match.source === 'unmatched' && r.match.query)
 
   const handleGenerate = () => {
     if (!prompt.trim() || busy || blockedByCapture) return
@@ -228,16 +284,11 @@ export function AiRigDialog({ rig, context }: AiRigDialogProps) {
     if (isMobile) setSheetOpen(true)
   }
 
-  const sheetShown = isMobile && reviewing && sheetOpen && selected !== undefined
+  // The catalog opens above this dialog and closes on its own.
+  const browsing = useTone3000Browser((s) => s.pick !== null)
+  const sheetShown = isMobile && !browsing && reviewing && sheetOpen && selected !== undefined
   const panel = selected && compiled && blueprint && (
-    <RigBlockPanel
-      rig={selected}
-      blueprint={blueprint}
-      compiled={compiled}
-      scene={scene}
-      library={library}
-      onImported={async () => setLibrary(await Tone3000Library.list())}
-    />
+    <RigBlockPanel rig={selected} blueprint={blueprint} compiled={compiled} scene={scene} />
   )
   const selectedState =
     selected &&
@@ -248,6 +299,7 @@ export function AiRigDialog({ rig, context }: AiRigDialogProps) {
       open={open}
       // Escape reaches both: it closes the block's sheet first.
       onClose={() => (sheetShown ? setSheetOpen(false) : closeDialog())}
+      closeDisabled={browsing || confirmingCaptures}
       title="AI RIG BUILDER"
       width={reviewing ? 'min(1240px, 94vw)' : 'min(720px, 94vw)'}
       maxHeight="min(90svh, 860px)"
@@ -386,9 +438,18 @@ export function AiRigDialog({ rig, context }: AiRigDialogProps) {
                     }))}
                   />
                   <span className={styles.needed} role="status">
-                    {capturesNeeded > 0 &&
-                      `${capturesNeeded} ${capturesNeeded === 1 ? 'capture' : 'captures'} needed`}
+                    {captureStatus}
                   </span>
+                  {(wanted.length > 0 || getting) && (
+                    <HardwareButton
+                      size="small"
+                      variant="accent"
+                      label="Get captures"
+                      loading={getting !== null || searching}
+                      title="Download the best match for each block that needs a capture"
+                      onClick={() => setConfirmingCaptures(true)}
+                    />
+                  )}
                 </div>
                 {blueprint.notes && <p className={styles.text}>{blueprint.notes}</p>}
                 {warnings.length > 0 && (
@@ -398,10 +459,34 @@ export function AiRigDialog({ rig, context }: AiRigDialogProps) {
                     ))}
                   </ul>
                 )}
+                {autoSearch === null && searchable && (
+                  <Callout title="Search TONE3000 for the missing captures?">
+                    <p>
+                      Each time a rig needs captures, the builder can look for them by itself, first
+                      in your own TONE3000 lists and then in the catalog. Only the names of the gear
+                      are sent, such as “{searchable.match.query}”. Your description stays on this
+                      device. You can change this in Settings.
+                    </p>
+                    <div className={styles.answers}>
+                      <HardwareButton
+                        size="small"
+                        variant="accent"
+                        label="Search automatically"
+                        onClick={() => setAutoSearch(true)}
+                      />
+                      <HardwareButton
+                        size="small"
+                        label="No, I’ll search"
+                        onClick={() => setAutoSearch(false)}
+                      />
+                    </div>
+                  </Callout>
+                )}
                 <div className={styles.stage}>
                   <RigPreview
                     compiled={compiled}
                     scene={scene}
+                    downloading={downloading}
                     selectedId={isMobile && !sheetOpen ? null : selectedId}
                     onSelect={selectBlock}
                   />
@@ -473,6 +558,16 @@ export function AiRigDialog({ rig, context }: AiRigDialogProps) {
           <div className={styles.sheet}>{panel}</div>
         </BottomSheet>
       )}
+      <GetCapturesDialog
+        open={confirmingCaptures}
+        wanted={wanted}
+        without={capturesNeeded - wanted.length}
+        onClose={() => setConfirmingCaptures(false)}
+        onConfirm={() => {
+          setConfirmingCaptures(false)
+          void useCaptureStore.getState().getCaptures(wanted)
+        }}
+      />
       {unsavedDialogs}
     </Dialog>
   )

@@ -428,7 +428,7 @@
       "group": "docs",
       "selector": "[role=\"dialog\"][aria-label=\"AI RIG BUILDER\"]",
       "padding": 16,
-      "alt": "The AI rig builder with a bass rig split into three paths, and the capture for its Darkglass pedal at the side",
+      "alt": "The AI rig builder with a bass rig split into three paths, and the captures for its overdrive pedal at the side",
       "spots": [
         {
           "file": "apps/landing/src/content/docs/presets-and-scenes.md",

@@ -3,7 +3,7 @@ import { toast } from '@openaxe/ui'
 import { getToasts } from '../../../../packages/ui/src/shared/Toaster/toast'
 import { getFactoryBlockPresets } from '../blockPresets/factoryBlockPresets'
 import type { RigAiBackend } from './backend'
-import { setAiBackendsForTest, useAiRigStore } from './aiStore'
+import { restoreStashedRig, setAiBackendsForTest, stashRig, useAiRigStore } from './aiStore'
 
 function createMockBackend(): RigAiBackend & {
   generateSpy: ReturnType<typeof vi.fn>
@@ -72,6 +72,23 @@ describe('useAiRigStore', () => {
 
   afterEach(() => {
     setAiBackendsForTest({ webllm: null, builtin: null })
+  })
+
+  it('brings the rig back once after connecting TONE3000 left the page', async () => {
+    await useAiRigStore.getState().generate('Peavey 5150')
+    await useAiRigStore.getState().setAssetOverride('amp:A', { id: 'mine', name: 'My 5150' })
+    stashRig()
+    const blank = { open: false, prompt: '', blueprint: null, compiled: null, assetOverrides: {} }
+    useAiRigStore.setState(blank)
+    await restoreStashedRig()
+
+    const { open, prompt, compiled } = useAiRigStore.getState()
+    expect({ open, prompt }).toEqual({ open: true, prompt: 'Peavey 5150' })
+    expect(compiled?.preset.blocks.find((b) => b.id === 'amp')?.modelId).toBe('mine')
+
+    useAiRigStore.setState(blank)
+    await restoreStashedRig()
+    expect(useAiRigStore.getState().compiled).toBeNull()
   })
 
   it('generates a compiled preset from text, supports iterative refine, and applies manual asset overrides', async () => {

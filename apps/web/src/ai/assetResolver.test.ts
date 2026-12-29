@@ -66,6 +66,23 @@ describe('resolveBlueprintAsset', () => {
     expect(cab.assetId).toBe('v30')
   })
 
+  it('matches a file the user added to any block that takes a model', () => {
+    const file = (id: string, kind: 'model' | 'ir'): Tone3000LibraryEntry => ({
+      ...entry(id, 'Boss Metal Zone', 'pedal'),
+      kind,
+      tone: null,
+    })
+    const mine = [file('nam', 'model'), file('ir', 'ir')]
+    expect(resolveBlueprintAsset('pedal', 'Boss Metal Zone', mine).assetId).toBe('nam')
+    expect(resolveBlueprintAsset('amp', 'Boss Metal Zone', mine).assetId).toBe('nam')
+    expect(resolveBlueprintAsset('cab', 'Boss Metal Zone', mine).assetId).toBe('ir')
+    // One that says it is a pedal is the safer choice for a pedal.
+    const known = entry('known', 'Boss Metal Zone', 'pedal')
+    expect(resolveBlueprintAsset('pedal', 'Boss Metal Zone', [...mine, known]).assetId).toBe(
+      'known',
+    )
+  })
+
   it('falls back to Factory Pack when local library lacks the capture', () => {
     const match = resolveBlueprintAsset('pedal', 'Boss SD-1 Super Overdrive', [])
     expect(match.source).toBe('factory-pack')

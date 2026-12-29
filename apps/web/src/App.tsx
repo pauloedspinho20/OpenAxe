@@ -47,13 +47,14 @@ import { useViewHistoryStore } from './state/viewHistoryStore'
 import { useTone3000Target } from './hooks/useTone3000Target'
 import { handleTone3000CallbackOnLoad } from './tone3000/authStore'
 import { useTone3000Browser } from './tone3000/browserStore'
+import { isAuthPopup } from './tone3000/client'
 import { Tone3000Library } from './tone3000/library'
 import { bootstrapFactorySetup } from './factory/factorySetup'
 import { useIOStore } from './state/ioStore'
 import { useSettingsStore } from './state/settingsStore'
 import { useMidiManager } from './state/midiManager'
 import { usePresetManager } from './state/presetManager'
-import { useAiRigStore } from './ai/aiStore'
+import { restoreStashedRig, useAiRigStore } from './ai/aiStore'
 import { useMidiStore } from './state/midiStore'
 import { useEngineVersion } from './state/engineVersion'
 import { useTempoSync } from './hooks/useTempoSync'
@@ -227,7 +228,9 @@ function App() {
   // its options. Network-free when Tone3000 isn't configured.
   useEffect(() => {
     let current = true
-    void handleTone3000CallbackOnLoad()
+    void handleTone3000CallbackOnLoad().then(() => {
+      if (!isAuthPopup()) return restoreStashedRig()
+    })
     void Tone3000Library.refresh()
     void bootstrapFactorySetup().then((status) => {
       if (current) setSetupStatus(status)

@@ -31,6 +31,8 @@ export interface AccountImportProgress {
   toneId: number
   toneTitle: string
   status: 'fetching_models' | 'downloading' | 'done' | 'skipped' | 'failed'
+  /** The file of this tone being downloaded, counted from 1. */
+  file?: { current: number; total: number }
 }
 
 export interface AccountImportResult {
@@ -44,6 +46,8 @@ export interface AccountImportResult {
 export interface AccountImportOptions {
   scope: AccountImportScope
   onProgress?: (progress: AccountImportProgress) => void
+  /** Stops before the next file. What was already downloaded is kept and counted. */
+  signal?: AbortSignal | undefined
 }
 
 function inferSlot(tone: Tone): 'model' | 'ir' {
@@ -63,7 +67,8 @@ function listFnForScope(scope: Exclude<AccountImportScope, 'all'>): ListFn {
   }
 }
 
-async function collectAllTones(scope: AccountImportScope): Promise<Tone[]> {
+/** The tones in the user's own TONE3000 lists, each once. Downloads nothing. */
+export async function listAccountTones(scope: AccountImportScope): Promise<Tone[]> {
   if (scope !== 'all') {
     const list = listFnForScope(scope)
     const all: Tone[] = []
@@ -110,10 +115,10 @@ async function collectAllTones(scope: AccountImportScope): Promise<Tone[]> {
 export async function importAccountTones(
   options: AccountImportOptions,
 ): Promise<AccountImportResult> {
-  const { scope, onProgress } = options
+  const { scope, onProgress, signal } = options
 
   // 1. Collect tones for the selected scope (paginated, deduped for "all")
-  const allTones = await collectAllTones(scope)
+  const allTones = await listAccountTones(scope)
 
   const totalTones = allTones.length
 
@@ -128,6 +133,7 @@ export async function importAccountTones(
 
   // 2. For each tone, list models (paginated) and bulk-download
   for (let i = 0; i < allTones.length; i++) {
+    if (signal?.aborted) break
     const tone = allTones[i]!
     const slot = inferSlot(tone)
     onProgress?.({
@@ -169,7 +175,23 @@ export async function importAccountTones(
         status: 'downloading',
       })
 
-      const result = await bulkDownloadToneModels({ tone, models, slot })
+      const result = await bulkDownloadToneModels({
+        tone,
+        models,
+        slot,
+        signal,
+        onProgress: ({ current, total, status }) => {
+          if (status !== 'downloading') return
+          onProgress?.({
+            currentTone: i + 1,
+            totalTones,
+            toneId: tone.id,
+            toneTitle: tone.title,
+            status,
+            file: { current, total },
+          })
+        },
+      })
       ok += result.ok
       skipped += result.skipped
       failed += result.failed
