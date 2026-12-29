@@ -90,16 +90,16 @@ test('generates a two-scene 5150 rig from text and applies it to the live rig', 
   const dialog = page.getByRole('dialog', { name: /AI RIG BUILDER/i })
   await expect(dialog).toBeVisible()
 
-  await dialog.getByRole('button', { name: /Peavey 5150 with a tubescreamer for scene 1/i }).click()
-  await dialog.getByRole('button', { name: 'GENERATE RIG' }).click()
+  await dialog.getByRole('button', { name: 'Metal, 2 scenes' }).click()
+  await dialog.getByRole('button', { name: 'Generate rig' }).click()
 
   await expect(dialog.getByText('5150 Rhythm & Lead')).toBeVisible()
-  await expect(dialog.getByText(/delay · OFF/i)).toBeVisible()
+  await expect(dialog.getByRole('button', { name: 'Delay, off' })).toBeVisible()
 
-  await dialog.getByRole('tab', { name: /Scene 2: Lead/i }).click()
-  await expect(dialog.getByText(/delay · ON/i)).toBeVisible()
+  await dialog.getByRole('radio', { name: /2 Lead/ }).click()
+  await expect(dialog.getByRole('button', { name: 'Delay, on' })).toBeVisible()
 
-  await dialog.getByRole('button', { name: 'SAVE AS NEW PRESET' }).click()
+  await dialog.getByRole('button', { name: 'Save preset' }).click()
   await expect(dialog).toBeHidden({ timeout: 10000 })
 
   const sceneBar = page.getByRole('group', { name: 'Preset scenes' })
@@ -110,8 +110,29 @@ test('generates a two-scene 5150 rig from text and applies it to the live rig', 
   expect(problems).toEqual([])
 })
 
+/** Every cable is drawn, inside the drawing of the generated rig. */
+async function cablesStayInPreview(page: Page) {
+  const outside = () =>
+    page.getByRole('group', { name: 'Generated rig' }).evaluate((board) => {
+      const box = board.getBoundingClientRect()
+      const cables = [...board.querySelectorAll(':scope > svg path')]
+      const inside = cables.filter((cable) => {
+        const at = cable.getBoundingClientRect()
+        return (
+          at.left >= box.left - 2 &&
+          at.right <= box.right + 2 &&
+          at.top >= box.top - 2 &&
+          at.bottom <= box.bottom + 2
+        )
+      })
+      return [cables.length, inside.length]
+    })
+  await expect.poll(outside).toEqual([10, 10])
+}
+
 test('splits a bass rig into three paths and mutes two of them in the clean scene', async ({
   page,
+  isMobile,
 }) => {
   const problems: string[] = []
   page.on('console', (m) => {
@@ -122,12 +143,36 @@ test('splits a bass rig into three paths and mutes two of them in the clean scen
 
   await page.getByRole('button', { name: 'AI RIG', exact: true }).click()
   const dialog = page.getByRole('dialog', { name: /AI RIG BUILDER/i })
-  await dialog.getByRole('button', { name: /^Bass rig with a gate split/ }).click()
-  await dialog.getByRole('button', { name: 'GENERATE RIG' }).click()
+  await dialog.getByRole('button', { name: 'Bass in 3 paths' }).click()
+  await dialog.getByRole('button', { name: 'Generate rig' }).click()
 
-  const paths = dialog.getByRole('list', { name: 'Parallel paths' })
-  await expect(paths.getByRole('listitem')).toHaveCount(3)
-  await dialog.getByRole('button', { name: 'SAVE AS NEW PRESET' }).click()
+  await expect(dialog.getByText('3 captures needed')).toBeVisible()
+  await cablesStayInPreview(page)
+
+  // Applied, the live grid behind the dialog has the same block ids as the preview.
+  await dialog.getByRole('button', { name: 'Apply to rig' }).click()
+  await expect(dialog).toBeHidden({ timeout: 10000 })
+  // A phone's preset bar has no room for AI RIG while there are unsaved changes.
+  await page.getByRole('button', { name: 'PRESETS', exact: true }).click()
+  await page.getByRole('button', { name: 'AI BUILDER', exact: true }).click()
+  await cablesStayInPreview(page)
+
+  await dialog.getByRole('button', { name: 'Mixer', exact: true }).click()
+  if (isMobile) {
+    const sheet = page.getByRole('dialog', { name: 'Mixer' })
+    await expect(sheet.getByRole('group', { name: 'Metal Zone' })).toBeVisible()
+    await page.keyboard.press('Escape')
+    await expect(sheet).toBeHidden()
+  } else {
+    await expect(
+      dialog.getByRole('region', { name: 'Mixer settings' }).getByRole('group', { name: 'Clean' }),
+    ).toBeVisible()
+  }
+  await dialog.getByRole('button', { name: 'Save preset' }).click()
+  await page
+    .getByRole('dialog', { name: 'Unsaved changes' })
+    .getByRole('button', { name: /discard|don.t save/i })
+    .click()
   await expect(dialog).toBeHidden({ timeout: 10000 })
 
   const rig = () =>

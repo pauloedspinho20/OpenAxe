@@ -498,15 +498,26 @@
   opacity: 0.95;
 }
 
-.cableTarget,
-.dropValid {
+.outlineValid {
   outline: 2px solid var(--led-on);
 }
 
-.cableBlocked {
+.dimmed {
   opacity: 0.4;
 }
 
-.dropInvalid {
+.outlineInvalid {
   outline: 2px solid var(--led-hot);
+}
+
+/* A block that is only looked at and selected: it is not picked up, and has no live jacks. */
+.card.preview {
+  cursor: pointer;
+  touch-action: auto;
+}
+
+.preview .jack,
+.preview .bypassBtn,
+.preview .compactPower {
+  pointer-events: none;
 }

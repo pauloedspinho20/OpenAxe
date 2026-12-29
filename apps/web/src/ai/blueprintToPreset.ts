@@ -136,17 +136,22 @@ export function sanitizeBlockParams(
   return params
 }
 
-/** The settings of a factory block preset, found by slug or name. Falls back to defaults. */
+/** A factory block preset, by the slug or name a blueprint has for it. */
+export function findFactoryPreset(kind: BlockKind, slug: string | undefined) {
+  const wanted = slug?.toLowerCase()
+  return getFactoryBlockPresets(kind).find(
+    (p) => p.id === `factory:${kind}:${wanted}` || p.name.toLowerCase() === wanted,
+  )
+}
+
+/** The settings of a factory block preset. Falls back to defaults. */
 function presetParams(
   kind: BlockKind,
   slug: string | undefined,
   warnings: string[],
 ): EffectParams | undefined {
   if (!slug) return undefined
-  const wanted = slug.toLowerCase()
-  const preset = getFactoryBlockPresets(kind).find(
-    (p) => p.id === `factory:${kind}:${wanted}` || p.name.toLowerCase() === wanted,
-  )
+  const preset = findFactoryPreset(kind, slug)
   if (!preset) warnings.push(`No "${slug}" preset for ${kind}, so it uses other settings`)
   return preset?.params
 }
@@ -372,8 +377,9 @@ export function compileBlueprintToPreset(
                 : (bp.kind as 'amp' | 'amp-cab' | 'pedal' | 'outboard' | 'space'),
           },
         })
-      } else if (query && isAssetKind(bp.kind)) {
-        const match = resolveBlueprintAsset(bp.kind, query, library)
+      } else if (isAssetKind(bp.kind)) {
+        // Without a query nothing matches, and the block still needs a capture.
+        const match = resolveBlueprintAsset(bp.kind, query ?? '', library)
         resolutions.push({
           blockId: bp.id,
           kind: bp.kind,

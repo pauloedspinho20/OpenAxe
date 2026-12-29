@@ -74,11 +74,18 @@ On first launch, **GET STARTED** offers a starter rig of TONE3000 captures (3 pr
 
 Click **AI RIG** in the preset bar (or **AI BUILDER** inside **PRESETS**) to generate a multi-scene preset from a text description — for example, _"Peavey 5150 with a tubescreamer for scene 1, and a delay and reverb for scene 2"_.
 
-- **Free & local:** Runs directly on your GPU via WebGPU using an open-source local model (downloaded once on first use and cached offline) — no API key or account needed.
+![The AI rig builder with a bass rig split into three paths, and the capture for its Darkglass pedal at the side](../../assets/screenshots/doc-ai-rig-builder.webp)
+
+1. **Describe** the rig in your own words, or start from one of the examples, then click **Generate rig**. The first time, the AI model downloads to your device.
+2. **Review** the result. It's drawn with the same blocks and cables as the grid. Choose a scene to see which blocks are on and which paths are muted.
+3. **Click a block** to change it: the capture of an amp, pedal or cab, the block preset of an effect, or the level and pan of each path at the Mixer. A block marked **!** still needs a capture.
+4. **Ask for changes** in the box below the rig, for example _"make the metal path quieter"_, and click **Refine**. Changes you made by hand to presets, captures and levels are kept as the starting point.
+5. **Apply to rig** to play it without saving, or **Save preset** to keep it.
+
+- **Free & local:** Runs directly on your GPU via WebGPU using an open-source local model — no API key or account needed.
 - **Parallel paths:** Ask for a split and the rig gets up to 4 paths into a Mixer — for example, _"bass rig with a gate split into 3 paths: clean with EQ and compressor, a Darkglass preamp into an Ampeg amp, and a Metal Zone"_. Each scene can use only some of the paths; the others are muted at the Mixer.
-- **Effects from presets:** Effects start from their built-in block presets, so you can swap one for another after applying the rig.
-- **Smart capture matching:** Amp, pedal, and cab requests automatically match captures in your local library first, highlight Starter Pack matches, and offer an optional **Search T3K** + one-click **Import** for missing gear.
-- **Preview & refine:** Inspect each generated scene's active/bypassed blocks, swap captures, type follow-up tweaks in **Refine**, then **Apply to Rig** or **Save as New Preset**.
+- **Capture matching:** Amp, pedal and cab requests use matching captures from your library. For the rest, choose one from your library, or search TONE3000 from the block and click **Import**.
+- **Start over** goes back to your description. The rig stays until you generate a new one.
 - **Storage control:** Reclaim cached AI model space anytime under **Settings → Storage → Local AI Model Cache**.
 
 ## Set lists

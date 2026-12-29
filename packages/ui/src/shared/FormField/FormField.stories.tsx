@@ -1,5 +1,5 @@
 import type { Meta, StoryObj } from '@storybook/react'
-import { SelectField, InputField } from './FormField'
+import { SelectField, InputField, TextAreaField } from './FormField'
 
 const meta = {
   title: 'Shared/FormField',
@@ -25,6 +25,14 @@ export const Input: StoryObj = {
   render: () => (
     <div style={{ width: 280 }}>
       <InputField label="PRESET NAME" defaultValue="My Tone" />
+    </div>
+  ),
+}
+
+export const TextArea: StoryObj = {
+  render: () => (
+    <div style={{ width: 420 }}>
+      <TextAreaField label="DESCRIBE YOUR RIG" placeholder="Fender clean with spring reverb" />
     </div>
   ),
 }

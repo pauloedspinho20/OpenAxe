@@ -1,6 +1,6 @@
 import { toast } from '@openaxe/ui'
 import { create } from 'zustand'
-import { Tone3000Library } from '../tone3000/library'
+import { Tone3000Library, type Tone3000LibraryEntry } from '../tone3000/library'
 import {
   AI_MODEL_OPTIONS,
   BUILTIN_AI_OPTION,
@@ -11,7 +11,7 @@ import {
   type RetryReason,
   type RigAiBackend,
 } from './backend'
-import type { RigBlueprint } from './blueprint'
+import type { BlueprintPath, RigBlueprint } from './blueprint'
 import type { DesignStep } from './designProgress'
 import { compileBlueprintToPreset, type CompileBlueprintResult } from './blueprintToPreset'
 import { BuiltinAiRigBackend } from './builtinAiBackend'
@@ -102,10 +102,31 @@ export interface AiRigState {
   generate: (promptText: string, options?: { refine?: boolean }) => Promise<void>
   cancel: () => void
   setAssetOverride: (key: string, asset: { id: string; name: string }) => Promise<void>
+  /** Change what the AI designed. A later refine starts from the changed rig. */
+  setBlockPreset: (blockId: string, slug: string, scene: number) => void
+  setPathMix: (path: number, mix: Pick<BlueprintPath, 'levelDb' | 'pan'>) => void
   clearResult: () => void
   unloadModel: () => Promise<void>
   deleteCachedModel: (tier?: AiModelTier) => Promise<void>
   deleteRetiredModel: () => Promise<void>
+}
+
+/** The library the current rig was compiled with, so that turning a knob doesn't read it again. */
+let compiledLibrary: readonly Tone3000LibraryEntry[] = []
+
+/** The rig after a change by hand, under the id it already has. */
+function recompile({
+  blueprint,
+  compiled,
+  assetOverrides,
+}: Pick<AiRigState, 'blueprint' | 'compiled' | 'assetOverrides'>): Partial<AiRigState> {
+  if (!blueprint) return {}
+  return {
+    compiled: compileBlueprintToPreset(blueprint, compiledLibrary, {
+      ...(compiled && { id: compiled.preset.id, now: compiled.preset.createdAt }),
+      assetOverrides: new Map(Object.entries(assetOverrides)),
+    }),
+  }
 }
 
 export const useAiRigStore = create<AiRigState>((set, get) => ({
@@ -226,6 +247,7 @@ export const useAiRigStore = create<AiRigState>((set, get) => ({
       })
 
       if (controller.signal.aborted) return
+      compiledLibrary = library
       const overrideMap = new Map(Object.entries(isRefine ? get().assetOverrides : {}))
       const compiled = compileBlueprintToPreset(res.blueprint, library, {
         assetOverrides: overrideMap,
@@ -277,13 +299,45 @@ export const useAiRigStore = create<AiRigState>((set, get) => ({
       set({ assetOverrides: nextOverrides })
       return
     }
-    const library = await Tone3000Library.list()
-    const existingId = get().compiled?.preset.id
-    const compiled = compileBlueprintToPreset(blueprint, library, {
-      ...(existingId && { id: existingId }),
-      assetOverrides: new Map(Object.entries(nextOverrides)),
-    })
-    set({ assetOverrides: nextOverrides, compiled })
+    // Before the wait, so that a second choice made during it builds on this one.
+    set({ assetOverrides: nextOverrides })
+    compiledLibrary = await Tone3000Library.list()
+    set(recompile(get()))
+  },
+
+  setBlockPreset(blockId, slug, scene) {
+    const blueprint = get().blueprint
+    if (!blueprint) return
+    const inScene = blueprint.scenes[scene]?.presets?.[blockId] !== undefined
+    const next: RigBlueprint = {
+      ...blueprint,
+      // Settings the AI put on top of the old preset would change the sound of the new one.
+      blocks: blueprint.blocks.map((block) => {
+        if (block.id !== blockId || inScene) return block
+        const { params: _, ...rest } = block
+        return { ...rest, preset: slug }
+      }),
+      scenes: blueprint.scenes.map((s, i) => {
+        if (i !== scene) return s
+        const { [blockId]: _, ...params } = s.params ?? {}
+        return {
+          ...s,
+          ...(s.params && { params }),
+          ...(inScene && { presets: { ...s.presets, [blockId]: slug } }),
+        }
+      }),
+    }
+    set({ blueprint: next, ...recompile({ ...get(), blueprint: next }) })
+  },
+
+  setPathMix(path, mix) {
+    const blueprint = get().blueprint
+    if (!blueprint?.paths) return
+    const next: RigBlueprint = {
+      ...blueprint,
+      paths: blueprint.paths.map((p, i) => (i === path ? { ...p, ...mix } : p)),
+    }
+    set({ blueprint: next, ...recompile({ ...get(), blueprint: next }) })
   },
 
   clearResult() {

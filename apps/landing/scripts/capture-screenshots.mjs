@@ -153,6 +153,7 @@ const RIG_PHASE_IDS = [
   'tuner-mini-rail',
   'doc-output-dialog',
   'doc-global-mixer',
+  'doc-ai-rig-builder',
   'doc-header-perf',
   'doc-amp-inspector',
   'doc-amp-channels',
@@ -923,6 +924,57 @@ async function captureRigShots(page) {
         await mixerDialog.waitFor({ state: 'hidden' })
       },
       { settleMs: 350, cropTarget: mixerDialog, padding: 16 },
+    )
+  }
+
+  // AI rig builder, with a rig from a stand-in for the model
+  if (want('doc-ai-rig-builder')) {
+    await page.evaluate(() => {
+      globalThis.__openAxeAiTestBackend = {
+        kind: 'webllm',
+        async ensureLoaded() {},
+        async isCached() {
+          return true
+        },
+        async generate() {
+          return {
+            warnings: [],
+            blueprint: {
+              name: 'Three-Way Bass',
+              notes: 'A clean path for the low end, with two dirty paths on top.',
+              paths: [{ name: 'Clean' }, { name: 'Darkglass + Ampeg' }, { name: 'Metal Zone' }],
+              blocks: [
+                { id: 'gate', kind: 'noise-gate', preset: 'bass' },
+                { id: 'eq', kind: 'eq', path: 1 },
+                { id: 'comp', kind: 'compressor', path: 1, preset: 'bass-leveler' },
+                { id: 'dg', kind: 'pedal', path: 2, assetQuery: 'Darkglass bass preamp' },
+                { id: 'ampeg', kind: 'amp-cab', path: 2, assetQuery: 'Ampeg bass amp' },
+                { id: 'mt', kind: 'pedal', path: 3, assetQuery: 'Boss Metal Zone' },
+              ],
+              scenes: [
+                { name: 'Full', on: ['gate', 'eq', 'comp', 'dg', 'ampeg', 'mt'] },
+                { name: 'Clean', on: ['gate', 'eq', 'comp'], paths: [1] },
+              ],
+            },
+          }
+        },
+      }
+    })
+    const aiDialog = page.getByRole('dialog', { name: 'AI RIG BUILDER' })
+    await captureModalShot(
+      page,
+      'doc-ai-rig-builder',
+      async () => {
+        await page.getByRole('button', { name: 'AI RIG', exact: true }).click()
+        await aiDialog.getByRole('button', { name: 'Bass in 3 paths' }).click()
+        await aiDialog.getByRole('button', { name: 'Generate rig' }).click()
+        await aiDialog.getByRole('group', { name: 'Generated rig' }).waitFor({ state: 'visible' })
+      },
+      async () => {
+        await aiDialog.getByRole('button', { name: 'Close', exact: true }).click()
+        await aiDialog.waitFor({ state: 'hidden' })
+      },
+      { settleMs: 600, cropTarget: aiDialog.locator('> div'), padding: 16 },
     )
   }
 

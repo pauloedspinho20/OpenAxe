@@ -1,6 +1,6 @@
 # PRD: AI Rig Builder v2
 
-Status: phases 1 and 2 are built, without the phase 0 benchmark. Written 2026-12-29 against `feat/effect-factory-presets`
+Status: phases 1, 2 and 3 are built (without R2.8 and R2.9), without the phase 0 benchmark. Written 2026-12-29 against `feat/effect-factory-presets`
 (`0e183f35`). Tracked in
 [#827](https://github.com/pauloedspinho20/OpenAxe/issues/827). Follows the [first version](./ai-rig-preset-generator.md)
 ([#798](https://github.com/pauloedspinho20/OpenAxe/issues/798)), which left parallel rigs out of scope.
