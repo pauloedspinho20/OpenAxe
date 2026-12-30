@@ -114,7 +114,7 @@ those changes unless you mean to update the snapshot.
   puts them in the frames drawn in `scripts/device-frames.mjs` and writes the
   transparent `src/assets/screenshots/device-*.webp`. Show them with
   `DeviceShot.astro`, never inside a `ScreenshotFrame`, and say "in the browser"
-  beside a phone or tablet: the iOS and Android apps are still planned.
+  beside a phone or tablet: these shots show the web app, not the Android app.
 - `public/`: copied as is, including `_redirects` and `public/media/` (recorded
   demo videos rendered with `src/components/DemoVideo.astro`).
 

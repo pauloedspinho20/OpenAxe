@@ -7,7 +7,10 @@ import type { Availability } from '@openaxe/ui'
 import type { BrandId } from './brands'
 import { WEB_APP_URL } from './site'
 
-export type PlatformId = 'web' | 'desktop' | 'plugin' | 'mobile'
+export type PlatformId = 'web' | 'desktop' | 'plugin' | 'android' | 'ios'
+
+/** The platforms the capability matrix compares; the mobile apps are too early for it. */
+export type ComparedPlatformId = Exclude<PlatformId, 'android' | 'ios'>
 
 export interface Platform {
   readonly id: PlatformId
@@ -59,14 +62,19 @@ export const PLATFORMS: readonly Platform[] = [
     cta: { label: 'Download', href: '/download' },
   },
   {
-    id: 'mobile',
-    name: 'Mobile',
+    id: 'android',
+    name: 'Android',
+    status: 'beta',
+    runsOn: 'Android 10 and newer',
+    brands: [{ id: 'android', label: 'Android' }],
+    cta: { label: 'Download', href: '/download?os=android' },
+  },
+  {
+    id: 'ios',
+    name: 'iOS',
     status: 'planned',
-    runsOn: 'iOS · Android',
-    brands: [
-      { id: 'ios', label: 'iOS' },
-      { id: 'android', label: 'Android' },
-    ],
+    runsOn: 'iPhone · iPad',
+    brands: [{ id: 'ios', label: 'iOS' }],
     cta: null,
   },
 ]
@@ -75,7 +83,7 @@ export const PLATFORMS: readonly Platform[] = [
 export interface Capability {
   readonly label: string
   /** `true`, `false`, or a short qualifier shown instead of a tick. */
-  readonly support: Readonly<Record<Exclude<PlatformId, 'mobile'>, boolean | string>>
+  readonly support: Readonly<Record<ComparedPlatformId, boolean | string>>
 }
 
 export const CAPABILITIES: readonly Capability[] = [
@@ -100,7 +108,7 @@ export const CAPABILITIES: readonly Capability[] = [
 ]
 
 /** Audio path per platform, for the matrix's latency row. */
-export const LATENCY: Readonly<Record<Exclude<PlatformId, 'mobile'>, string>> = {
+export const LATENCY: Readonly<Record<ComparedPlatformId, string>> = {
   web: 'Browser audio (128-sample blocks)',
   desktop: 'Native audio I/O, 128 frames by default',
   plugin: "Your DAW's buffer",

@@ -1,6 +1,5 @@
 import { memo, useEffect, useRef, useState } from 'react'
 import { ContextMenu, toast, type ContextMenuAnchor, type ContextMenuItem } from '@openaxe/ui'
-import { sceneUi } from '../../../state/sceneUi'
 import { planRelocation, useGraphStore, type BlockInstance } from '../../../state/graphStore'
 import { useEngineVersion } from '../../../state/engineVersion'
 import { useSelection } from '../../../state/selection'
@@ -349,7 +348,7 @@ function BlockCardImpl({
   }
 
   const bypassed = instance.bypass ?? false
-  const channel = sceneUi.visible ? cardLetter(instance) : null
+  const channel = cardLetter(instance)
 
   /**
    * Right-click (Ctrl-click on macOS trackpads) opens the block's context
@@ -381,15 +380,11 @@ function BlockCardImpl({
           } satisfies ContextMenuItem,
         ]
       : []),
-    ...(sceneUi.visible
-      ? [
-          {
-            id: 'copy-to-scenes',
-            label: copyToScenesLabel(instance),
-            onSelect: () => useCopyToScenes.setState({ blockId: instance.id }),
-          } satisfies ContextMenuItem,
-        ]
-      : []),
+    {
+      id: 'copy-to-scenes',
+      label: copyToScenesLabel(instance),
+      onSelect: () => useCopyToScenes.setState({ blockId: instance.id }),
+    },
     {
       id: 'disconnect',
       label: 'Disconnect all cables',
