@@ -123,8 +123,8 @@ when the view is opened, and each scene is its own chunk.
   `motionPresets.ts`), live feature meters, per-scene saved presets, MIDI CC
   learn, fullscreen, and live recording at preset sizes with the monitor mix
   (MediaRecorder).
-- **Scenes shipped (26):** Armillary, Aura Smoke, Digital Core, Distilled
-  Cube, Folded Glass Fractal, Glass Cube Fractal, Holo Fish, Holographic Cube
+- **Scenes shipped (27):** Armillary, Aura Smoke, Digital Core, Distilled
+  Cube, Fluid Figure, Folded Glass Fractal, Glass Cube Fractal, Holo Fish, Holographic Cube
   Grid, Inside Quantum Core, Layered Matter, Liquid Blobs, Liquid Ink, Neon
   Kaleidoscope and Neural Brain by
   [Sabo Sugi](https://codepen.io/sabosugi); Cymatics (Sidmaz666);

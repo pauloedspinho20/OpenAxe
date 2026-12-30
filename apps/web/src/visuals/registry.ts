@@ -5,6 +5,7 @@ import { cloudLab } from './scenes/cloudLab/definition'
 import { cymatics } from './scenes/cymatics/definition'
 import { digitalCore } from './scenes/digitalCore/definition'
 import { distilledCube } from './scenes/distilledCube/definition'
+import { fluidFigure } from './scenes/fluidFigure/definition'
 import { fluidSim } from './scenes/fluidSim/definition'
 import { eventHorizon } from './scenes/eventHorizon/definition'
 import { ferrofluid } from './scenes/ferrofluid/definition'
@@ -49,6 +50,7 @@ export const SCENES: readonly SceneDefinition[] = [
   armillary,
   glassFractal,
   kifsFractal,
+  fluidFigure,
   // OpenAxe
   eventHorizon,
   kochBloom,
