@@ -20,6 +20,7 @@ import {
   type ChannelLetter,
   type RigBlueprint,
 } from './blueprint'
+import { channelQueriesOf } from './rigChannels'
 
 /**
  * Canonical guitar/bass signal-chain stage order.
@@ -54,7 +55,15 @@ export interface CompiledBlockResolution {
   kind: BlockKind
   channel: ChannelLetter
   match: ResolvedAssetMatch
+  /** The blueprint's scenes on this channel, from 0. */
+  scenes: number[]
+  /** The channel whose capture this one shares, with settings of its own. */
+  copyOf?: ChannelLetter
 }
+
+/** Whether a scene plays a capture that is still to be found. */
+export const isMissing = ({ match, scenes, copyOf }: CompiledBlockResolution): boolean =>
+  match.source !== 'local' && scenes.length > 0 && !copyOf
 
 /** Where the rig splits, for drawing it by path. */
 export interface CompiledPaths {
@@ -219,36 +228,57 @@ function sameParams(a: EffectParams, b: EffectParams): boolean {
 }
 
 /**
- * The channel a scene uses on an amp, pedal or cab. These blocks keep their
- * settings on channels, so a scene with settings of its own gets a channel
- * with the same capture and those settings, while one is free.
+ * The channel each scene uses on an amp, pedal or cab. These blocks keep their settings on
+ * channels, so scenes that want one channel with different settings can't share it: the first
+ * has it, and the others get a free channel with the same capture and their own settings.
  */
-function channelForScene(
+function channelsForScenes(
   block: PresetBlockData,
-  letter: ChannelLetter | undefined,
-  overrides: Record<string, number | string | boolean> | undefined,
-  sceneName: string,
+  scenes: readonly BlueprintScene[],
+  resolutions: CompiledBlockResolution[],
   warnings: string[],
-): number {
+): number[] {
   const channels = block.channels!
-  const wanted = channelIndexOf(letter)
-  const base = channels[wanted] ? wanted : 0
-  if (!overrides) return base
-
-  const source = channels[base]!
-  const params = sanitizeBlockParams(block.kind, { ...source.params, ...overrides }, warnings)
-  const existing = channels.findIndex(
-    (c) =>
-      c && c.modelId === source.modelId && c.irId === source.irId && sameParams(c.params, params),
-  )
-  if (existing >= 0) return existing
-  const free = channels.indexOf(null)
-  if (free < 0) {
-    warnings.push(`No free channel on ${block.id} for its settings in "${sceneName}"`)
-    return base
+  const written = channels.map((c) => c?.params)
+  const placed: { wanted: number; params: EffectParams; channel: number }[] = []
+  const place = (scene: BlueprintScene): number => {
+    const letter = channelIndexOf(scene.channels?.[block.id])
+    const wanted = written[letter] ? letter : 0
+    const overrides = scene.params?.[block.id]
+    const params = overrides
+      ? sanitizeBlockParams(block.kind, { ...written[wanted], ...overrides }, warnings)
+      : written[wanted]!
+    const sharing = placed.filter((p) => p.wanted === wanted)
+    const same = sharing.find((p) => sameParams(p.params, params))
+    if (same) return same.channel
+    const channel = sharing.length === 0 ? wanted : channels.indexOf(null)
+    if (channel < 0) {
+      warnings.push(`No free channel on ${block.id} for its settings in "${scene.name}"`)
+      return wanted
+    }
+    channels[channel] = { ...channels[wanted]!, params }
+    // The block itself shows channel A.
+    if (channel === 0) block.params = params
+    placed.push({ wanted, params, channel })
+    return channel
   }
-  channels[free] = { ...source, params }
-  return free
+  const chosen = scenes.map(place)
+
+  const own = resolutions.filter((r) => r.blockId === block.id)
+  for (const { wanted, channel } of placed) {
+    const source = own.find((r) => r.channel === CHANNEL_LETTERS[wanted])
+    if (channel !== wanted && source) {
+      const copy = { ...source, channel: CHANNEL_LETTERS[channel]!, copyOf: source.channel }
+      own.push(copy)
+      resolutions.push(copy)
+    }
+  }
+  for (const resolution of own) {
+    resolution.scenes = chosen.flatMap((channel, scene) =>
+      CHANNEL_LETTERS[channel] === resolution.channel ? [scene] : [],
+    )
+  }
+  return chosen
 }
 
 function dbToLinear(db: number): number {
@@ -338,15 +368,12 @@ export function compileBlueprintToPreset(
       () => null,
     )
 
-    const queriesByLetter: Partial<Record<ChannelLetter, string>> = {
-      ...(bp.assetQuery ? { A: bp.assetQuery } : {}),
-      ...(bp.channelQueries ?? {}),
-    }
+    const queriesByLetter = channelQueriesOf(bp)
 
     // Ensure Channel A always exists
     const usedLetters: ChannelLetter[] = ['A']
     for (const letter of CHANNEL_LETTERS) {
-      if (letter !== 'A' && queriesByLetter[letter]) usedLetters.push(letter)
+      if (letter !== 'A' && queriesByLetter[letter] !== undefined) usedLetters.push(letter)
     }
 
     for (const letter of usedLetters) {
@@ -365,12 +392,13 @@ export function compileBlueprintToPreset(
           blockId: bp.id,
           kind: bp.kind,
           channel: letter,
+          scenes: [],
           match: {
             source: 'local',
             assetId: override.id,
             name: override.name,
             score: 1,
-            query: query ?? override.name,
+            query: query || override.name,
             gear:
               bp.kind === 'cab'
                 ? 'cab'
@@ -384,6 +412,7 @@ export function compileBlueprintToPreset(
           blockId: bp.id,
           kind: bp.kind,
           channel: letter,
+          scenes: [],
           match,
         })
         if (match.source === 'local' && match.assetId) {
@@ -469,16 +498,10 @@ export function compileBlueprintToPreset(
   // Build 8 scenes (unused scenes mirror Scene 1, matching factoryRigs.ts convention)
   const bpScenes = blueprint.scenes
   // Channels are given out before the scenes are built, once per blueprint scene.
-  const sceneChannels = bpScenes.map(
-    (src) =>
-      new Map(
-        blocks
-          .filter((b) => b.channels)
-          .map((b) => [
-            b.id,
-            channelForScene(b, src.channels?.[b.id], src.params?.[b.id], src.name, warnings),
-          ]),
-      ),
+  const channelsOf = new Map(
+    blocks
+      .filter((b) => b.channels)
+      .map((b) => [b.id, channelsForScenes(b, bpScenes, resolutions, warnings)]),
   )
   const scenes = createScenes(blocks).map((empty, i) => {
     const from = bpScenes[i] ? i : 0
@@ -499,7 +522,7 @@ export function compileBlueprintToPreset(
       level: src.levelDb !== undefined ? dbToLinear(src.levelDb) : 1,
       blocks: Object.fromEntries(
         blocks.map((b) => {
-          const channel = sceneChannels[from]!.get(b.id)
+          const channel = channelsOf.get(b.id)?.[from]
           const changes = channel === undefined ? src.params?.[b.id] : undefined
           const preset =
             channel === undefined ? presetParams(b.kind, src.presets?.[b.id], warnings) : undefined

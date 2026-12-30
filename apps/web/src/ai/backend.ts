@@ -63,7 +63,7 @@ export interface AiLoadProgress {
   detail?: string
 }
 
-export type RetryReason = 'unreadable' | 'misfit'
+export type RetryReason = 'unreadable' | 'misfit' | 'incomplete'
 
 export interface GenerateRigParams {
   prompt: string
@@ -73,7 +73,7 @@ export interface GenerateRigParams {
   onProgress?: (p: AiLoadProgress) => void
   /** The model finished writing another block or scene. */
   onDesignStep?: (step: DesignStep) => void
-  /** The first reply was unusable, or did not fit the grid, and the model is asked again. */
+  /** The first reply was unusable, did not fit the grid or left something out, and the model is asked again. */
   onRetry?: (reason: RetryReason) => void
 }
 

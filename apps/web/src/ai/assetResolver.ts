@@ -202,11 +202,8 @@ export function entrySearchableText(entry: Tone3000LibraryEntry): string {
 
 export const MIN_MATCH_SCORE = 0.6
 
-/** The library with the captures a request names first, for a prompt that cannot list them all. */
-export function rankLibraryForRequest(
-  request: string,
-  library: readonly Tone3000LibraryEntry[],
-): Tone3000LibraryEntry[] {
+/** Scores a capture's text by how much of a request it answers, 0 for nothing. */
+export function relevanceTo(request: string): (captureText: string) => number {
   const asked = new Set(
     tokenize(request).flatMap((token, i, all) => [
       token,
@@ -214,15 +211,11 @@ export function rankLibraryForRequest(
     ]),
   )
   const isBass = words(request).includes('bass')
-  const relevance = (entry: Tone3000LibraryEntry) => {
-    const text = new Set(words(entrySearchableText(entry)))
+  return (captureText) => {
+    const text = new Set(words(captureText))
     const named = [...asked].filter((word) => text.has(word)).length
     return named * 2 + (isBass && text.has('bass') ? 1 : 0)
   }
-  return library
-    .map((entry) => ({ entry, score: relevance(entry) }))
-    .toSorted((a, b) => b.score - a.score)
-    .map(({ entry }) => entry)
 }
 
 /**

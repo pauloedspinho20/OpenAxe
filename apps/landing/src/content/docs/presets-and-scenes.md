@@ -80,11 +80,14 @@ Click **AI RIG** in the preset bar (or **AI BUILDER** inside **PRESETS**) to gen
 1. **Describe** the rig in your own words, or start from one of the examples, then click **Generate rig**. The first time, the AI model downloads to your device.
 2. **Review** the result. It's drawn with the same blocks and cables as the grid. Choose a scene to see which blocks are on and which paths are muted.
 3. **Click a block** to change it: the capture of an amp, pedal or cab, the block preset of an effect, or the level and pan of each path at the Mixer. A block marked **!** still needs a [capture](#captures-for-an-ai-rig).
-4. **Ask for changes** in the box below the rig, for example _"make the metal path quieter"_, and click **Refine**. Changes you made by hand to presets, captures and levels are kept as the starting point.
+4. **Ask for changes** in the box below the rig, for example _"make the metal path quieter"_, and click **Refine**. Changes you made by hand to presets, captures and levels are kept as the starting point. A capture you chose is replaced only if you ask for other gear on that channel.
 5. **Apply to rig** to play it without saving, or **Save preset** to keep it.
 
 - **Free & local:** Runs directly on your GPU via WebGPU using an open-source local model — no API key or account needed.
 - **Parallel paths:** Ask for a split and the rig gets up to 4 paths into a Mixer — for example, _"bass rig with a gate split into 3 paths: clean with EQ and compressor, a Darkglass preamp into an Ampeg amp, and a Metal Zone"_. Each scene can use only some of the paths; the others are muted at the Mixer.
+- **A different amp per scene:** Name an amp for each scene, for example _"Peavey 5150 for scene 1 and a Marshall JCM 900 for scene 2"_, and they share one block, each on its own channel. To do it by hand, choose the scene, click the amp, pedal or cab, pick a channel from **A** to **D**, then click **Use** on a capture. An empty channel starts as a copy of the current one.
+- **Same request, same rig:** With the downloaded AI model, the same description gives the same rig on the same device, unless you add captures of the gear it names. Your browser's built-in AI can still vary. To get something else, change the words or use **Refine**.
+- **Checked against your request:** If the first rig leaves out an amp, effect or scene you named, the builder tries once more, and lists anything still missing above the rig.
 - **Start over** goes back to your description. The rig stays until you generate a new one.
 - **Storage control:** Reclaim cached AI model space anytime under **Settings → Storage → Local AI Model Cache**.
 

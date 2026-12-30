@@ -1,5 +1,6 @@
 import type { LoadingStateProps, LoadingStep } from '@openaxe/ui'
 import type { AiActivity } from '../../../ai/aiStore'
+import type { RetryReason } from '../../../ai/backend'
 import type { DesignStep } from '../../../ai/designProgress'
 import { BLOCK_KIND_LABELS } from '../../grid/blockOptions'
 
@@ -7,6 +8,12 @@ const MESSAGES = {
   preparing: 'Starting the AI model',
   download: 'Downloading the AI model',
   gpu: 'Loading the model onto your GPU',
+}
+
+const RETRY_MESSAGES: Record<RetryReason, string> = {
+  misfit: 'The rig did not fit the grid, trying again',
+  incomplete: 'The rig left out something you asked for, trying again',
+  unreadable: 'The first rig was not usable, trying again',
 }
 
 function describeStep(step: DesignStep): string {
@@ -18,9 +25,7 @@ function describeStep(step: DesignStep): string {
 
 function describeActivity(activity: AiActivity): string {
   if (activity.phase === 'retrying') {
-    return activity.reason === 'misfit'
-      ? 'The rig did not fit the grid, trying again'
-      : 'The first rig was not usable, trying again'
+    return RETRY_MESSAGES[activity.reason]
   }
   if (activity.phase !== 'designing') return MESSAGES[activity.phase]
   if (activity.step) return describeStep(activity.step)

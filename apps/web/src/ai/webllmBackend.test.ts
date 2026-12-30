@@ -71,6 +71,24 @@ describe('WebLlmRigBackend', () => {
     ])
   })
 
+  it('asks for the same answer every time', async () => {
+    const complete = vi.fn(async (_request: Record<string, unknown>) =>
+      (async function* () {
+        yield chunk('{"name":"R","blocks":[{"id":"e","kind":"eq"}],"scenes":[]}')
+      })(),
+    )
+    create.mockResolvedValue({
+      chat: { completions: { create: complete } },
+      interruptGenerate: vi.fn(),
+      unload: vi.fn(async () => undefined),
+    })
+    const backend = new WebLlmRigBackend()
+    await backend.generate('m', { prompt: 'x', library: [] })
+    // WebLLM seeds from the clock when it gets none.
+    expect(complete.mock.calls[0]![0]).toMatchObject({ temperature: 0, seed: 0 })
+    await backend.unload()
+  })
+
   it('rejects and stops the worker when cancelled while the model loads', async () => {
     create.mockReturnValue(new Promise(() => {}))
     const controller = new AbortController()

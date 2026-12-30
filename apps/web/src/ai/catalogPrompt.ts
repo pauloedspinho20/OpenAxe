@@ -2,9 +2,11 @@ import { getFactoryBlockPresets } from '../blockPresets/factoryBlockPresets'
 import { getParamSchema } from '../effects/paramSchema'
 import { FACTORY_PACK } from '../factory/factoryPack'
 import type { Tone3000LibraryEntry } from '../tone3000/library'
-import { entryGear, rankLibraryForRequest } from './assetResolver'
+import { entryGear, entrySearchableText, relevanceTo } from './assetResolver'
 import type { GenerateRigParams } from './backend'
 import { AI_ALLOWED_BLOCK_KINDS, MAX_PATHS, type RigBlueprint } from './blueprint'
+import { asksForSeveralAmps } from './requestCheck'
+import { channelQueriesOf } from './rigChannels'
 
 /** What every offered model can hold, prompt and reply together. */
 const CONTEXT_TOKENS = 4096
@@ -49,22 +51,33 @@ function summarizePrimaryOptions(): string {
   return lines.join('\n')
 }
 
-/** The captures to name, as many as fit in `maxChars`, the ones the request is about first. */
+/**
+ * The captures that suit the request, best first and the user's own before the starter rig's,
+ * as many as fit in `maxChars`. Others are left out: a small model builds the rig from whatever
+ * gear it reads, so each download would change the answer.
+ */
 function summarizeCaptures(
   library: readonly Tone3000LibraryEntry[],
   request: string,
   maxChars: number,
 ): string {
-  const [intro, names] =
-    library.length === 0
-      ? ['Starter captures', FACTORY_PACK.models.map((m) => `${m.gear}: ${m.name}`)]
-      : [
-          "The user's captures",
-          rankLibraryForRequest(request, library).map(
-            (e) => `${entryGear(e) ?? 'amp or pedal'}: ${(e.toneTitle ?? e.name).slice(0, 60)}`,
-          ),
-        ]
-  let line = `${intro}, to prefer when they suit the request:`
+  const relevance = relevanceTo(request)
+  const suited = (captures: { text: string; line: string }[]) =>
+    captures
+      .map(({ text, line }) => ({ line, score: relevance(text) }))
+      .filter(({ score }) => score > 0)
+      .toSorted((a, b) => b.score - a.score || (a.line < b.line ? -1 : 1))
+      .map(({ line }) => line)
+  const names = [
+    ...suited(
+      library.map((e) => ({
+        text: entrySearchableText(e),
+        line: `${entryGear(e) ?? 'amp or pedal'}: ${(e.toneTitle ?? e.name).slice(0, 60)}`,
+      })),
+    ),
+    ...suited(FACTORY_PACK.models.map((m) => ({ text: m.name, line: `${m.gear}: ${m.name}` }))),
+  ]
+  let line = 'Captures at hand, to prefer when they are the gear asked for:'
   let listed = 0
   for (const name of [...new Set(names)].slice(0, MAX_CAPTURES)) {
     if (line.length + name.length + 2 > maxChars) break
@@ -76,23 +89,47 @@ function summarizeCaptures(
 
 const MAX_CAPTURES = 24
 
+// Small models copy from the example, so its gear is what few people ask for.
 const CHAIN_EXAMPLE_REQUEST =
-  'Peavey 5150 with a tubescreamer for scene 1, and a delay and reverb for scene 2'
+  'Matchless DC30 with a Klon for scene 1, and a delay and reverb for scene 2'
 
 const CHAIN_EXAMPLE: RigBlueprint = {
-  name: '5150 Rhythm & Lead',
-  tags: ['high-gain', 'metal'],
-  notes: 'Tight boosted 5150 rhythm. Scene 2 adds delay, reverb and a slight lead boost.',
+  name: 'Matchless Drive',
+  tags: ['drive'],
+  notes: 'A Klon into a Matchless. Scene 2 adds delay, reverb and a slight lead boost.',
   blocks: [
     { id: 'gate', kind: 'noise-gate', preset: 'high-gain' },
-    { id: 'ts', kind: 'pedal', assetQuery: 'Ibanez TS9 Tube Screamer' },
-    { id: 'amp', kind: 'amp-cab', assetQuery: 'Peavey 5150' },
+    { id: 'drive', kind: 'pedal', assetQuery: 'Klon Centaur' },
+    { id: 'amp', kind: 'amp-cab', assetQuery: 'Matchless DC30' },
     { id: 'delay', kind: 'delay', preset: 'analog-lead', params: { time: 420 } },
     { id: 'reverb', kind: 'reverb', preset: 'concert-hall' },
   ],
   scenes: [
-    { name: 'Rhythm', on: ['gate', 'ts', 'amp'] },
-    { name: 'Lead', on: ['gate', 'ts', 'amp', 'delay', 'reverb'], levelDb: 2 },
+    { name: 'Drive', on: ['gate', 'drive', 'amp'] },
+    { name: 'Solo', on: ['gate', 'drive', 'amp', 'delay', 'reverb'], levelDb: 2 },
+  ],
+}
+
+const CHANNELS_EXAMPLE_REQUEST =
+  'Matchless DC30 with chorus for scene 1, Trainwreck Express for scene 2, and the same with delay for scene 3'
+
+const CHANNELS_EXAMPLE: RigBlueprint = {
+  name: 'Matchless + Trainwreck',
+  tags: ['drive'],
+  notes: 'One amp block with two amps: channel A is the Matchless, channel B the Trainwreck.',
+  blocks: [
+    {
+      id: 'amp',
+      kind: 'amp-cab',
+      channelQueries: { A: 'Matchless DC30', B: 'Trainwreck Express' },
+    },
+    { id: 'chorus', kind: 'chorus' },
+    { id: 'delay', kind: 'delay', preset: 'analog-lead' },
+  ],
+  scenes: [
+    { name: 'Chime', on: ['amp', 'chorus'], channels: { amp: 'A' } },
+    { name: 'Crunch', on: ['amp'], channels: { amp: 'B' } },
+    { name: 'Solo', on: ['amp', 'delay'], channels: { amp: 'B' }, levelDb: 2 },
   ],
 }
 
@@ -123,8 +160,26 @@ function exampleFor(request: string): string {
   )
   const [input, rig] = parallel
     ? [PATHS_EXAMPLE_REQUEST, PATHS_EXAMPLE]
-    : [CHAIN_EXAMPLE_REQUEST, CHAIN_EXAMPLE]
+    : asksForSeveralAmps(request)
+      ? [CHANNELS_EXAMPLE_REQUEST, CHANNELS_EXAMPLE]
+      : [CHAIN_EXAMPLE_REQUEST, CHAIN_EXAMPLE]
   return `Example input: "${input}"\nExample output:\n${JSON.stringify(rig)}`
+}
+
+/** Replaces a name or notes copied from the example, which describe another rig. */
+export function dropExampleText(rig: RigBlueprint): RigBlueprint {
+  const examples = [CHAIN_EXAMPLE, CHANNELS_EXAMPLE, PATHS_EXAMPLE]
+  const { notes, ...rest } = rig
+  const gear = rig.blocks.flatMap((b) => Object.values(channelQueriesOf(b)).filter(Boolean))
+  const amp = rig.blocks.find((b) => b.kind === 'amp' || b.kind === 'amp-cab')
+  const main = (amp && Object.values(channelQueriesOf(amp)).find(Boolean)) ?? gear[0]
+  return {
+    ...rest,
+    ...(examples.some((e) => e.name === rig.name) && {
+      name: main ? `${main} Rig`.slice(0, 60) : 'AI Generated Rig',
+    }),
+    ...(notes && !examples.some((e) => e.notes === notes) && { notes }),
+  }
 }
 
 const RULES = [
@@ -135,7 +190,8 @@ const RULES = [
   'Gear:',
   '- "amp-cab" is an amp with its cab (the default). Use "amp" + "cab" when a separate cab is requested. "pedal" is any overdrive, distortion, fuzz, boost or preamp pedal.',
   '- Always set "assetQuery" to the maker and model on amp, amp-cab, pedal, cab, outboard and space blocks, e.g. "Peavey 5150", "Boss MT-2 Metal Zone".',
-  '- If scenes switch between different amps or pedals, use "channelQueries": {"A": "...", "B": "..."} on one block and set scene.channels.',
+  '- When scenes use different amps or pedals, write ONE block with "channelQueries": {"A": "...", "B": "..."} (up to D) and choose with scene.channels: {"amp": "B"}. Never put two amps in a row.',
+  '- Include every amp, pedal, effect and scene the request names. "name" and "notes" describe this request, not the example.',
   'Signal order:',
   '- List blocks in signal order: noise-gate, compressor/filter/pitch, pedal, amp, cab, eq, modulation, delay, reverb. At most 10 in a row.',
   `- When the request splits the signal into flows, paths or parallel chains, list them in "paths" (2 to ${MAX_PATHS}) and give each of their blocks its "path" number, from 1. Otherwise leave out "paths" and "path".`,
@@ -192,7 +248,7 @@ export function buildRigPrompts({
   for (const part of optional) {
     if (part.length <= room()) system += `\n\n${part}`
   }
-  const captures = summarizeCaptures(library, `${request} ${user}`, room())
+  const captures = summarizeCaptures(library, previousBlueprint ? user : request, room())
   if (captures) system += `\n\n${captures}`
   return { system, user }
 }

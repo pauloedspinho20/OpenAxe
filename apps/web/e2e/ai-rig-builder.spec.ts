@@ -304,3 +304,63 @@ test('finds the missing captures on TONE3000, gets them at once, and takes one f
   await expect(catalog).toBeHidden()
   await expect(panel.getByText('Using Fuzz capture')).toBeVisible()
 })
+
+test('plays another amp in scene 2, from the same block', async ({ page, isMobile }) => {
+  await mockTone3000(page)
+  await page.goto('/')
+  await powerOn(page)
+  await page.getByRole('button', { name: 'AI RIG', exact: true }).click()
+  const dialog = page.getByRole('dialog', { name: /AI RIG BUILDER/i })
+  await dialog.getByRole('button', { name: 'Metal, 2 scenes' }).click()
+  await dialog.getByRole('button', { name: 'Generate rig' }).click()
+
+  const panel = isMobile
+    ? page.getByRole('dialog', { name: /^Amp/ })
+    : dialog.getByRole('region', { name: /^Amp.* settings/ })
+  const openAmp = () => dialog.getByRole('button', { name: /^Amp/ }).click()
+  const use = async (gear: string) => {
+    await panel.getByRole('textbox', { name: 'Search TONE3000' }).fill(gear)
+    await panel.getByRole('button', { name: 'Search', exact: true }).click()
+    await panel.getByRole('button', { name: `Use: ${gear} capture` }).click()
+    await expect(panel.getByText(`Using ${gear} capture`)).toBeVisible()
+  }
+  await openAmp()
+  await use('Zorblax 1')
+  if (isMobile) await page.keyboard.press('Escape')
+  await dialog.getByRole('radio', { name: /2 Lead/ }).click()
+  await openAmp()
+  await panel.getByRole('radio', { name: /^Channel B, empty/ }).click()
+  await use('Zorblax 2')
+  if (isMobile) await page.keyboard.press('Escape')
+  await dialog.getByRole('button', { name: 'Save preset' }).click()
+  await expect(dialog).toBeHidden({ timeout: 10000 })
+
+  const amp = () =>
+    page.evaluate(async () => {
+      const path = '/src/state/graphStore.ts'
+      const { useGraphStore } = await import(/* @vite-ignore */ path)
+      const blocks = [...useGraphStore.getState().blocks.values()] as {
+        kind: string
+        channel: number
+        channels: ({ params: unknown } | null)[]
+      }[]
+      const found = blocks.filter((b) => b.kind === 'amp-cab')
+      return [found.length, found[0]?.channel, found[0]?.channels.filter(Boolean).length]
+    })
+  await expect.poll(amp).toEqual([1, 0, 2])
+  const sceneBar = page.getByRole('group', { name: 'Preset scenes' })
+  await sceneBar.getByRole('button', { name: '2 Lead' }).click()
+  await expect.poll(amp).toEqual([1, 1, 2])
+  // The preset that was saved holds a different file on each channel.
+  const files = await page.evaluate(async () => {
+    const path = '/src/presets/presetStore.ts'
+    const { listPresets } = await import(/* @vite-ignore */ path)
+    const preset = (await listPresets()).find((p: { name: string }) => p.name.startsWith('5150'))
+    const block = preset.blocks.find((b: { id: string }) => b.id === 'amp')
+    return block.channels.map((c: { modelId?: string } | null) => c?.modelId ?? null)
+  })
+  expect(files[0]).toBeTruthy()
+  expect(files[1]).toBeTruthy()
+  expect(files[0]).not.toBe(files[1])
+  expect(files.slice(2)).toEqual([null, null])
+})

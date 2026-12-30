@@ -1,4 +1,4 @@
-import type { CompileBlueprintResult } from '../../../ai/blueprintToPreset'
+import { isMissing, type CompileBlueprintResult } from '../../../ai/blueprintToPreset'
 import type { PresetBlockData, PresetEdgeData } from '../../../presets/types'
 import { blockHasBypass } from '../../grid/BlockCard/BlockFace'
 import { blockInstanceLabel } from '../../grid/blockOptions'
@@ -32,7 +32,7 @@ export function rigBlocks(compiled: CompileBlueprintResult, scene: number): RigB
   return preset.blocks.map((block) => {
     const now = preset.scenes?.[scene]?.blocks[block.id]
     const captures = resolutions.filter((r) => r.blockId === block.id)
-    const capture = captures.find((r) => 'ABCD'[now?.channel ?? 0] === r.channel) ?? captures[0]
+    const capture = captures.find((r) => r.scenes.includes(scene)) ?? captures[0]
     const path = paths?.paths.findIndex((p) => p.blocks.includes(block.id)) ?? -1
     return {
       block,
@@ -44,7 +44,7 @@ export function rigBlocks(compiled: CompileBlueprintResult, scene: number): RigB
       bypassed: now?.bypass ?? false,
       muted: muted[path] ?? false,
       channel: cardLetter({ ...block, channel: now?.channel ?? block.channel ?? 0 }),
-      needsCapture: captures.some((r) => r.match.source !== 'local'),
+      needsCapture: captures.some(isMissing),
     }
   })
 }

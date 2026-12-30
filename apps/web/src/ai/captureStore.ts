@@ -10,7 +10,7 @@ import type { Tone3000LibraryEntry, Tone3000ToneSnapshot } from '../tone3000/lib
 import type { Tone, Tone3000Model, Tone3000Slot } from '../tone3000/types'
 import { dropStashedRig, stashRig, useAiRigStore } from './aiStore'
 import { accountToneMatches, searchTone3000ForQuery } from './assetResolver'
-import type { CompiledBlockResolution } from './blueprintToPreset'
+import { isMissing, type CompiledBlockResolution } from './blueprintToPreset'
 import type { CaptureCandidate } from './captureCandidates'
 
 export type CaptureProblem = 'signed-out' | 'offline' | 'rate-limited' | 'failed'
@@ -108,7 +108,7 @@ export function captureProblem(err: unknown): { problem: CaptureProblem; message
 /** The blocks with no match on this device or in the starter rig. */
 const unmatched = (): CompiledBlockResolution[] =>
   (useAiRigStore.getState().compiled?.resolutions ?? []).filter(
-    (r) => r.match.source === 'unmatched' && r.match.query.trim(),
+    (r) => isMissing(r) && r.match.source === 'unmatched' && r.match.query.trim(),
   )
 
 /** How long the user's TONE3000 lists are kept: they can favorite more on the site. */
