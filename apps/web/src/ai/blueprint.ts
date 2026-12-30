@@ -289,6 +289,42 @@ export function extractJsonObject(raw: string): string {
   return candidate.slice(start, end + 1)
 }
 
+/**
+ * A rig written with its blocks inside each path (`pathsFormat.ts`) as one with a path number on
+ * each block. Any other is returned as it is.
+ */
+function flattenPaths(rig: Record<string, unknown>): Record<string, unknown> {
+  const records = (raw: unknown) => (Array.isArray(raw) ? raw.filter(isRecord) : [])
+  const paths = records(rig.paths)
+  if (!Array.isArray(rig.before) && !paths.some((p) => Array.isArray(p.blocks))) return rig
+
+  const taken = new Set<string>()
+  const placed = [
+    ...records(rig.before).map((block) => ({ block, path: undefined })),
+    ...paths.flatMap((p, i) => records(p.blocks).map((block) => ({ block, path: i + 1 }))),
+    ...records(rig.after).map((block) => ({ block, path: undefined })),
+  ].map(({ block, path }) => {
+    // Two paths often have an "amp" each.
+    const written = String(block.id ?? block.kind)
+    const base = written.replace(/[^a-zA-Z0-9_-]/g, '_').slice(0, 20)
+    let id = base
+    for (let n = 2; taken.has(id); n++) id = `${base}_${n}`
+    taken.add(id)
+    return { id, written, path, block: { ...block, id, path } }
+  })
+  const scenes = records(rig.scenes).map(({ off, ...scene }) => {
+    const heard = (Array.isArray(scene.paths) ? scene.paths : []).map(pathNumber)
+    const silent = Array.isArray(off) ? off : []
+    const on = placed.filter(
+      (b) =>
+        !silent.includes(b.written) &&
+        (b.path === undefined || heard.length === 0 || heard.includes(b.path)),
+    )
+    return { ...scene, on: on.map((b) => b.id) }
+  })
+  return { ...rig, blocks: placed.map((b) => b.block), scenes }
+}
+
 export interface ParseBlueprintResult {
   blueprint: RigBlueprint
   warnings: string[]
@@ -299,17 +335,18 @@ export interface ParseBlueprintResult {
  * Throws only when the output cannot be salvaged (no JSON or zero usable blocks).
  */
 export function parseRigBlueprint(rawText: string): ParseBlueprintResult {
-  let parsed: unknown
+  let written: unknown
   try {
-    parsed = JSON.parse(extractJsonObject(rawText))
+    written = JSON.parse(extractJsonObject(rawText))
   } catch (err) {
     throw new Error(
       `Invalid AI blueprint JSON: ${err instanceof Error ? err.message : String(err)}`,
     )
   }
-  if (!isRecord(parsed)) {
+  if (!isRecord(written)) {
     throw new Error('AI blueprint must be a JSON object')
   }
+  const parsed = flattenPaths(written)
 
   const warnings: string[] = []
   const name =

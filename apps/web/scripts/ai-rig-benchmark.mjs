@@ -174,7 +174,7 @@ try {
     results.push({ ...first, ...(repeat > 1 && { same: rigs.size === 1 && !first.error }) })
     const passed = first.checks.filter((c) => c.ok).length
     console.log(
-      `${String(i + 1).padStart(2)}/${chosen.length} ${first.ok ? 'ok  ' : 'FAIL'} ${id} ${passed}/${first.checks.length} ${seconds(first.ms)}${first.retried ? `, retried: ${first.retried}` : ''}`,
+      `${String(i + 1).padStart(2)}/${chosen.length} ${first.ok ? 'ok  ' : 'FAIL'} ${id} ${passed}/${first.checks.length} ${seconds(first.ms)}${first.retried ? `, retried: ${first.retried}` : ''}${first.error ? `, error: ${first.error}` : ''}`,
     )
   }
 

@@ -1,6 +1,6 @@
 /** What a request plainly asks for, to check a generated rig against. No model involved. */
 import type { BlockKind } from '../engine/blocks/Block'
-import { channelQueriesOf, type RigBlueprint } from './blueprint'
+import { channelQueriesOf, MAX_PATHS, type RigBlueprint } from './blueprint'
 
 /** Amps by maker, with the models people name on their own. */
 const AMPS: readonly [name: string, pattern: RegExp][] = [
@@ -69,7 +69,7 @@ const spellOutScenes = (text: string): string =>
 
 /** The scenes a phrase is about, from 0: by number, or else by a name like "lead". */
 function scenesNamed(phrase: string, sceneNames: readonly string[]): number[] {
-  const numbers = [...phrase.matchAll(/\bscene\s+(\w+)/gi)].map(([, word]) => sceneNumber(word!))
+  const numbers = [...phrase.matchAll(/\bscene\s+(\w+)/gi)].map(([, word]) => digitOf(word!))
   if (numbers.length > 0) {
     return numbers.map((n) => n - 1).filter((i) => i >= 0 && i < sceneNames.length)
   }
@@ -156,15 +156,25 @@ export function effectsByScene(request: string, sceneNames: readonly string[]): 
 const NUMBER_WORDS = ['one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight']
 
 /** "2" or "two", 0 for any other word. */
-const sceneNumber = (word: string): number =>
+const digitOf = (word: string): number =>
   /^\d$/.test(word) ? Number(word) : NUMBER_WORDS.indexOf(word.toLowerCase()) + 1
 
 /** How many scenes the request counts or numbers, 0 if it does neither. */
-function scenesAsked(request: string): number {
+export function scenesAsked(request: string): number {
   const counts = [...request.matchAll(/\b(\w+)\s+scenes\b|\bscene\s+(\w+)/gi)].map((m) =>
-    sceneNumber((m[1] ?? m[2])!),
+    digitOf((m[1] ?? m[2])!),
   )
   return Math.min(8, Math.max(0, ...counts))
+}
+
+/** How many parallel paths the request counts, as many as fit, or undefined if it does not. */
+export function pathsAsked(request: string): number | undefined {
+  const [, word] =
+    /\b(\d|\w+)\s+(?:(?:different|separate|parallel|signal|independent)\s+){0,2}(?:paths|flows|chains|branches|signals|ways)\b/i.exec(
+      request,
+    ) ?? []
+  const count = word ? digitOf(word) : 0
+  return count >= 2 ? Math.min(MAX_PATHS, count) : undefined
 }
 
 /** What a new rig lacks of the gear, effects and scenes its request names. */
@@ -180,6 +190,7 @@ export function missingFromRig(request: string, rig: RigBlueprint): string[] {
   )
   const present = ampMakers(played.join(' | '))
   const scenes = scenesAsked(request)
+  const paths = pathsAsked(request) ?? 0
   return [
     ...ampMakers(text).filter((name) => !present.includes(name)),
     ...EFFECTS.flatMap(([name, pattern, are]) =>
@@ -188,5 +199,6 @@ export function missingFromRig(request: string, rig: RigBlueprint): string[] {
         : [],
     ),
     ...(scenes > rig.scenes.length ? [`${scenes} scenes`] : []),
+    ...(paths > (rig.paths?.length ?? 0) ? [`${paths} paths`] : []),
   ]
 }

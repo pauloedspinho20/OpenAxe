@@ -43,10 +43,27 @@ function parsePartialJson(text: string): PartialJson | null {
   }
 }
 
+type PartialBlock = { kind?: unknown; assetQuery?: unknown; path?: unknown }
+type PartialRig = Partial<Record<'blocks' | 'before' | 'paths' | 'after' | 'scenes', unknown>>
+
+/** The blocks in the order they are written, and how deep the JSON is inside the last of them. */
+function blocksSoFar(rig: PartialRig): { blocks: PartialBlock[]; depth: number } {
+  const list = (raw: unknown) => (Array.isArray(raw) ? (raw as PartialBlock[]) : [])
+  if (rig.blocks) return { blocks: list(rig.blocks), depth: 3 }
+  const inPaths = list(rig.paths).flatMap((path, i) =>
+    list((path as { blocks?: unknown }).blocks).map((block) => ({ ...block, path: i + 1 })),
+  )
+  return {
+    blocks: [...list(rig.before), ...inPaths, ...list(rig.after)],
+    // Path blocks are inside a path and its list too.
+    depth: rig.paths && !rig.after ? 5 : 3,
+  }
+}
+
 /** The newest block or scene in a reply that is still being written, or null before the first. */
 export function readDesignStep(reply: string): DesignStep | null {
   const partial = parsePartialJson(reply)
-  const rig = partial?.value as { blocks?: unknown; scenes?: unknown } | undefined
+  const rig = partial?.value as PartialRig | undefined
   if (!partial || !rig) return null
 
   const scenes = Array.isArray(rig.scenes) ? (rig.scenes as { name?: unknown }[]) : []
@@ -54,11 +71,9 @@ export function readDesignStep(reply: string): DesignStep | null {
   const number = scenes.findLastIndex((scene) => typeof scene?.name === 'string') + 1
   if (number > 0) return { type: 'scene', number, name: scenes[number - 1]!.name as string }
 
-  const blocks = Array.isArray(rig.blocks)
-    ? (rig.blocks as { kind?: unknown; assetQuery?: unknown; path?: unknown }[])
-    : []
-  // Inside the rig, its block list and a block: that last block is not finished.
-  const writingBlock = scenes.length === 0 && !rig.scenes && partial.depth >= 3
+  const { blocks, depth } = blocksSoFar(rig)
+  // Still inside a block: that last one is not finished.
+  const writingBlock = scenes.length === 0 && !rig.scenes && partial.depth >= depth
   const block = blocks.at(writingBlock ? -2 : -1)
   if (typeof block?.kind !== 'string') return null
   return {

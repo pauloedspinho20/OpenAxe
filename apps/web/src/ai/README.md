@@ -2,7 +2,7 @@
 
 Turns a description into a preset with a language model that runs in the browser.
 
-1. `catalogPrompt.ts` writes the prompt.
+1. `catalogPrompt.ts` writes the prompt. A rig with parallel paths has a JSON format of its own (`pathsFormat.ts`), with the blocks inside each path.
 2. `webllmBackend.ts` or `builtinAiBackend.ts` asks the model for a small JSON rig, the blueprint (`blueprint.ts`).
 3. `designRig.ts` repairs it (`rigChannels.ts`), checks it against the request (`requestCheck.ts`) and asks once more if needed.
 4. `blueprintToPreset.ts` places the blocks, cables, scenes and channels, and finds captures (`assetResolver.ts`).

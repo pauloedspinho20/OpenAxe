@@ -7,6 +7,8 @@ import { repairRig } from './rigChannels'
 export interface RigPrompts {
   system: string
   user: string
+  /** JSON Schema of the reply. */
+  schema: object
 }
 
 interface Draft extends GenerateRigResult {
