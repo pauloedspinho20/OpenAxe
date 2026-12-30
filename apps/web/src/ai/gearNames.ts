@@ -2,7 +2,7 @@
 import type { BlockKind } from '../engine/blocks/Block'
 import { channelQueriesOf, type BlueprintBlock } from './blueprint'
 import type { PlannedGear } from './pathPlan'
-import { ampMakers } from './requestCheck'
+import { ampMakers, ampMakersIn } from './requestCheck'
 
 export const isAmp = (kind: BlockKind) => kind === 'amp' || kind === 'amp-cab'
 export const isGear = (kind: BlockKind) =>
@@ -41,3 +41,15 @@ export function kindOf({ name, kinds }: PlannedGear): BlockKind {
   if (ampMakers(name).length > 0) return 'amp-cab'
   return OTHER_KINDS.find(([pattern]) => pattern.test(name))?.[1] ?? 'pedal'
 }
+
+/** Pedals people write without a capital, and the words for the kinds. */
+export const PEDALS =
+  /\b(muff|screamer|ts-?\d+|rat|klon|centaur|metal zone|fuzz|overdrive|distortion|boost|booster|od-?\d|ds-?\d|sd-?\d|hm-?\d|mt-?\d)\b/i
+
+/** Pedals that share a name with an amp's maker. */
+const MAKER_PEDALS =
+  /\b(wah|bluesbreaker|blues breaker|guv'?nor|shredmaster|blender|tone ?bender)\b/i
+
+/** Whether a pedal's name is really an amp's: "Peavey 5150", but not "Marshall Bluesbreaker". */
+export const isAmpName = (name: string): boolean =>
+  ampMakersIn(name).length > 0 && !PEDALS.test(name) && !MAKER_PEDALS.test(name)

@@ -13,7 +13,7 @@ import {
   type BlueprintScene,
   type RigBlueprint,
 } from './blueprint'
-import { isAmp, isGear, kindOf, likeness, queryOf, wordsOf } from './gearNames'
+import { isAmp, isGear, kindOf, likeness, queryOf, wordsOf, PEDALS } from './gearNames'
 import { ampMakers, digitOf, effectsNamed, spellOutScenes } from './requestCheck'
 import { newEffect, orderOf, freeId } from './rigEffects'
 
@@ -334,10 +334,6 @@ function turn(rig: RigBlueprint, scope: Scope, on: boolean): RigBlueprint | null
   })
   return { ...rig, scenes }
 }
-
-/** Pedals people write without a capital. */
-const PEDALS =
-  /\b(muff|screamer|ts-?\d+|rat|klon|centaur|metal zone|fuzz|overdrive|distortion|boost|booster|od-?\d|ds-?\d|sd-?\d|hm-?\d|mt-?\d)\b/i
 
 /** A block for gear or an effect by its name, or null if it may be something else. */
 function blockCalled(rig: RigBlueprint, called: string): BlueprintBlock | null {

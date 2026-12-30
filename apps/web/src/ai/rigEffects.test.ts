@@ -58,9 +58,9 @@ describe('effects a request names', () => {
 
   it('are added as long as they fit, and not to a change or to paths', () => {
     const pedals = Array.from({ length: 9 }, (_, i) => ({
-      ...AMP,
       id: `p${i}`,
       kind: 'pedal' as const,
+      assetQuery: 'ProCo Rat',
     }))
     expect(kinds('chorus and flanger', rig(undefined, pedals))).toHaveLength(10)
     expect(repairRig(rig(), 'less chorus and more delay').blocks).toHaveLength(1)
@@ -152,7 +152,30 @@ describe('an amp written as a pedal', () => {
     expect(scenes[0]!.params?.drive).toBeUndefined()
   })
 
+  it('goes when it is another amp', () => {
+    const bogner = { ...AMP, assetQuery: 'Bogner Ecstasy' }
+    const peavey = pedal('Peavey 5150')
+    const both = [`${AMP.kind} Bogner Ecstasy`]
+    // What Qwen3 1.7B wrote.
+    expect(gear('Bogner Ecstasy hard rock tone', peavey, bogner)).toEqual(both)
+    expect(gear('hard rock tone', peavey, bogner)).toEqual(both)
+    expect(gear('Bogner Ecstasy with an overdrive', peavey, bogner)).toEqual([
+      'pedal overdrive',
+      ...both,
+    ])
+    expect(gear('high gain metal', peavey)).toEqual(['amp-cab Peavey 5150'])
+  })
+
+  it('stays when the request names it and no amp has it', () => {
+    const bogner = { ...AMP, assetQuery: 'Bogner Ecstasy' }
+    const request = 'a Peavey 5150 into a Bogner Ecstasy'
+    expect(gear(request, pedal('Peavey 5150'), bogner)).toHaveLength(2)
+  })
+
   it('stays when it can be a pedal', () => {
+    const plexi = { ...AMP, assetQuery: 'Marshall Plexi' }
+    for (const name of ['Marshall Bluesbreaker', 'Fender Blender', 'Orange Fuzz'])
+      expect(gear('Marshall Plexi crunch', pedal(name), plexi)).toHaveLength(2)
     const rat = gear('Diezel VH4 with a Rat', pedal('ProCo Rat'), diezel)
     expect(rat).toHaveLength(2)
     expect(gear('Diezel VH4 with a Diezel pedal', pedal('Diezel VH4'), diezel)).toHaveLength(2)

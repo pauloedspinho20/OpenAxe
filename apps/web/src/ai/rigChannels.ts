@@ -9,7 +9,8 @@ import {
   type RigBlueprint,
 } from './blueprint'
 import type { CompiledBlockResolution } from './blueprintToPreset'
-import { ampMakersIn, ampsByScene, onlyAmpNamed } from './requestCheck'
+import { isAmpName, PEDALS } from './gearNames'
+import { ampMakers, ampMakersIn, ampsByScene, onlyAmpNamed, wantedText } from './requestCheck'
 import { addNamedEffects, dropUselessEffects, followEffects, withOnly } from './rigEffects'
 
 type AssetOverrides = Record<string, { id: string; name: string }>
@@ -212,31 +213,49 @@ function dropSharedRepeats(rig: RigBlueprint): RigBlueprint {
 }
 
 /**
- * Models also write the one amp a request names as a pedal, next to the amp or instead of it.
- * A request that mentions a pedal can mean one by that maker.
+ * Models also write an amp as a pedal, next to the amp or instead of it. That runs the sound
+ * through a second amp nobody asked for. A request that mentions a pedal can mean one by a maker
+ * of amps, and an amp it names that is nowhere else in the rig is left where it is.
  */
 function dropAmpPedals(rig: RigBlueprint, request: string): RigBlueprint {
+  if (rig.paths || /\b(pedals?|no amp|without (an )?amp)\b/i.test(request)) return rig
+  const makersOf = (b: BlueprintBlock) => Object.values(channelQueriesOf(b)).flatMap(ampMakersIn)
+  const amps = rig.blocks.filter(isAmp)
   const named = onlyAmpNamed(request)
-  if (rig.paths || !named || /\bpedals?\b/i.test(request)) return rig
-  const wrong = rig.blocks.filter(
-    (b) => b.kind === 'pedal' && ampMakersIn(b.assetQuery ?? '').includes(named.maker),
+  const missing = ampMakers(wantedText(request)).filter(
+    (maker) => maker !== named?.maker && !amps.flatMap(makersOf).includes(maker),
   )
-  if (wrong.length === 0) return rig
-  const amp = rig.blocks.some(isAmp) ? undefined : wrong[0]
+  const wrong = rig.blocks.filter(
+    (b) =>
+      b.kind === 'pedal' &&
+      isAmpName(b.assetQuery ?? '') &&
+      !makersOf(b).some((maker) => missing.includes(maker)),
+  )
+  const [first] = wrong
+  if (!first) return rig
+  const hasPedal = rig.blocks.some((b) => b.kind === 'pedal' && !wrong.includes(b))
+  // "With an overdrive" still needs one, in the amp's place.
+  const pedal = hasPedal ? undefined : PEDALS.exec(wantedText(request))?.[0]
+  const kind = rig.blocks.some((b) => b.kind === 'cab') ? 'amp' : 'amp-cab'
+  const instead: BlueprintBlock | undefined =
+    amps.length === 0
+      ? { id: first.id, kind, assetQuery: named?.gear ?? first.assetQuery! }
+      : pedal
+        ? { id: first.id, kind: 'pedal', assetQuery: pedal }
+        : undefined
   const kept = withOnly(
     rig,
-    rig.blocks.filter((b) => b === amp || !wrong.includes(b)),
+    rig.blocks.filter((b) => !wrong.includes(b) || (b === first && instead)),
   )
-  if (!amp) return kept
-  const kind = rig.blocks.some((b) => b.kind === 'cab') ? 'amp' : 'amp-cab'
+  if (!instead) return kept
   return {
     ...kept,
-    blocks: kept.blocks.map((b) => (b === amp ? { id: b.id, kind, assetQuery: named.gear } : b)),
-    // Settings of a pedal mean nothing on an amp.
+    blocks: kept.blocks.map((b) => (b === first ? instead : b)),
+    // Settings made for other gear mean nothing here.
     scenes: kept.scenes.map((s) => ({
       ...s,
-      on: [...new Set([...s.on, amp.id])],
-      ...(s.params && { params: without(s.params, amp.id) }),
+      on: isAmp(instead) ? [...new Set([...s.on, first.id])] : s.on,
+      ...(s.params && { params: without(s.params, first.id) }),
     })),
   }
 }
