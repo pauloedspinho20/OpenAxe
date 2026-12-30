@@ -9,7 +9,8 @@ import {
   type RigBlueprint,
 } from './blueprint'
 import type { CompiledBlockResolution } from './blueprintToPreset'
-import { ampMakers, ampsByScene, effectsByScene } from './requestCheck'
+import { ampMakers, ampsByScene } from './requestCheck'
+import { addNamedEffects, followEffects } from './rigEffects'
 
 type AssetOverrides = Record<string, { id: string; name: string }>
 
@@ -250,42 +251,6 @@ function followAmps(rig: RigBlueprint, request: string): RigBlueprint {
 }
 
 /**
- * Models also add an effect and then turn it on in no scene, or not in the one it was meant for.
- * Turns it on where the request wants it, and off elsewhere if it says "only". With paths, a
- * scene can also mute the path, so those are left alone.
- */
-function followEffects(rig: RigBlueprint, request: string): RigBlueprint {
-  if (rig.paths) return rig
-  let { scenes } = rig
-  const wanted = effectsByScene(
-    request,
-    scenes.map((s) => s.name),
-  )
-  const turn = (i: number, change: (on: string[]) => string[]) => {
-    scenes = scenes.map((s, at) => (at === i ? { ...s, on: change(s.on) } : s))
-  }
-  // Off first: another part of the request can still ask for it.
-  for (const { kinds, scenes: where, only } of wanted) {
-    if (!only) continue
-    // A Space block can be there for its other half.
-    const ids = rig.blocks
-      .filter((b) => b.kind !== 'space' && kinds.includes(b.kind))
-      .map((b) => b.id)
-    for (const i of scenes.keys()) {
-      if (!where.includes(i)) turn(i, (on) => on.filter((id) => !ids.includes(id)))
-    }
-  }
-  for (const { kinds, scenes: where } of wanted) {
-    const ids = rig.blocks.filter((b) => kinds.includes(b.kind)).map((b) => b.id)
-    if (ids.length === 0) continue
-    for (const i of where) {
-      turn(i, (on) => (ids.some((id) => on.includes(id)) ? on : [...on, ids[0]!]))
-    }
-  }
-  return { ...rig, scenes }
-}
-
-/**
  * Models often write one amp block per scene instead of one block with channels. Amps that
  * are never on together become channels of the first, which frees their places on the grid.
  */
@@ -370,10 +335,14 @@ function matchScenesToChannels(rig: RigBlueprint): RigBlueprint {
   return { ...rig, scenes }
 }
 
-/** Puts right what a model gets wrong about channels and scenes, where the meaning is clear. */
-export function repairRig(rig: RigBlueprint, request = ''): RigBlueprint {
-  const matched = matchScenesToChannels(
-    mergeAlternateAmps(foldRepeatedAmps(dropSharedRepeats(rig))),
+/**
+ * Puts right what a model gets wrong about channels, scenes and effects, where the meaning is
+ * clear. `isNew`: the request describes the whole rig, not a change to one.
+ */
+export function repairRig(rig: RigBlueprint, request = '', isNew = false): RigBlueprint {
+  const matched = followAmps(
+    matchScenesToChannels(mergeAlternateAmps(foldRepeatedAmps(dropSharedRepeats(rig)))),
+    request,
   )
-  return followEffects(followAmps(matched, request), request)
+  return followEffects(isNew ? addNamedEffects(matched, request) : matched, request)
 }

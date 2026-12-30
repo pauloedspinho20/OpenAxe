@@ -1,6 +1,6 @@
 /** What a request plainly asks for, to check a generated rig against. No model involved. */
 import type { BlockKind } from '../engine/blocks/Block'
-import { channelQueriesOf, MAX_PATHS, type RigBlueprint } from './blueprint'
+import { channelQueriesOf, MAX_PATHS, type BlueprintBlock, type RigBlueprint } from './blueprint'
 
 /** Amps by maker, with the models people name on their own. */
 const AMPS: readonly [name: string, pattern: RegExp][] = [
@@ -21,6 +21,7 @@ const AMPS: readonly [name: string, pattern: RegExp][] = [
 
 /** Effects by the words for them, and the blocks that are one. */
 const EFFECTS: readonly [name: string, pattern: RegExp, kinds: readonly BlockKind[]][] = [
+  ['granular delay', /\bgranular\b/i, ['granular-delay']],
   ['delay', /\b(delay|echo|slapback)\b/i, ['delay', 'granular-delay', 'space']],
   ['reverb', /\breverb\b/i, ['reverb', 'space']],
   ['chorus', /\bchorus\b/i, ['chorus']],
@@ -32,11 +33,14 @@ const EFFECTS: readonly [name: string, pattern: RegExp, kinds: readonly BlockKin
   ['EQ', /\b(eq|equali[sz]er)\b/i, ['eq']],
 ]
 
+/** Without the Fender amps that are called a reverb. */
+const withoutReverbAmps = (text: string): string =>
+  text.replace(/\b(twin|deluxe|super|princeton|vibrolux) reverb\b/gi, '$1')
+
 /** The request without what it says to leave out, and without cabs, which share makers with amps. */
 const wantedText = (request: string): string =>
-  request
+  withoutReverbAmps(request)
     .replace(/\b(no|without|not|instead of|remove)\s+(an?\s+|the\s+|any\s+)?[\w-]+/gi, ' ')
-    .replace(/\b(twin|deluxe) reverb\b/gi, '$1')
     .replace(/\b\w+(\s+(oversized|slant|straight))?\s+(cabs?|cabinets?|\d+x\d+|[124]12)\b/gi, ' ')
 
 /** The makers of the amps a text names. */
@@ -122,7 +126,7 @@ export interface EffectRequest {
  * scenes. Leaves out what can be read in two ways.
  */
 export function effectsByScene(request: string, sceneNames: readonly string[]): EffectRequest[] {
-  const text = spellOutScenes(request).replace(/\b(twin|deluxe) reverb\b/gi, '$1')
+  const text = spellOutScenes(withoutReverbAmps(request))
   const isScene = (part: string) => scenesNamed(part, sceneNames).length > 0
   const isGear = (part: string) =>
     ampMakers(part).length > 0 || EFFECTS.some(([, pattern]) => pattern.test(part))
@@ -148,9 +152,58 @@ export function effectsByScene(request: string, sceneNames: readonly string[]): 
   })
   if (found.length > 0 || /\bscenes?\b/i.test(request) || NEGATION.test(request)) return found
   const all = sceneNames.map((_, i) => i)
-  return EFFECTS.flatMap(([, pattern, kinds]) =>
-    pattern.test(text) ? [{ kinds, scenes: all, only: false }] : [],
+  return namedEffects(request).flatMap(({ kinds, forScene }) =>
+    forScene ? [] : [{ kinds, scenes: all, only: false }],
   )
+}
+
+/** Whether a rig has an effect, as a block or as a capture of one. An amp can be a "Deluxe Reverb". */
+export const hasEffect = (
+  blocks: readonly BlueprintBlock[],
+  kinds: readonly BlockKind[],
+  pattern: RegExp,
+): boolean =>
+  blocks.some(
+    (b) =>
+      kinds.includes(b.kind) ||
+      (!['amp', 'amp-cab', 'cab'].includes(b.kind) &&
+        Object.values(channelQueriesOf(b)).some((query) => pattern.test(query))),
+  )
+
+export interface NamedEffect {
+  kinds: readonly BlockKind[]
+  pattern: RegExp
+  /** The word that says which one, like "hall" or "slapback". */
+  word: string | undefined
+  /** It is asked for in one scene. */
+  forScene: boolean
+}
+
+/** The effects a request plainly wants, leaving out any near a "no" or an "off". */
+export function namedEffects(request: string): NamedEffect[] {
+  const wanted = withoutReverbAmps(request)
+    .split(/[;.\n]+/)
+    .flatMap((sentence) => {
+      // "Chorus off in scene 2" is about what comes before the word too.
+      if (/\b(off|except|but|unless|mute|bypass|disable)\b/i.test(sentence)) return []
+      return sentence.slice(0, NEGATION.exec(sentence)?.index).split(',')
+    })
+  return EFFECTS.flatMap(([, pattern, kinds]) => {
+    const phrase = wanted.find((part) => pattern.test(part))
+    if (!phrase) return []
+    const [match] = pattern.exec(phrase)!
+    const before = new RegExp(`(\\w+)\\s+${match}\\b`, 'i').exec(phrase)?.[1]
+    return [
+      {
+        kinds,
+        pattern,
+        word: (match.toLowerCase() === 'slapback' ? match : before)?.toLowerCase(),
+        forScene:
+          /\bscenes?\s+(\d|one|two|three|four|five|six|seven|eight)\b/i.test(phrase) ||
+          /\b(on|in|for) (the )?(clean|crunch|rhythm|lead|solo)\b/i.test(phrase),
+      },
+    ]
+  })
 }
 
 const NUMBER_WORDS = ['one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight']
@@ -180,8 +233,6 @@ export function pathsAsked(request: string): number | undefined {
 /** What a new rig lacks of the gear, effects and scenes its request names. */
 export function missingFromRig(request: string, rig: RigBlueprint): string[] {
   const text = wantedText(request)
-  const gear = rig.blocks.flatMap((b) => Object.values(channelQueriesOf(b))).join(' | ')
-  const kinds = new Set(rig.blocks.map((b) => b.kind))
   // An amp on a channel no scene chooses is as good as missing.
   const played = rig.scenes.flatMap((scene) =>
     rig.blocks
@@ -194,9 +245,7 @@ export function missingFromRig(request: string, rig: RigBlueprint): string[] {
   return [
     ...ampMakers(text).filter((name) => !present.includes(name)),
     ...EFFECTS.flatMap(([name, pattern, are]) =>
-      pattern.test(text) && !are.some((kind) => kinds.has(kind)) && !pattern.test(gear)
-        ? [name]
-        : [],
+      pattern.test(text) && !hasEffect(rig.blocks, are, pattern) ? [name] : [],
     ),
     ...(scenes > rig.scenes.length ? [`${scenes} scenes`] : []),
     ...(paths > (rig.paths?.length ?? 0) ? [`${paths} paths`] : []),

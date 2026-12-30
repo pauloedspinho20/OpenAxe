@@ -1,0 +1,93 @@
+/** The effects of a generated rig: that those a request names are there, and on where they should be. */
+import { getFactoryBlockPresets } from '../blockPresets/factoryBlockPresets'
+import type { BlockKind } from '../engine/blocks/Block'
+import { GRID_COLS } from '../engine/gridConfig'
+import { columnsNeeded, groupBlocks, type BlueprintBlock, type RigBlueprint } from './blueprint'
+import { effectsByScene, hasEffect, namedEffects } from './requestCheck'
+
+/** Where in a chain each kind goes. Any other kind of effect is with the modulation. */
+const ORDER: Partial<Record<BlockKind, number>> = {
+  'noise-gate': 0,
+  compressor: 1,
+  filter: 1,
+  'pitch-shifter': 1,
+  synth: 1,
+  pedal: 2,
+  amp: 3,
+  'amp-cab': 3,
+  cab: 4,
+  eq: 5,
+  delay: 7,
+  'granular-delay': 7,
+  reverb: 8,
+  space: 8,
+}
+const orderOf = (kind: BlockKind) => ORDER[kind] ?? 6
+
+/**
+ * Adds the effects a request names and the model left out, as many as fit. In a plain chain
+ * their place follows from what they are; with paths it can't be told, so the model is asked.
+ */
+export function addNamedEffects(rig: RigBlueprint, request: string): RigBlueprint {
+  if (rig.paths) return rig
+  let { blocks, scenes } = rig
+  const placed = effectsByScene(
+    request,
+    scenes.map((s) => s.name),
+  )
+  for (const { kinds, pattern, word, forScene } of namedEffects(request)) {
+    const hasScene = placed.some((e) => e.kinds[0] === kinds[0])
+    // Meant for a scene this rig does not have.
+    if (hasEffect(blocks, kinds, pattern) || (forScene && !hasScene)) continue
+    if (columnsNeeded(groupBlocks({ ...rig, blocks })) >= GRID_COLS) break
+
+    const kind = kinds[0]!
+    const preset = getFactoryBlockPresets(kind)
+      .map((p) => p.id.slice(`factory:${kind}:`.length))
+      .find((slug) => word && slug.split('-').includes(word))
+    let id: string = kind
+    for (let n = 2; blocks.some((b) => b.id === id); n++) id = `${kind}_${n}`
+    const block: BlueprintBlock = { id, kind, ...(preset && { preset }) }
+    const at = blocks.findLastIndex((b) => orderOf(b.kind) <= orderOf(kind)) + 1
+    blocks = blocks.toSpliced(at, 0, block)
+    // Otherwise `followEffects` turns it on in its scenes.
+    if (!hasScene) scenes = scenes.map((s) => ({ ...s, on: [...s.on, id] }))
+  }
+  return { ...rig, blocks, scenes }
+}
+
+/**
+ * Models also add an effect and then turn it on in no scene, or not in the one it was meant for.
+ * Turns it on where the request wants it, and off elsewhere if it says "only". With paths, a
+ * scene can also mute the path, so those are left alone.
+ */
+export function followEffects(rig: RigBlueprint, request: string): RigBlueprint {
+  if (rig.paths) return rig
+  let { scenes } = rig
+  const wanted = effectsByScene(
+    request,
+    scenes.map((s) => s.name),
+  )
+  const turn = (i: number, change: (on: string[]) => string[]) => {
+    scenes = scenes.map((s, at) => (at === i ? { ...s, on: change(s.on) } : s))
+  }
+  // Off first: another part of the request can still ask for it.
+  for (const { kinds, scenes: where, only } of wanted) {
+    if (!only) continue
+    // A Space block can be there for its other half.
+    const ids = rig.blocks
+      .filter((b) => b.kind !== 'space' && kinds.includes(b.kind))
+      .map((b) => b.id)
+    for (const i of scenes.keys()) {
+      if (!where.includes(i)) turn(i, (on) => on.filter((id) => !ids.includes(id)))
+    }
+  }
+  for (const { kinds, scenes: where } of wanted) {
+    const ids = rig.blocks.filter((b) => kinds.includes(b.kind)).map((b) => b.id)
+    if (ids.length === 0) continue
+    for (const i of where) {
+      turn(i, (on) => (ids.some((id) => on.includes(id)) ? on : [...on, ids[0]!]))
+    }
+  }
+  return { ...rig, scenes }
+}

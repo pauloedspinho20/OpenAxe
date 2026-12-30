@@ -30,7 +30,7 @@ export async function designRig(
   const prompts = buildRigPrompts(params)
   const read = (reply: string): Draft => {
     const { blueprint: written, warnings } = parseRigBlueprint(reply)
-    const blueprint = dropExampleText(repairRig(written, params.prompt))
+    const blueprint = dropExampleText(repairRig(written, params.prompt, !params.previousBlueprint))
     return {
       blueprint,
       warnings,
