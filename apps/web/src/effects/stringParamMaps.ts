@@ -8,6 +8,7 @@
  * the core would misread as "first enum value").
  */
 import type { BlockKind } from '../engine/blocks/Block'
+import { isSynthKind } from './synthConfig'
 
 const STEREO_MAP: Record<string, number> = { mono: 0, stereo: 1 }
 const FILTER_TYPE_MAP: Record<string, number> = { wah: 0, envelope: 1, ladder: 2 }
@@ -80,7 +81,8 @@ function enumFor(kind: BlockKind, key: string): Record<string, number> | undefin
     case 'through_zero':
       return THROUGH_ZERO_MAP
     case 'character':
-      return CHARACTER_MAP
+      // The compressor's modes; on a synth it is a plain knob.
+      return isSynthKind(kind) ? undefined : CHARACTER_MAP
     case 'mode':
       return MODE_MAP[kind]
     default:

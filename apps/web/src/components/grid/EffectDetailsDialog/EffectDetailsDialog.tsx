@@ -10,6 +10,7 @@ import {
   getReverbRawSchemas,
   type ParamFieldSchema,
 } from '../../../effects/paramSchema'
+import { isSynthKind } from '../../../effects/synthConfig'
 import { useBlockParamValues } from '../../../effects/useBlockParamValues'
 import { actionKey } from '../../../midi/actions'
 import { useMidiStore } from '../../../state/midiStore'
@@ -22,6 +23,7 @@ import { BlockPresetBar } from '../BlockPresetBar/BlockPresetBar'
 import { BandCurve } from '../BandCurve/BandCurve'
 import { EqCurve } from '../EqCurve/EqCurve'
 import { EqGraphicPanel } from '../EqGraphicPanel/EqGraphicPanel'
+import { PolySynthDetailsPanel } from '../SynthPanel/PolySynthDetailsPanel'
 import { SynthDetailsPanel } from '../SynthPanel/SynthDetailsPanel'
 import { LooperControls } from '../../looper/LooperControls'
 import { LooperLibrary } from '../../looper/LooperLibrary'
@@ -314,13 +316,27 @@ function EffectDetailsDialogBody({
 
   return (
     <>
-      <div className={styles.body}>
+      <div className={`${styles.body} ${isSynthKind(kind) ? styles.compact : ''}`}>
         <div data-tour="block-preset-bar">
           <BlockPresetBar kind={kind} blockId={blockId} values={values} />
         </div>
 
         {kind === 'synth' ? (
           <SynthDetailsPanel
+            open={open}
+            blockId={blockId}
+            block={block}
+            rig={rig}
+            label={label}
+            schema={schema}
+            values={values}
+            setParam={setParam}
+            learningKey={learningKey}
+            onOpenMidiMenu={openMidiMenu}
+            onOpenKnobMidiMenu={openKnobMidiMenu}
+          />
+        ) : kind === 'poly-synth' ? (
+          <PolySynthDetailsPanel
             open={open}
             blockId={blockId}
             block={block}
@@ -480,9 +496,12 @@ function EffectDetailsDialogBody({
           </>
         )}
 
-        <div className={styles.footer}>
-          <HardwareButton label="Close" onClick={onClose} />
-        </div>
+        {/* The synths need the height: they close from the header. */}
+        {!isSynthKind(kind) && (
+          <div className={styles.footer}>
+            <HardwareButton label="Close" onClick={onClose} />
+          </div>
+        )}
       </div>
       <ParamMidiMenu
         anchor={midiMenu?.anchor ?? null}

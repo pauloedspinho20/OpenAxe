@@ -134,6 +134,7 @@ const RIG_PHASE_IDS = [
   'workflow-grid',
   'feature-effects',
   'feature-synth',
+  'feature-p-synth',
   'workflow-presets',
   'workflow-tuner',
   'workflow-midi',
@@ -1052,9 +1053,16 @@ async function captureRigShots(page) {
     await captureBlockDetails(page, 'EQ', 'feature-effects', { settleMs: 800 })
   if (want('feature-synth'))
     await captureBlockDetails(page, 'Synth', 'feature-synth', { settleMs: 800 })
+  if (want('feature-p-synth')) {
+    await addBlockAt(page, 4, 1, 'P-Synth')
+    await captureBlockDetails(page, 'P-Synth', 'feature-p-synth', { settleMs: 800 })
+  }
   if (want('synth-factory-patches')) {
     await page
-      .getByRole('button', { name: 'Synth block - click or Enter to edit, arrow keys to move' })
+      .getByRole('button', {
+        name: 'Synth block - click or Enter to edit, arrow keys to move',
+        exact: true,
+      })
       .click()
     const synthDialog = page.getByRole('dialog', { name: 'Synth Details' })
     await page.getByRole('button', { name: 'Effect Details', exact: true }).click()

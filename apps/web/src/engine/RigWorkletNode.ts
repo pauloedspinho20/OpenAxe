@@ -56,6 +56,7 @@ export const KIND_TO_CORE: Record<BlockKind, number> = {
   synth: 23,
   looper: 24,
   'multiband-compressor': 25,
+  'poly-synth': 26,
 }
 
 /** What the core reports about a loaded capture (`openaxe_block_model_info`). */

@@ -95,6 +95,9 @@ typedef enum OpenAxeBlockKind {
   OPENAXE_BLOCK_LOOPER,
   // Three-band compressor (issue #796).
   OPENAXE_BLOCK_MULTIBAND_COMPRESSOR,
+  // Poly Synth: eight two-oscillator voices played by MIDI or by the pitch of
+  // the block's input.
+  OPENAXE_BLOCK_POLY_SYNTH,
 } OpenAxeBlockKind;
 
 // Only meaningful for OPENAXE_BLOCK_REVERB blocks - selects which of the
@@ -467,6 +470,33 @@ typedef enum OpenAxeSynthConfigField {
   OPENAXE_SYNTH_HEX_CHANNEL1 = 17,  // ..HEX_CHANNEL1 + 5
   OPENAXE_SYNTH_CONFIG_FIELD_COUNT = 23,
 } OpenAxeSynthConfigField;
+
+// The same call's fields on an OPENAXE_BLOCK_POLY_SYNTH block:
+//   OSC_x_RANGE  0 32', 1 16', 2 8', 3 4', 4 2'
+//   OSC_x_SHAPE  bits, summed: 1 saw, 2 triangle, 4 pulse (0..7)
+//   LFO_SHAPE    0 triangle, 1 square
+//   SOURCE, MIDI_CHANNEL, TRACK_PROFILE, PITCH_MODE, OCTAVE: as above
+//   the rest     0/1 switches
+typedef enum OpenAxePolySynthConfigField {
+  OPENAXE_POLY_SYNTH_OSC_A_RANGE = 0,
+  OPENAXE_POLY_SYNTH_OSC_B_RANGE = 1,
+  OPENAXE_POLY_SYNTH_OSC_A_SHAPE = 2,
+  OPENAXE_POLY_SYNTH_OSC_B_SHAPE = 3,
+  OPENAXE_POLY_SYNTH_SYNC = 4,  // oscillator B restarts A
+  OPENAXE_POLY_SYNTH_UNISON = 5,
+  OPENAXE_POLY_SYNTH_LFO_SHAPE = 6,
+  OPENAXE_POLY_SYNTH_LFO_PITCH = 7,
+  OPENAXE_POLY_SYNTH_LFO_PW = 8,
+  OPENAXE_POLY_SYNTH_LFO_FILTER = 9,
+  OPENAXE_POLY_SYNTH_PMOD_PITCH = 10,  // poly-mod -> oscillator A
+  OPENAXE_POLY_SYNTH_PMOD_FILTER = 11,
+  OPENAXE_POLY_SYNTH_SOURCE = 12,
+  OPENAXE_POLY_SYNTH_MIDI_CHANNEL = 13,
+  OPENAXE_POLY_SYNTH_TRACK_PROFILE = 14,
+  OPENAXE_POLY_SYNTH_PITCH_MODE = 15,
+  OPENAXE_POLY_SYNTH_OCTAVE = 16,
+  OPENAXE_POLY_SYNTH_CONFIG_FIELD_COUNT = 17,
+} OpenAxePolySynthConfigField;
 
 void openaxe_set_synth_block_config(OpenAxeGraph* graph, int32_t block_id, int32_t field,
                                     int32_t value);

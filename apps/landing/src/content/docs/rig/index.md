@@ -21,7 +21,7 @@ On a phone, the grid turns on its side so the signal runs top to bottom. The inp
 
 ## Blocks
 
-![The block palette shelf grouped by Neural Amp Modeler, Core, and Effects](../../../assets/screenshots/rig-palette.webp)
+![The block palette shelf grouped by Neural Amp Modeler, Core, Synthesizers, and Effects](../../../assets/screenshots/rig-palette.webp)
 
 The block shelf groups what you can place:
 

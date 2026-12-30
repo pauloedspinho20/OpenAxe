@@ -20,6 +20,9 @@ export type { EffectParams } from '../../effects/Effect'
  * 'synth' is the Mono Synth (epic #588): played from MIDI or from the input's
  * pitch. Its UI is effects/synthConfig.ts plus the details dialog's SynthPanel.
  *
+ * 'poly-synth' is the P-Synth, its eight-voice sibling: two oscillators a voice.
+ *
  * 'looper' (epic #710): only one fits in a rig (see engine/blocks/onePerRig.ts).
  */
-export type BlockKind = EffectKind | Gear | 'mixer' | 'send' | 'return' | 'synth' | 'looper'
+export type BlockKind =
+  EffectKind | Gear | 'mixer' | 'send' | 'return' | 'synth' | 'poly-synth' | 'looper'

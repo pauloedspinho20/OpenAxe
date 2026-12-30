@@ -3161,6 +3161,352 @@
         }
       ]
     },
+    "poly-synth": {
+      "cppFile": "poly_synth_block.cpp",
+      "params": [
+        {
+          "symbol": "osc_b_detune",
+          "label": "Osc B Fine",
+          "min": -7,
+          "max": 7,
+          "unit": "st",
+          "smoothing": {
+            "mode": "exponential",
+            "timeConstant": 0.02
+          }
+        },
+        {
+          "symbol": "osc_a_level",
+          "label": "Osc A",
+          "min": 0,
+          "max": 1,
+          "unit": "x",
+          "smoothing": {
+            "mode": "exponential",
+            "timeConstant": 0.02
+          }
+        },
+        {
+          "symbol": "osc_b_level",
+          "label": "Osc B",
+          "min": 0,
+          "max": 1,
+          "unit": "x",
+          "smoothing": {
+            "mode": "exponential",
+            "timeConstant": 0.02
+          }
+        },
+        {
+          "symbol": "noise_level",
+          "label": "Noise",
+          "min": 0,
+          "max": 1,
+          "unit": "x",
+          "smoothing": {
+            "mode": "exponential",
+            "timeConstant": 0.02
+          }
+        },
+        {
+          "symbol": "pw_a",
+          "label": "Osc A Width",
+          "min": 0.05,
+          "max": 0.95,
+          "unit": "x",
+          "smoothing": {
+            "mode": "exponential",
+            "timeConstant": 0.02
+          }
+        },
+        {
+          "symbol": "pw_b",
+          "label": "Osc B Width",
+          "min": 0.05,
+          "max": 0.95,
+          "unit": "x",
+          "smoothing": {
+            "mode": "exponential",
+            "timeConstant": 0.02
+          }
+        },
+        {
+          "symbol": "cutoff",
+          "label": "Cutoff",
+          "min": 20,
+          "max": 20000,
+          "unit": "Hz",
+          "smoothing": {
+            "mode": "exponential",
+            "timeConstant": 0.02
+          }
+        },
+        {
+          "symbol": "resonance",
+          "label": "Resonance",
+          "min": 0,
+          "max": 1,
+          "unit": "x",
+          "smoothing": {
+            "mode": "exponential",
+            "timeConstant": 0.02
+          }
+        },
+        {
+          "symbol": "env_amount",
+          "label": "Env Amount",
+          "min": 0,
+          "max": 1,
+          "unit": "x",
+          "smoothing": {
+            "mode": "exponential",
+            "timeConstant": 0.02
+          }
+        },
+        {
+          "symbol": "kbd_track",
+          "label": "Kbd Track",
+          "min": 0,
+          "max": 1,
+          "unit": "x",
+          "smoothing": {
+            "mode": "none",
+            "timeConstant": 0
+          }
+        },
+        {
+          "symbol": "f_attack",
+          "label": "Filter Attack",
+          "min": 1,
+          "max": 10000,
+          "unit": "ms",
+          "smoothing": {
+            "mode": "none",
+            "timeConstant": 0
+          }
+        },
+        {
+          "symbol": "f_decay",
+          "label": "Filter Decay",
+          "min": 4,
+          "max": 20000,
+          "unit": "ms",
+          "smoothing": {
+            "mode": "none",
+            "timeConstant": 0
+          }
+        },
+        {
+          "symbol": "f_sustain",
+          "label": "Filter Sustain",
+          "min": 0,
+          "max": 1,
+          "unit": "x",
+          "smoothing": {
+            "mode": "none",
+            "timeConstant": 0
+          }
+        },
+        {
+          "symbol": "f_release",
+          "label": "Filter Release",
+          "min": 4,
+          "max": 20000,
+          "unit": "ms",
+          "smoothing": {
+            "mode": "none",
+            "timeConstant": 0
+          }
+        },
+        {
+          "symbol": "a_attack",
+          "label": "Attack",
+          "min": 1,
+          "max": 10000,
+          "unit": "ms",
+          "smoothing": {
+            "mode": "none",
+            "timeConstant": 0
+          }
+        },
+        {
+          "symbol": "a_decay",
+          "label": "Decay",
+          "min": 4,
+          "max": 20000,
+          "unit": "ms",
+          "smoothing": {
+            "mode": "none",
+            "timeConstant": 0
+          }
+        },
+        {
+          "symbol": "a_sustain",
+          "label": "Sustain",
+          "min": 0,
+          "max": 1,
+          "unit": "x",
+          "smoothing": {
+            "mode": "none",
+            "timeConstant": 0
+          }
+        },
+        {
+          "symbol": "a_release",
+          "label": "Release",
+          "min": 4,
+          "max": 20000,
+          "unit": "ms",
+          "smoothing": {
+            "mode": "none",
+            "timeConstant": 0
+          }
+        },
+        {
+          "symbol": "glide",
+          "label": "Glide",
+          "min": 0,
+          "max": 5,
+          "unit": "s",
+          "smoothing": {
+            "mode": "none",
+            "timeConstant": 0
+          }
+        },
+        {
+          "symbol": "lfo_rate",
+          "label": "LFO Rate",
+          "min": 0.05,
+          "max": 30,
+          "unit": "Hz",
+          "smoothing": {
+            "mode": "none",
+            "timeConstant": 0
+          }
+        },
+        {
+          "symbol": "lfo_amount",
+          "label": "LFO Amount",
+          "min": 0,
+          "max": 1,
+          "unit": "x",
+          "smoothing": {
+            "mode": "exponential",
+            "timeConstant": 0.02
+          }
+        },
+        {
+          "symbol": "pmod_env",
+          "label": "Poly-Mod Env",
+          "min": 0,
+          "max": 1,
+          "unit": "x",
+          "smoothing": {
+            "mode": "exponential",
+            "timeConstant": 0.02
+          }
+        },
+        {
+          "symbol": "pmod_osc_b",
+          "label": "Poly-Mod Osc B",
+          "min": 0,
+          "max": 1,
+          "unit": "x",
+          "smoothing": {
+            "mode": "exponential",
+            "timeConstant": 0.02
+          }
+        },
+        {
+          "symbol": "unison_detune",
+          "label": "Unison Detune",
+          "min": 0,
+          "max": 50,
+          "unit": "cents",
+          "smoothing": {
+            "mode": "exponential",
+            "timeConstant": 0.02
+          }
+        },
+        {
+          "symbol": "bend_range",
+          "label": "Bend Range",
+          "min": 0,
+          "max": 12,
+          "unit": "st",
+          "smoothing": {
+            "mode": "none",
+            "timeConstant": 0
+          }
+        },
+        {
+          "symbol": "velocity",
+          "label": "Velocity",
+          "min": 0,
+          "max": 1,
+          "unit": "x",
+          "smoothing": {
+            "mode": "none",
+            "timeConstant": 0
+          }
+        },
+        {
+          "symbol": "tracking_sens",
+          "label": "Tracking Sens",
+          "min": 0,
+          "max": 1,
+          "unit": "x",
+          "smoothing": {
+            "mode": "none",
+            "timeConstant": 0
+          }
+        },
+        {
+          "symbol": "character",
+          "label": "Character",
+          "min": 0,
+          "max": 1,
+          "unit": "x",
+          "smoothing": {
+            "mode": "exponential",
+            "timeConstant": 0.05
+          }
+        },
+        {
+          "symbol": "tune",
+          "label": "Tune",
+          "min": -100,
+          "max": 100,
+          "unit": "cents",
+          "smoothing": {
+            "mode": "none",
+            "timeConstant": 0
+          }
+        },
+        {
+          "symbol": "blend",
+          "label": "Blend",
+          "min": 0,
+          "max": 1,
+          "unit": "x",
+          "smoothing": {
+            "mode": "exponential",
+            "timeConstant": 0.02
+          }
+        },
+        {
+          "symbol": "level",
+          "label": "Level",
+          "min": -60,
+          "max": 12,
+          "unit": "dB",
+          "smoothing": {
+            "mode": "exponential",
+            "timeConstant": 0.02
+          }
+        }
+      ]
+    },
     "looper": {
       "cppFile": "looper.cpp",
       "comment": "Looper block (epic #710). Settings only: the transport is timed commands (openaxe_looper_command), and what it is doing is never saved. level is the loop's playback gain, 2 being +6 dB; the live signal always passes at unity. sync and count_in (bars, before a recording) are tempo sync, issue #718: they need a bar clock, see openaxe_set_bar_clock.",
