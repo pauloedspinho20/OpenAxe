@@ -11,6 +11,7 @@ import type { Tone3000LibraryEntry } from '../tone3000/library'
 import { resolveBlueprintAsset, type ResolvedAssetMatch } from './assetResolver'
 import {
   CHANNEL_LETTERS,
+  channelQueriesOf,
   columnsNeeded,
   groupBlocks,
   MAX_PATHS,
@@ -20,7 +21,6 @@ import {
   type ChannelLetter,
   type RigBlueprint,
 } from './blueprint'
-import { channelQueriesOf } from './rigChannels'
 
 /**
  * Canonical guitar/bass signal-chain stage order.

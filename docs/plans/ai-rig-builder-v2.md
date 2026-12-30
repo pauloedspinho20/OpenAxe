@@ -1,6 +1,7 @@
 # PRD: AI Rig Builder v2
 
-Status: phases 1 to 5 are built (without R2.8, R2.9, R3.9 and R3.10), without the phase 0 benchmark. Since then, scenes can use
+Status: phases 1 to 5 are built (without R2.8, R2.9, R3.9 and R3.10). The phase 0 benchmark came after them
+(`apps/web/src/ai/README.md`). Since then, scenes can use
 different captures on channels A to D, generation is repeatable (no random sampling), and each new rig is
 checked against the gear, effects and scenes the request names. Written 2026-12-29 against `feat/effect-factory-presets`
 (`0e183f35`). Tracked in
@@ -205,6 +206,10 @@ Whether a 1.5B model can do this reliably is not known, and it decides the defau
 for a 15-prompt benchmark; there is no script or result for one in the repo. Phase 0 builds it, with 30
 prompts: 10 single chains, 12 parallel rigs (at least 5 for bass), 5 refinements and 3 that cannot fit.
 Compact, Qwen3 1.7B and Qwen3 4B are compared on it.
+
+**[decided 2026-12-30]** Compact is now Qwen3 1.7B. One run each, on an Apple M3: 306 of 349 checks against
+290 for Qwen 2.5 1.5B, and a median of 10.3 s against 14.7 s. Parallel rigs are still far from the target, at
+3 of 12 fully right against 2. Qwen3 4B has not been run. A Qwen 2.5 download can be deleted in Settings, Storage.
 
 ## 6. The builder
 

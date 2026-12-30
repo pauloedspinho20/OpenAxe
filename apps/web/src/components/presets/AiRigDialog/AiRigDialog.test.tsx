@@ -172,7 +172,7 @@ describe('AiRigDialog', () => {
 
     // Refine the rig
     const refineInput = screen.getByRole('textbox', { name: 'Change something' })
-    fireEvent.change(refineInput, { target: { value: 'add a noise gate' } })
+    fireEvent.change(refineInput, { target: { value: 'make it tighter' } })
     fireEvent.click(screen.getByRole('button', { name: 'Refine' }))
 
     await waitFor(() => {
@@ -490,10 +490,10 @@ describe('AiRigDialog', () => {
     })
     render(<AiRigDialog rig={null} context={null} />)
     const field = screen.getByRole('textbox', { name: 'Change something' })
-    fireEvent.change(field, { target: { value: 'add a gate' } })
+    fireEvent.change(field, { target: { value: 'make it tighter still' } })
     fireEvent.click(screen.getByRole('button', { name: 'Refine' }))
     expect(await screen.findByRole('alert')).toHaveTextContent('GPU lost')
-    expect(field).toHaveValue('add a gate')
+    expect(field).toHaveValue('make it tighter still')
   })
 
   it('blocks WebGPU generation while CAPTURE training is active', () => {

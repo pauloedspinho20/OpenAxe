@@ -109,10 +109,21 @@ describe('useAiRigStore', () => {
     const ampBlock = state.compiled?.preset.blocks.find((b) => b.id === 'amp')
     expect(ampBlock?.modelId).toBe('custom-5150-id')
 
-    await useAiRigStore.getState().generate('make scene 2 louder', { refine: true })
+    await useAiRigStore.getState().generate('make it heavier', { refine: true })
     state = useAiRigStore.getState()
     expect(state.compiled?.preset.name).toBe('5150 Refined')
     expect(mock.generateSpy).toHaveBeenCalledTimes(2)
+  })
+
+  it('makes a plain change without the model', async () => {
+    const store = useAiRigStore.getState()
+    await store.generate('Peavey 5150')
+    await store.generate('remove the delay', { refine: true })
+    const { status, compiled } = useAiRigStore.getState()
+    expect(status).toBe('ready')
+    expect(compiled?.preset.blocks.map((b) => b.id)).toEqual(['ts', 'amp', 'rev'])
+    expect(mock.ensureLoaded).toHaveBeenCalledTimes(1)
+    expect(mock.generateSpy).toHaveBeenCalledTimes(1)
   })
 
   it('keeps changes made by hand in the rig, and refines from them', async () => {
@@ -198,21 +209,23 @@ describe('useAiRigStore', () => {
 
   it('clears cached model via backend', async () => {
     await useAiRigStore.getState().deleteCachedModel('compact')
-    expect(mock.clearCacheSpy).toHaveBeenCalledWith('Qwen2.5-1.5B-Instruct-q4f16_1-MLC')
+    expect(mock.clearCacheSpy).toHaveBeenCalledWith('Qwen3-1.7B-q4f16_1-MLC')
   })
 
-  it('finds and deletes the retired 3B model an earlier version downloaded', async () => {
-    const retired = 'Qwen2.5-3B-Instruct-q4f16_1-MLC'
-    const cached = new Set([retired])
+  it('finds and deletes the retired models earlier versions downloaded', async () => {
+    const current = 'Qwen3-1.7B-q4f16_1-MLC'
+    const retired = ['Qwen2.5-1.5B-Instruct-q4f16_1-MLC', 'Qwen2.5-3B-Instruct-q4f16_1-MLC']
+    const cached = new Set([current, ...retired])
+    const found = () => useAiRigStore.getState().retiredModelsCached.map((m) => m.modelId)
     mock.isCached = vi.fn(async (id: string) => cached.has(id))
     mock.clearCacheSpy.mockImplementation(async (id: string) => void cached.delete(id))
 
     await useAiRigStore.getState().refreshCacheStatus()
-    expect(useAiRigStore.getState().retiredModelCached).toBe(true)
+    expect(found()).toEqual(retired)
 
-    await useAiRigStore.getState().deleteRetiredModel()
-    expect(mock.clearCacheSpy).toHaveBeenCalledWith(retired)
-    expect(useAiRigStore.getState().retiredModelCached).toBe(false)
+    await useAiRigStore.getState().deleteRetiredModels()
+    expect(found()).toEqual([])
+    expect([...cached]).toEqual([current])
   })
 
   it('falls back to the compact model when the retired one was the saved choice', async () => {

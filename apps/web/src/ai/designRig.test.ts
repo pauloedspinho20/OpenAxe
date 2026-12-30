@@ -45,7 +45,7 @@ describe('designRig', () => {
     for (const reply of replies) ask.mockResolvedValueOnce(reply)
     return { ask, result: await designRig({ prompt, library: [] }, ask) }
   }
-  const TWO_AMPS = 'Peavey 5150 for scene 1 and a JCM 900 for scene 2'
+  const TWO_AMPS = 'two scenes, one with a Peavey 5150 and the other with a JCM 900'
 
   it('sends a rig back once when it lacks what the request names', async () => {
     const { ask, result } = await ask2(
@@ -55,6 +55,16 @@ describe('designRig', () => {
     )
     expect(ask.mock.calls[1]![0].user).toContain('left out: Marshall.')
     expect(ask.mock.calls[1]![0].user).toContain('channelQueries')
+    expect(result.blueprint.scenes.map((s) => s.channels)).toEqual([{ amp: 'A' }, { amp: 'B' }])
+    expect(result.warnings).toEqual([])
+  })
+
+  it('adds an amp the request gives a scene without asking again', async () => {
+    const { ask, result } = await ask2(
+      'Peavey 5150 for scene 1 and a JCM 900 for scene 2',
+      answer({ A: 'Peavey 5150' }, 2),
+    )
+    expect(ask).toHaveBeenCalledOnce()
     expect(result.blueprint.scenes.map((s) => s.channels)).toEqual([{ amp: 'A' }, { amp: 'B' }])
     expect(result.warnings).toEqual([])
   })

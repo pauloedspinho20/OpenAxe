@@ -86,6 +86,10 @@ describe('WebLlmRigBackend', () => {
     await backend.generate('m', { prompt: 'x', library: [] })
     // WebLLM seeds from the clock when it gets none.
     expect(complete.mock.calls[0]![0]).toMatchObject({ temperature: 0, seed: 0 })
+    expect(complete.mock.calls[0]![0]).not.toHaveProperty('extra_body')
+    // Reasoning would clash with the grammar.
+    await backend.generate('Qwen3-1.7B-q4f16_1-MLC', { prompt: 'x', library: [] })
+    expect(complete.mock.lastCall![0]).toMatchObject({ extra_body: { enable_thinking: false } })
     await backend.unload()
   })
 

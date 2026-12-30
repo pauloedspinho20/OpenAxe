@@ -1,8 +1,8 @@
 import type { MLCEngineInterface } from '@mlc-ai/web-llm'
-import { RIG_BLUEPRINT_JSON_SCHEMA } from './blueprint'
 import { MAX_REPLY_TOKENS } from './catalogPrompt'
 import { readDesignStep } from './designProgress'
 import { designRig, type RigPrompts } from './designRig'
+import { jsonGrammar } from './jsonGrammar'
 import type { AiLoadProgress, GenerateRigParams, GenerateRigResult, RigAiBackend } from './backend'
 
 /** WebLLM reports its stages only as text, e.g. "Fetching param cache[3/38]: 412MB fetched. 40% completed". */
@@ -107,9 +107,7 @@ export class WebLlmRigBackend implements RigAiBackend {
     if (!engine) throw new Error('WebLLM engine is not initialized')
 
     this.clearIdleTimer()
-    const schema = JSON.stringify(RIG_BLUEPRINT_JSON_SCHEMA)
-
-    const ask = async ({ system, user }: RigPrompts): Promise<string> => {
+    const ask = async ({ system, user, schema }: RigPrompts): Promise<string> => {
       if (params.signal?.aborted) throw new DOMException('Aborted', 'AbortError')
       const chunks = await engine.chat.completions.create({
         messages: [
@@ -120,7 +118,9 @@ export class WebLlmRigBackend implements RigAiBackend {
         temperature: 0,
         seed: 0,
         max_tokens: MAX_REPLY_TOKENS,
-        response_format: { type: 'json_object', schema },
+        // Qwen3 would write its reasoning first, which the grammar does not allow.
+        ...(modelId.startsWith('Qwen3-') && { extra_body: { enable_thinking: false } }),
+        response_format: { type: 'grammar', grammar: jsonGrammar(schema) },
         stream: true,
       })
       let reply = ''

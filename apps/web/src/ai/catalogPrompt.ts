@@ -4,9 +4,15 @@ import { FACTORY_PACK } from '../factory/factoryPack'
 import type { Tone3000LibraryEntry } from '../tone3000/library'
 import { entryGear, entrySearchableText, relevanceTo } from './assetResolver'
 import type { GenerateRigParams } from './backend'
-import { AI_ALLOWED_BLOCK_KINDS, MAX_PATHS, type RigBlueprint } from './blueprint'
+import {
+  AI_ALLOWED_BLOCK_KINDS,
+  channelQueriesOf,
+  RIG_BLUEPRINT_JSON_SCHEMA,
+  type RigBlueprint,
+} from './blueprint'
+import type { GrammarSchema } from './jsonGrammar'
+import { asksForPaths, pathsRigSchema, toPathsRig, type PathsRig } from './pathsFormat'
 import { asksForSeveralAmps } from './requestCheck'
-import { channelQueriesOf } from './rigChannels'
 
 /** What every offered model can hold, prompt and reply together. */
 const CONTEXT_TOKENS = 4096
@@ -129,36 +135,45 @@ const CHANNELS_EXAMPLE: RigBlueprint = {
   scenes: [
     { name: 'Chime', on: ['amp', 'chorus'], channels: { amp: 'A' } },
     { name: 'Crunch', on: ['amp'], channels: { amp: 'B' } },
-    { name: 'Solo', on: ['amp', 'delay'], channels: { amp: 'B' }, levelDb: 2 },
+    { name: 'Solo', on: ['amp', 'delay'], levelDb: 2, channels: { amp: 'B' } },
   ],
 }
 
 const PATHS_EXAMPLE_REQUEST =
-  'bass rig with a gate split into a clean path with eq and compressor, and a SansAmp path. Scene 2 is only the clean path'
+  'bass rig with a gate split into a clean path with eq and compressor, and a SansAmp into a Gallien-Krueger 800RB. Scene 2 is only the clean path'
 
-const PATHS_EXAMPLE: RigBlueprint = {
+const PATHS_EXAMPLE: PathsRig = {
   name: 'Clean + Grit Bass',
   tags: ['bass', 'parallel'],
   notes: 'A clean low end under a SansAmp path. Scene 2 is the clean path alone.',
-  paths: [{ name: 'Clean' }, { name: 'SansAmp', levelDb: -2 }],
-  blocks: [
-    { id: 'gate', kind: 'noise-gate', preset: 'bass' },
-    { id: 'eq', kind: 'eq', path: 1 },
-    { id: 'comp', kind: 'compressor', path: 1, preset: 'bass-leveler' },
-    { id: 'sansamp', kind: 'pedal', path: 2, assetQuery: 'Tech 21 SansAmp Bass Driver' },
+  paths: [
+    {
+      name: 'Clean',
+      blocks: [
+        { id: 'eq', kind: 'eq' },
+        { id: 'comp', kind: 'compressor', preset: 'bass-leveler' },
+      ],
+    },
+    {
+      name: 'SansAmp',
+      levelDb: -2,
+      blocks: [
+        { id: 'sansamp', kind: 'pedal', assetQuery: 'Tech 21 SansAmp Bass Driver' },
+        { id: 'gk', kind: 'amp-cab', assetQuery: 'Gallien-Krueger 800RB' },
+      ],
+    },
   ],
+  before: [{ id: 'gate', kind: 'noise-gate', preset: 'bass' }],
+  after: [],
   scenes: [
-    { name: 'Full', on: ['gate', 'eq', 'comp', 'sansamp'], paths: [1, 2] },
-    { name: 'Clean', on: ['gate', 'eq', 'comp'], paths: [1] },
+    { name: 'Full', paths: [1, 2] },
+    { name: 'Clean', paths: [1] },
   ],
 }
 
 /** One example only, of the shape asked for: small models copy the example's structure. */
 function exampleFor(request: string): string {
-  const parallel = /\b(split\w*|parallel|paths?|flows?|blend\w*|branch\w*|wet.?dry)\b/i.test(
-    request,
-  )
-  const [input, rig] = parallel
+  const [input, rig] = asksForPaths(request)
     ? [PATHS_EXAMPLE_REQUEST, PATHS_EXAMPLE]
     : asksForSeveralAmps(request)
       ? [CHANNELS_EXAMPLE_REQUEST, CHANNELS_EXAMPLE]
@@ -182,30 +197,46 @@ export function dropExampleText(rig: RigBlueprint): RigBlueprint {
   }
 }
 
-const RULES = [
-  'You are an expert guitar & bass rig designer for OpenAxe (a Neural Amp Modeler studio).',
-  'Output ONLY one valid RigBlueprint JSON object. No markdown, no extra text.',
-  '',
-  `Allowed block kinds: ${AI_ALLOWED_BLOCK_KINDS.join(', ')}.`,
-  'Gear:',
-  '- "amp-cab" is an amp with its cab (the default). Use "amp" + "cab" when a separate cab is requested. "pedal" is any overdrive, distortion, fuzz, boost or preamp pedal.',
-  '- Always set "assetQuery" to the maker and model on amp, amp-cab, pedal, cab, outboard and space blocks, e.g. "Peavey 5150", "Boss MT-2 Metal Zone".',
+const CHAIN_RULES = [
   '- When scenes use different amps or pedals, write ONE block with "channelQueries": {"A": "...", "B": "..."} (up to D) and choose with scene.channels: {"amp": "B"}. Never put two amps in a row.',
-  '- Include every amp, pedal, effect and scene the request names. "name" and "notes" describe this request, not the example.',
   'Signal order:',
   '- List blocks in signal order: noise-gate, compressor/filter/pitch, pedal, amp, cab, eq, modulation, delay, reverb. At most 10 in a row.',
-  `- When the request splits the signal into flows, paths or parallel chains, list them in "paths" (2 to ${MAX_PATHS}) and give each of their blocks its "path" number, from 1. Otherwise leave out "paths" and "path".`,
-  '- Blocks without "path" are shared: list those before the split first, and those after the paths are mixed last. The mixer is added for you.',
-  '- Change how loud a path is with "levelDb" in "paths".',
   'Scenes:',
-  '- Up to 8. "on" lists the ids of the active blocks; "paths" lists the paths heard.',
-  '- For other settings in one scene, use scene.params: {"amp": {"input_level": 1.5}} or scene.presets: {"delay": "slapback"}.',
-  '- Keep amps, cabs and gates on unless the user asks otherwise.',
-].join('\n')
+  '- Up to 8. "on" lists the ids of the active blocks.',
+]
+
+const PATHS_RULES = [
+  'Signal order:',
+  '- "paths" has one entry for each parallel path the request describes, in its order. Each has its own "blocks": every amp, pedal and effect the request gives that path, in signal order.',
+  '- "before" is only for blocks ahead of the split, "after" only for blocks behind the mix. Leave them empty when the request puts nothing there. The mixer is added for you.',
+  '- Never put two amps in a row. Amps that play together are on different paths.',
+  '- Change how loud a path is with its "levelDb": -6 is quieter, 0 is normal.',
+  '- "before", the longest path and "after" have at most 9 blocks together.',
+  'Scenes:',
+  '- Up to 8. "paths" lists the numbers of the paths heard, from 1. Their blocks are all on, except the ids in "off".',
+]
+
+const rules = (parallel: boolean) =>
+  [
+    'You are an expert guitar & bass rig designer for OpenAxe (a Neural Amp Modeler studio).',
+    'Output ONLY one valid RigBlueprint JSON object. No markdown, no extra text.',
+    '',
+    `Allowed block kinds: ${AI_ALLOWED_BLOCK_KINDS.join(', ')}.`,
+    'Gear:',
+    '- "amp-cab" is an amp with its cab (the default). Use "amp" + "cab" when a separate cab is requested. "pedal" is any overdrive, distortion, fuzz, boost or preamp pedal.',
+    '- Always set "assetQuery" to the maker and model on amp, amp-cab, pedal, cab, outboard and space blocks, e.g. "Peavey 5150", "Boss MT-2 Metal Zone".',
+    '- Include every amp, pedal, effect and scene the request names. "name" and "notes" describe this request, not the example.',
+    ...(parallel ? PATHS_RULES : CHAIN_RULES),
+    '- For other settings in one scene, use scene.params: {"amp": {"input_level": 1.5}} or scene.presets: {"delay": "slapback"}.',
+    '- Keep amps, cabs and gates on unless the user asks otherwise.',
+  ].join('\n')
 
 /** The rig as the model needs it to make a change. */
-function compactBlueprint({ notes: _notes, tags: _tags, ...rig }: RigBlueprint): string {
-  return JSON.stringify(rig)
+function compactBlueprint(
+  { notes: _notes, tags: _tags, ...rig }: RigBlueprint,
+  parallel: boolean,
+): string {
+  return JSON.stringify(parallel ? toPathsRig(rig) : rig)
 }
 
 /**
@@ -220,12 +251,15 @@ export function buildRigPrompts({
 }: Pick<GenerateRigParams, 'prompt' | 'library' | 'previousBlueprint'>): {
   system: string
   user: string
+  /** What the reply has to look like. */
+  schema: GrammarSchema
 } {
   const request = prompt.trim().slice(0, MAX_REQUEST_CHARS)
+  const parallel = Boolean(previousBlueprint?.paths) || asksForPaths(request)
   const user = previousBlueprint
     ? [
         'Current RigBlueprint JSON:',
-        compactBlueprint(previousBlueprint),
+        compactBlueprint(previousBlueprint, parallel),
         '',
         'Change it as follows, keep everything else, and return the whole RigBlueprint:',
         request,
@@ -233,7 +267,7 @@ export function buildRigPrompts({
     : `Create an OpenAxe RigBlueprint JSON for this request:\n${request}`
 
   const required = [
-    RULES,
+    rules(parallel),
     '',
     'Effect presets, for "preset" (then only add params the user asks for):',
     summarizePresets(),
@@ -250,5 +284,6 @@ export function buildRigPrompts({
   }
   const captures = summarizeCaptures(library, previousBlueprint ? user : request, room())
   if (captures) system += `\n\n${captures}`
-  return { system, user }
+  const schema = parallel ? pathsRigSchema(request, previousBlueprint) : RIG_BLUEPRINT_JSON_SCHEMA
+  return { system, user, schema }
 }

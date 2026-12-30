@@ -1,12 +1,18 @@
 import type { GenerateRigParams, GenerateRigResult, RetryReason } from './backend'
 import { describeMisfit, parseRigBlueprint } from './blueprint'
 import { buildRigPrompts, dropExampleText } from './catalogPrompt'
+import { followPlan } from './followPlan'
+import type { GrammarSchema } from './jsonGrammar'
+import { keepGear } from './keepGear'
+import { describePlan, pathPlanPrompts, readPathPlan, type PathPlan } from './pathPlan'
 import { asksForSeveralAmps, missingFromRig } from './requestCheck'
-import { repairChannels } from './rigChannels'
+import { repairRig } from './rigChannels'
 
 export interface RigPrompts {
   system: string
   user: string
+  /** JSON Schema of the reply. */
+  schema: GrammarSchema
 }
 
 interface Draft extends GenerateRigResult {
@@ -19,15 +25,22 @@ interface Draft extends GenerateRigResult {
  * Asks a model for a rig, and once more with the reason if the reply cannot be read, does not
  * fit the grid, or leaves out something the request names. The better of the two is returned:
  * the compiler leaves out what has no room, and the user is told what is missing.
+ *
+ * A new rig with parallel paths takes a short question first, about which gear goes where.
  */
 export async function designRig(
   params: GenerateRigParams,
   ask: (prompts: RigPrompts) => Promise<string>,
 ): Promise<GenerateRigResult> {
-  const prompts = buildRigPrompts(params)
+  const plan = params.previousBlueprint ? null : await planPaths(params.prompt, ask)
+  const written = buildRigPrompts(params)
+  const prompts = plan ? { ...written, user: `${written.user}\n\n${describePlan(plan)}` } : written
   const read = (reply: string): Draft => {
     const { blueprint: written, warnings } = parseRigBlueprint(reply)
-    const blueprint = dropExampleText(repairChannels(written))
+    const before = params.previousBlueprint
+    const kept = before ? keepGear(written, before, params.prompt) : written
+    const repaired = repairRig(kept, params.prompt, !before)
+    const blueprint = dropExampleText(plan ? followPlan(repaired, plan, params.prompt) : repaired)
     return {
       blueprint,
       warnings,
@@ -73,6 +86,19 @@ export async function designRig(
     if (first) return finish(first)
     throw err
   }
+}
+
+/** Which gear goes on which path, or null if there are none or the model can't sort it. */
+async function planPaths(
+  request: string,
+  ask: (prompts: RigPrompts) => Promise<string>,
+): Promise<PathPlan | null> {
+  for (const again of [false, true]) {
+    const prompts = pathPlanPrompts(request, again)
+    const plan = prompts && readPathPlan(await ask(prompts), request)
+    if (plan || !prompts) return plan
+  }
+  return null
 }
 
 /** Not fitting is worse than any one thing missing. */

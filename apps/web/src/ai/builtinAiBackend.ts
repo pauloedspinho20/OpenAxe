@@ -1,4 +1,3 @@
-import { RIG_BLUEPRINT_JSON_SCHEMA } from './blueprint'
 import { designRig } from './designRig'
 import {
   getChromeLanguageModel,
@@ -34,14 +33,14 @@ export class BuiltinAiRigBackend implements RigAiBackend {
       throw new Error('Browser Built-in AI (LanguageModel API) is not available.')
     }
 
-    return designRig(params, async ({ system, user }) => {
+    return designRig(params, async ({ system, user, schema }) => {
       const session = await lm.create!({
         initialPrompts: [{ role: 'system', content: system }],
         signal: params.signal,
       })
       try {
         return await session.prompt(user, {
-          responseConstraint: RIG_BLUEPRINT_JSON_SCHEMA,
+          responseConstraint: schema,
           signal: params.signal,
         })
       } finally {

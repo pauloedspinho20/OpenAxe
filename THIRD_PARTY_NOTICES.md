@@ -104,7 +104,7 @@ hand/face/pose models (Apache-2.0), loaded on demand only when the user starts t
 
 The AI Rig Builder (issue #798) uses [WebLLM](https://github.com/mlc-ai/web-llm)
 (`@mlc-ai/web-llm`, **Apache-2.0**), loaded lazily in a Web Worker only when the
-user opens the builder. Quantized Qwen 2.5 1.5B Instruct model weights (**Apache-2.0**)
+user opens the builder. Quantized Qwen3 1.7B model weights (**Apache-2.0**)
 are never bundled in the app or installers; they are downloaded on demand from
 Hugging Face only after the user starts a generation and cached locally in browser
 storage.
