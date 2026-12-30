@@ -251,6 +251,8 @@ export function Tone3000Browser({ target, context, rig = null }: Props) {
   ])
 
   const handBack = (entry: Tone3000LibraryEntry) => {
+    // Closed while the file was downloading, and maybe opened again for something else.
+    if (useTone3000Browser.getState().pick !== browser.pick) return
     browser.pick?.onPick(entry)
     close()
   }

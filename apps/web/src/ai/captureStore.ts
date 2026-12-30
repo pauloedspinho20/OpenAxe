@@ -162,17 +162,34 @@ export const useCaptureStore = create<CaptureState>((set, get) => {
       return { downloads: download ? { ...downloads, [key]: download } : downloads }
     })
 
-  /** Downloads for a block, then puts it there if the rig still wants it. */
-  const download = async (
+  /** How each running download will end. */
+  const results = new WeakMap<CaptureDownload, Promise<boolean>>()
+
+  /**
+   * Downloads for a block, then puts it there if the rig still wants it. While one is running for
+   * the block, waits for that one instead.
+   */
+  const download = (
+    capture: CompiledBlockResolution,
+    candidateId: string,
+    fetchEntry: () => Promise<Tone3000LibraryEntry>,
+  ): Promise<boolean> => {
+    const running = downloadOf(get().downloads, capture)
+    if (running && !running.problem) return results.get(running) ?? Promise.resolve(false)
+    const started: CaptureDownload = { query: capture.match.query, candidateId }
+    setDownload(captureKey(capture), started)
+    const result = finish(capture, candidateId, fetchEntry)
+    results.set(started, result)
+    return result
+  }
+
+  const finish = async (
     capture: CompiledBlockResolution,
     candidateId: string,
     fetchEntry: () => Promise<Tone3000LibraryEntry>,
   ): Promise<boolean> => {
     const key = captureKey(capture)
     const { query } = capture.match
-    const running = downloadOf(get().downloads, capture)
-    if (running && !running.problem) return false
-    setDownload(key, { query, candidateId })
     try {
       const entry = await fetchEntry()
       const now = useAiRigStore

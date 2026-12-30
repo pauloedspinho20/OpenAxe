@@ -115,6 +115,29 @@ describe('useAiRigStore', () => {
     expect(mock.generateSpy).toHaveBeenCalledTimes(2)
   })
 
+  it.each(['fails', 'is cancelled'])(
+    'keeps the captures chosen for the rig when a new one %s',
+    async (end) => {
+      const store = useAiRigStore.getState()
+      await store.generate('Peavey 5150')
+      await store.setAssetOverride('amp:A', { id: 'mine', name: 'My 5150' })
+      mock.generateSpy.mockImplementationOnce(async () => {
+        if (end === 'is cancelled') store.cancel()
+        throw new Error('GPU lost')
+      })
+      await store.generate('Something else')
+      expect(useAiRigStore.getState().status).toBe(end === 'fails' ? 'error' : 'ready')
+      store.setBlockPreset('dly', 'slapback', 0)
+      const ampId = () =>
+        useAiRigStore.getState().compiled?.preset.blocks.find((b) => b.id === 'amp')?.modelId
+      expect(ampId()).toBe('mine')
+
+      await store.generate('Peavey 5150 again')
+      expect(useAiRigStore.getState().assetOverrides).toEqual({})
+      expect(ampId()).not.toBe('mine')
+    },
+  )
+
   it('makes a plain change without the model', async () => {
     const store = useAiRigStore.getState()
     await store.generate('Peavey 5150')
