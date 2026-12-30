@@ -17,7 +17,7 @@ export interface Need {
 
 export interface RigCase {
   id: string
-  group: 'chain' | 'paths' | 'refine' | 'misfit'
+  group: 'chain' | 'paths' | 'more-paths' | 'refine' | 'misfit'
   prompt: string
   /** The rig a refine starts from. */
   start?: RigBlueprint
@@ -344,6 +344,136 @@ export const RIG_CASES: readonly RigCase[] = [
       { kinds: ['eq'], path: 1 },
       { kinds: ['tremolo'], path: 2 },
       { kinds: REVERB, path: 2 },
+    ],
+  },
+
+  // More of them, in other words, to see that a change is not fitted to the ones above
+  {
+    id: 'more-edge',
+    group: 'more-paths',
+    prompt:
+      'Bi-amp my bass: a Gallien-Krueger 800RB on one path and a Sovtek Big Muff on the other, with a noise gate at the very start',
+    paths: 2,
+    needs: [
+      { kinds: ['noise-gate'], path: 'shared' },
+      { kinds: PREAMP, gear: /gallien|800 ?rb/i, path: 1 },
+      { kinds: DIRT, gear: /muff/i, path: 2 },
+    ],
+  },
+  {
+    id: 'more-stereo',
+    group: 'more-paths',
+    prompt:
+      'Stereo guitar rig. Run a Fender Princeton and a Hiwatt DR103 side by side in parallel, then an eq and a plate reverb on the mix of the two',
+    paths: 2,
+    needs: [
+      { kinds: AMP, gear: /princeton/i, path: 1 },
+      { kinds: AMP, gear: /hiwatt|dr ?103/i, path: 2 },
+      { kinds: ['eq'], path: 'shared' },
+      { kinds: REVERB, path: 'shared' },
+    ],
+  },
+  {
+    id: 'more-ambient-3',
+    group: 'more-paths',
+    prompt:
+      'Three paths for ambient swells: granular delay, phaser into a hall reverb, and an untouched dry signal',
+    paths: 3,
+    needs: [
+      { kinds: ['granular-delay'], path: 1 },
+      { kinds: ['phaser'], path: 2 },
+      { kinds: REVERB, path: 2 },
+    ],
+  },
+  {
+    id: 'more-doom',
+    group: 'more-paths',
+    prompt:
+      'Doom tone: a Boss HM-2 into an Orange OR120 blended with a Sunn Model T path that has a flanger',
+    paths: 2,
+    needs: [
+      { kinds: DIRT, gear: /hm-?2|heavy metal/i, path: 1 },
+      { kinds: AMP, gear: /orange/i, path: 1 },
+      { kinds: AMP, gear: /sunn|model ?t/i, path: 2 },
+      { kinds: ['flanger'], path: 2 },
+    ],
+  },
+  {
+    id: 'more-scenes-4',
+    group: 'more-paths',
+    prompt:
+      'Split into 2 paths, a Soldano SLO-100 and a Fender Bassman. Scene 1 is just the Bassman, scene 2 is just the Soldano, scene 3 is both',
+    scenes: 3,
+    paths: 2,
+    needs: [
+      { kinds: AMP, gear: /soldano|slo/i, path: 1, on: [2, 3], off: [1] },
+      { kinds: AMP, gear: /bassman/i, path: 2, on: [1, 3], off: [2] },
+    ],
+  },
+  {
+    id: 'more-louder',
+    group: 'more-paths',
+    prompt:
+      'Two flows: a compressor and eq on the first, and a Darkglass B3K on the second that is 5 dB quieter',
+    quietest: 2,
+    paths: 2,
+    needs: [
+      { kinds: ['compressor'], path: 1 },
+      { kinds: ['eq'], path: 1 },
+      { kinds: PREAMP, gear: /dark ?glass|b3k/i, path: 2 },
+    ],
+  },
+  {
+    id: 'more-first-second',
+    group: 'more-paths',
+    prompt:
+      'I play a Telecaster. Send it to two parallel chains. The first chain is a Klon Centaur into a Vox AC15. The second chain is a tremolo and then a Fender Deluxe',
+    paths: 2,
+    needs: [
+      { kinds: DIRT, gear: /klon|centaur/i, path: 1 },
+      { kinds: AMP, gear: /vox|ac ?15/i, path: 1 },
+      { kinds: ['tremolo'], path: 2 },
+      { kinds: AMP, gear: /deluxe/i, path: 2 },
+    ],
+  },
+  {
+    id: 'more-synth-bass',
+    group: 'more-paths',
+    prompt:
+      'synth style bass, 3 parallel branches: clean with a compressor, a fuzz pedal with a chorus, and an Ampeg B-15',
+    paths: 3,
+    needs: [
+      { kinds: ['compressor'], path: 1 },
+      { kinds: DIRT, gear: /fuzz|muff/i, path: 2 },
+      { kinds: ['chorus'], path: 2 },
+      { kinds: AMP, gear: /ampeg|b-?15/i, path: 3 },
+    ],
+  },
+  {
+    id: 'more-after-amp',
+    group: 'more-paths',
+    prompt:
+      'Marshall JTM45 with a gate in front. After the amp, two parallel paths: slapback delay, and chorus with spring reverb',
+    paths: 2,
+    needs: [
+      { kinds: ['noise-gate'], path: 'shared' },
+      { kinds: AMP, gear: /marshall|jtm/i, path: 'shared' },
+      { kinds: DELAY, path: 1 },
+      { kinds: ['chorus'], path: 2 },
+      { kinds: REVERB, path: 2 },
+    ],
+  },
+  {
+    id: 'more-metal',
+    group: 'more-paths',
+    prompt:
+      'Modern metal, blend of 2 amps in parallel: a Diezel VH4 and an ENGL Savage, both behind a Tube Screamer and a noise gate',
+    paths: 2,
+    needs: [
+      { kinds: DIRT, gear: /screamer|ts-?\d/i, path: 'shared' },
+      { kinds: ['noise-gate'], path: 'shared' },
+      { kinds: AMP, gear: /diezel|vh ?4/i, path: 1 },
+      { kinds: AMP, gear: /engl|savage/i, path: 2 },
     ],
   },
 

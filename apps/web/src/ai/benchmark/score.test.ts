@@ -24,8 +24,10 @@ const twoAmps = (channels: ('A' | 'B')[]): RigBlueprint => ({
 describe('rig benchmark', () => {
   it('has the prompts the plan asks for', () => {
     const count = (group: string) => RIG_CASES.filter((c) => c.group === group).length
-    expect(['chain', 'paths', 'refine', 'misfit'].map(count)).toEqual([10, 12, 5, 3])
-    expect(new Set(RIG_CASES.map((c) => c.id)).size).toBe(30)
+    expect(['chain', 'paths', 'more-paths', 'refine', 'misfit'].map(count)).toEqual([
+      10, 12, 10, 5, 3,
+    ])
+    expect(new Set(RIG_CASES.map((c) => c.id)).size).toBe(40)
     expect(RIG_CASES.filter((c) => c.group === 'paths' && /bass/i.test(c.prompt)).length).toBe(6)
     // Only a refine starts from a rig, and none is right before anything changed.
     for (const c of RIG_CASES) {

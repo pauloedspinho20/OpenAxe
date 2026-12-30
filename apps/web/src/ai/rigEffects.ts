@@ -22,7 +22,26 @@ const ORDER: Partial<Record<BlockKind, number>> = {
   reverb: 8,
   space: 8,
 }
-const orderOf = (kind: BlockKind) => ORDER[kind] ?? 6
+export const orderOf = (kind: BlockKind) => ORDER[kind] ?? 6
+
+/** An effect with the factory preset that one of the words names, like "hall". */
+export function newEffect(
+  kind: BlockKind,
+  words: readonly string[],
+  others: readonly BlueprintBlock[],
+): BlueprintBlock {
+  const preset = getFactoryBlockPresets(kind)
+    .map((p) => p.id.slice(`factory:${kind}:`.length))
+    .find((slug) => slug.split('-').some((part) => words.includes(part)))
+  return { id: freeId(kind, others), kind, ...(preset && { preset }) }
+}
+
+/** An id no other block has. */
+export function freeId(base: string, others: readonly BlueprintBlock[]): string {
+  let id = base
+  for (let n = 2; others.some((b) => b.id === id); n++) id = `${base}_${n}`
+  return id
+}
 
 /**
  * Adds the effects a request names and the model left out, as many as fit. In a plain chain
@@ -42,16 +61,11 @@ export function addNamedEffects(rig: RigBlueprint, request: string): RigBlueprin
     if (columnsNeeded(groupBlocks({ ...rig, blocks })) >= GRID_COLS) break
 
     const kind = kinds[0]!
-    const preset = getFactoryBlockPresets(kind)
-      .map((p) => p.id.slice(`factory:${kind}:`.length))
-      .find((slug) => word && slug.split('-').includes(word))
-    let id: string = kind
-    for (let n = 2; blocks.some((b) => b.id === id); n++) id = `${kind}_${n}`
-    const block: BlueprintBlock = { id, kind, ...(preset && { preset }) }
+    const block = newEffect(kind, word ? [word] : [], blocks)
     const at = blocks.findLastIndex((b) => orderOf(b.kind) <= orderOf(kind)) + 1
     blocks = blocks.toSpliced(at, 0, block)
     // Otherwise `followEffects` turns it on in its scenes.
-    if (!hasScene) scenes = scenes.map((s) => ({ ...s, on: [...s.on, id] }))
+    if (!hasScene) scenes = scenes.map((s) => ({ ...s, on: [...s.on, block.id] }))
   }
   return { ...rig, blocks, scenes }
 }

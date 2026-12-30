@@ -34,11 +34,11 @@ const EFFECTS: readonly [name: string, pattern: RegExp, kinds: readonly BlockKin
 ]
 
 /** Without the Fender amps that are called a reverb. */
-const withoutReverbAmps = (text: string): string =>
+export const withoutReverbAmps = (text: string): string =>
   text.replace(/\b(twin|deluxe|super|princeton|vibrolux) reverb\b/gi, '$1')
 
 /** The request without what it says to leave out, and without cabs, which share makers with amps. */
-const wantedText = (request: string): string =>
+export const wantedText = (request: string): string =>
   withoutReverbAmps(request)
     .replace(/\b(no|without|not|instead of|remove)\s+(an?\s+|the\s+|any\s+)?[\w-]+/gi, ' ')
     .replace(/\b\w+(\s+(oversized|slant|straight))?\s+(cabs?|cabinets?|\d+x\d+|[124]12)\b/gi, ' ')
@@ -47,6 +47,32 @@ const wantedText = (request: string): string =>
 export const ampMakers = (text: string): string[] =>
   AMPS.flatMap(([name, pattern]) => (pattern.test(text) ? [name] : []))
 
+/** Where a text first names each amp maker it names. */
+export const ampPlaces = (text: string): number[] =>
+  AMPS.map(([, pattern]) => text.search(pattern)).filter((at) => at >= 0)
+
+export interface EffectPlace {
+  name: string
+  kinds: readonly BlockKind[]
+  at: number
+  /** The words for it, like "hall reverb" or "delay". */
+  text: string
+}
+
+/** The effects a text names, wanted or not. */
+export function effectsNamed(text: string): EffectPlace[] {
+  // A granular delay is one effect, not two.
+  const plain = withoutReverbAmps(text)
+  return EFFECTS.flatMap(([name, pattern, kinds]) => {
+    const found = pattern.exec(
+      name === 'delay'
+        ? plain.replace(/\bgranular( delay)?\b/gi, (m) => ' '.repeat(m.length))
+        : plain,
+    )
+    return found ? [{ name, kinds, at: found.index, text: found[0] }] : []
+  })
+}
+
 /** Whether scenes will need different amps, which is what channels are for. */
 export const asksForSeveralAmps = (request: string): boolean =>
   ampMakers(wantedText(request)).length > 1
@@ -54,21 +80,21 @@ export const asksForSeveralAmps = (request: string): boolean =>
 const ROLES = /\b(clean|crunch|rhythm|lead|solo)\b/gi
 
 /** The amp's name in a phrase: from its first word that is one, up to what is said about it. */
-function ampName(phrase: string): string {
+export function ampName(phrase: string): string {
   const start = Math.min(
     ...AMPS.map(([, pattern]) => phrase.search(pattern)).filter((index) => index >= 0),
   )
   return phrase
     .slice(start)
     .split(
-      /\b(?:for|in|on|with|into|as|at|and|then|is|scenes?|clean|crunch|rhythm|lead|solo)\b/i,
+      /\b(?:for|in|on|with|into|as|at|and|then|that|which|is|scenes?|clean|crunch|rhythm|lead|solo)\b/i,
     )[0]!
     .trim()
     .slice(0, 80)
 }
 
 /** "scenes 2 and 3" as "scene 2 scene 3", so that each number is next to the word. */
-const spellOutScenes = (text: string): string =>
+export const spellOutScenes = (text: string): string =>
   text.replace(/\bscenes?\s+(\d)\s*(?:and|&|,)\s*(?:scene\s+)?(\d)\b/gi, 'scene $1 scene $2')
 
 /** The scenes a phrase is about, from 0: by number, or else by a name like "lead". */
@@ -209,7 +235,7 @@ export function namedEffects(request: string): NamedEffect[] {
 const NUMBER_WORDS = ['one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight']
 
 /** "2" or "two", 0 for any other word. */
-const digitOf = (word: string): number =>
+export const digitOf = (word: string): number =>
   /^\d$/.test(word) ? Number(word) : NUMBER_WORDS.indexOf(word.toLowerCase()) + 1
 
 /** How many scenes the request counts or numbers, 0 if it does neither. */
