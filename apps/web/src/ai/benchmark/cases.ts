@@ -75,7 +75,7 @@ export const RIG_CASES: readonly RigCase[] = [
     needs: [
       { kinds: ['noise-gate'], on: [1] },
       { kinds: DIRT, gear: /screamer|ts-?\d/i, on: [1] },
-      { kinds: AMP, gear: /mesa|rectifier/i, on: [1, 2] },
+      { kinds: AMP, gear: /mesa(?! *\d)|rectifier/i, on: [1, 2] },
       { kinds: DELAY, on: [2], off: [1] },
     ],
   },
@@ -316,7 +316,7 @@ export const RIG_CASES: readonly RigCase[] = [
     needs: [
       { kinds: AMP, gear: /fender|twin/i, path: 1, on: [1], off: [2] },
       { kinds: ['chorus'], path: 1, on: [1], off: [2] },
-      { kinds: AMP, gear: /mesa|rectifier/i, path: 2, on: [2], off: [1] },
+      { kinds: AMP, gear: /mesa(?! *\d)|rectifier/i, path: 2, on: [2], off: [1] },
       { kinds: ['noise-gate'], path: 2, on: [2], off: [1] },
     ],
   },

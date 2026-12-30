@@ -4,10 +4,11 @@ import { Tone3000Library, type Tone3000LibraryEntry } from '../tone3000/library'
 import {
   AI_MODEL_OPTIONS,
   BUILTIN_AI_OPTION,
-  RETIRED_AI_MODEL,
+  RETIRED_AI_MODELS,
   detectAiCapabilities,
   type AiCapabilities,
   type AiModelTier,
+  type RetiredAiModel,
   type RetryReason,
   type RigAiBackend,
 } from './backend'
@@ -81,8 +82,8 @@ export interface AiRigState {
   capabilities: AiCapabilities | null
   tier: AiModelTier
   cachedByTier: Partial<Record<AiModelTier, boolean>>
-  /** An earlier version's download of `RETIRED_AI_MODEL` is still on this device. */
-  retiredModelCached: boolean
+  /** The `RETIRED_AI_MODELS` an earlier version downloaded that are still on this device. */
+  retiredModelsCached: readonly RetiredAiModel[]
   status: AiStatus
   activity: AiActivity | null
   /** This run downloaded the model, so the download stays on its list of steps. */
@@ -115,7 +116,7 @@ export interface AiRigState {
   clearResult: () => void
   unloadModel: () => Promise<void>
   deleteCachedModel: (tier?: AiModelTier) => Promise<void>
-  deleteRetiredModel: () => Promise<void>
+  deleteRetiredModels: () => Promise<void>
 }
 
 /** The rig after a change by hand, under the id it already has. */
@@ -148,7 +149,7 @@ export const useAiRigStore = create<AiRigState>((set, get) => ({
   capabilities: null,
   tier: readSavedTier(),
   cachedByTier: {},
-  retiredModelCached: false,
+  retiredModelsCached: [],
   status: 'idle',
   activity: null,
   downloadedModel: false,
@@ -185,11 +186,15 @@ export const useAiRigStore = create<AiRigState>((set, get) => ({
 
   async refreshCacheStatus() {
     const webllm = getBackendForTier('compact')
-    const [compact, retiredModelCached] = await Promise.all([
-      webllm.isCached(modelIdForTier('compact')).catch(() => false),
-      webllm.isCached(RETIRED_AI_MODEL.modelId).catch(() => false),
-    ])
-    set({ cachedByTier: { compact, builtin: true }, retiredModelCached })
+    const [compact, ...retired] = await Promise.all(
+      [modelIdForTier('compact'), ...RETIRED_AI_MODELS.map((m) => m.modelId)].map((id) =>
+        webllm.isCached(id).catch(() => false),
+      ),
+    )
+    set({
+      cachedByTier: { compact: compact!, builtin: true },
+      retiredModelsCached: RETIRED_AI_MODELS.filter((_, i) => retired[i]),
+    })
   },
 
   setTier(tier) {
@@ -423,8 +428,9 @@ export const useAiRigStore = create<AiRigState>((set, get) => ({
     await get().refreshCacheStatus()
   },
 
-  async deleteRetiredModel() {
-    await getBackendForTier('compact').clearCache(RETIRED_AI_MODEL.modelId)
+  async deleteRetiredModels() {
+    const webllm = getBackendForTier('compact')
+    for (const { modelId } of get().retiredModelsCached) await webllm.clearCache(modelId)
     await get().refreshCacheStatus()
   },
 }))

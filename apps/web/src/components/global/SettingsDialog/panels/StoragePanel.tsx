@@ -10,7 +10,7 @@ import {
   type DataBundle,
 } from '../../../../settings/dataBundle'
 import { HardwareButton, HardwareSwitch, Spinner } from '@openaxe/ui'
-import { AI_MODEL_OPTIONS, RETIRED_AI_MODEL } from '../../../../ai/backend'
+import { AI_MODEL_OPTIONS } from '../../../../ai/backend'
 import { useAiRigStore } from '../../../../ai/aiStore'
 import { PanelMessages } from './PanelMessages'
 import styles from '../SettingsDialog.module.css'
@@ -41,8 +41,8 @@ export function StoragePanel({ cacheVersion }: { cacheVersion: number }) {
   const aiCachedByTier = useAiRigStore((s) => s.cachedByTier)
   const refreshAiCacheStatus = useAiRigStore((s) => s.refreshCacheStatus)
   const deleteCachedAiModel = useAiRigStore((s) => s.deleteCachedModel)
-  const retiredAiModelCached = useAiRigStore((s) => s.retiredModelCached)
-  const deleteRetiredAiModel = useAiRigStore((s) => s.deleteRetiredModel)
+  const retiredAiModels = useAiRigStore((s) => s.retiredModelsCached)
+  const deleteRetiredAiModels = useAiRigStore((s) => s.deleteRetiredModels)
   const [dataStatus, setDataStatus] = useState<string | null>(null)
   const [dataError, setDataError] = useState<string | null>(null)
   const [importPreview, setImportPreview] = useState<DataBundle | null>(null)
@@ -62,7 +62,7 @@ export function StoragePanel({ cacheVersion }: { cacheVersion: number }) {
   }, [cacheVersion, refreshAiCacheStatus])
 
   const cachedAiTiers = AI_MODEL_OPTIONS.filter((opt) => aiCachedByTier[opt.tier])
-  const cachedAiModels = [...cachedAiTiers, ...(retiredAiModelCached ? [RETIRED_AI_MODEL] : [])]
+  const cachedAiModels = [...cachedAiTiers, ...retiredAiModels]
 
   const handleClearAiCache = async () => {
     setBusy('ai-cache')
@@ -72,7 +72,7 @@ export function StoragePanel({ cacheVersion }: { cacheVersion: number }) {
       for (const opt of cachedAiTiers) {
         await deleteCachedAiModel(opt.tier)
       }
-      if (retiredAiModelCached) await deleteRetiredAiModel()
+      await deleteRetiredAiModels()
       setAiCacheStatus('Local AI model cache cleared.')
     } catch (err) {
       setAiCacheError(errorText(err))

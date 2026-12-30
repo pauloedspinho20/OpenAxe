@@ -31,7 +31,7 @@ const PAGE = `http://localhost:${PORT}/rig-benchmark`
 
 const { values: options } = parseArgs({
   options: {
-    model: { type: 'string', default: 'Qwen2.5-1.5B-Instruct-q4f16_1-MLC' },
+    model: { type: 'string', default: 'Qwen3-1.7B-q4f16_1-MLC' },
     only: { type: 'string' },
     repeat: { type: 'string', default: '1' },
     label: { type: 'string' },

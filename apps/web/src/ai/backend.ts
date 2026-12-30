@@ -18,8 +18,8 @@ export interface AiModelOption {
 export const AI_MODEL_OPTIONS: readonly AiModelOption[] = [
   {
     tier: 'compact',
-    modelId: 'Qwen2.5-1.5B-Instruct-q4f16_1-MLC',
-    label: 'Compact (Qwen 2.5 1.5B)',
+    modelId: 'Qwen3-1.7B-q4f16_1-MLC',
+    label: 'Compact (Qwen3 1.7B)',
     sizeLabel: '~1.0 GB',
     vramHint: '4 GB+ GPU',
     license: 'Apache-2.0',
@@ -28,15 +28,25 @@ export const AI_MODEL_OPTIONS: readonly AiModelOption[] = [
 ]
 
 /**
- * A model the builder no longer offers: Qwen 2.5 3B is under the Qwen Research
- * License, which only allows non-commercial use. Kept so that a copy downloaded
- * by an earlier version can still be found and deleted from Settings.
+ * Models the builder no longer offers, kept so that a copy downloaded by an
+ * earlier version can still be found and deleted from Settings. Qwen3 1.7B did
+ * better than Qwen 2.5 1.5B on the benchmark. Qwen 2.5 3B is under the Qwen
+ * Research License, which only allows non-commercial use.
  */
-export const RETIRED_AI_MODEL = {
-  modelId: 'Qwen2.5-3B-Instruct-q4f16_1-MLC',
-  label: 'Qwen 2.5 3B, no longer used',
-  sizeLabel: '~1.9 GB',
-} as const
+export const RETIRED_AI_MODELS = [
+  {
+    modelId: 'Qwen2.5-1.5B-Instruct-q4f16_1-MLC',
+    label: 'Qwen 2.5 1.5B, no longer used',
+    sizeLabel: '~1.0 GB',
+  },
+  {
+    modelId: 'Qwen2.5-3B-Instruct-q4f16_1-MLC',
+    label: 'Qwen 2.5 3B, no longer used',
+    sizeLabel: '~1.9 GB',
+  },
+] as const
+
+export type RetiredAiModel = (typeof RETIRED_AI_MODELS)[number]
 
 export const BUILTIN_AI_OPTION: AiModelOption = {
   tier: 'builtin',

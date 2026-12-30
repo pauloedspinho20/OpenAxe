@@ -118,6 +118,8 @@ export class WebLlmRigBackend implements RigAiBackend {
         temperature: 0,
         seed: 0,
         max_tokens: MAX_REPLY_TOKENS,
+        // Qwen3 would write its reasoning first, which the grammar does not allow.
+        ...(modelId.startsWith('Qwen3-') && { extra_body: { enable_thinking: false } }),
         response_format: { type: 'grammar', grammar: jsonGrammar(schema) },
         stream: true,
       })

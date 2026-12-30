@@ -207,6 +207,10 @@ for a 15-prompt benchmark; there is no script or result for one in the repo. Pha
 prompts: 10 single chains, 12 parallel rigs (at least 5 for bass), 5 refinements and 3 that cannot fit.
 Compact, Qwen3 1.7B and Qwen3 4B are compared on it.
 
+**[decided 2026-12-30]** Compact is now Qwen3 1.7B. One run each, on an Apple M3: 306 of 349 checks against
+290 for Qwen 2.5 1.5B, and a median of 10.3 s against 14.7 s. Parallel rigs are still far from the target, at
+3 of 12 fully right against 2. Qwen3 4B has not been run. A Qwen 2.5 download can be deleted in Settings, Storage.
+
 ## 6. The builder
 
 **[decided]** Use the grid's effect blocks, and make TONE3000 choices easier. The layout below is
