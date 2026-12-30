@@ -43,6 +43,7 @@ Pick a scene from the list on the left. Search it by name, creator or descriptio
 | Armillary             | Heat-tinted titanium rings around a burning core                       |
 | Glass Cube Fractal    | A holographic glass cube crossed within itself                         |
 | Folded Glass Fractal  | Holographic glass that folds and twists into itself                    |
+| Fluid Figure          | A glass figure of coloured fluid that sways with every pick            |
 
 Every scene also responds to the mouse or touch, and your playing moves them in the same way.
 
