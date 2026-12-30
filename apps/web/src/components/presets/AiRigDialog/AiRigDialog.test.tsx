@@ -1,7 +1,8 @@
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { toast } from '@openaxe/ui'
 import { searchTone3000ForQuery } from '../../../ai/assetResolver'
-import { clearAccountTones, useCaptureStore } from '../../../ai/captureStore'
+import { clearAccountTones, useCaptureStore, type Wanted } from '../../../ai/captureStore'
 import { setAiBackendsForTest, useAiRigStore } from '../../../ai/aiStore'
 import type { RigAiBackend } from '../../../ai/backend'
 import { useCaptureActivity } from '../../../capture/captureActivity'
@@ -384,6 +385,32 @@ describe('AiRigDialog', () => {
     vi.mocked(apiDownloadModel).mockResolvedValue(new Blob(['{}']))
     fireEvent.click(pedal.getByRole('button', { name: /^Try again/ }))
     expect(await pedal.findByText(/^Using/)).toBeInTheDocument()
+  })
+
+  it('waits for a capture that is already downloading instead of calling it failed', async () => {
+    let finish = () => {}
+    vi.mocked(apiDownloadModel).mockImplementationOnce(
+      () => new Promise((resolve) => (finish = () => resolve(new Blob(['{}'])))),
+    )
+    const pedal = await review()
+    fireEvent.click(pedal.getByRole('button', { name: 'Use: Ibanez TS9 Tube Screamer' }))
+    await waitFor(() => expect(apiDownloadModel).toHaveBeenCalledTimes(1))
+    const { compiled } = useAiRigStore.getState()
+    const wanted = compiled!.resolutions
+      .filter((r) => r.blockId === 'ts')
+      .map((capture) => ({
+        capture,
+        candidate: { id: 'other', toneId: 1 } as Wanted['candidate'],
+      }))
+    const failed = vi.spyOn(toast, 'error')
+    const getting = useCaptureStore.getState().getCaptures(wanted)
+    finish()
+    await act(() => getting)
+    expect(wanted).toHaveLength(1)
+    expect(failed).not.toHaveBeenCalled()
+    expect(apiDownloadModel).toHaveBeenCalledTimes(1)
+    expect(await pedal.findByText('Using Tone 86314')).toBeInTheDocument()
+    failed.mockRestore()
   })
 
   it('offers to connect in place, and searches by itself once connected', async () => {

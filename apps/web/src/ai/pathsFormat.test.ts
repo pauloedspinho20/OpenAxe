@@ -69,6 +69,42 @@ describe('paths format', () => {
     expect(blueprint.scenes.map((s) => s.on)).toEqual([['amp', 'amp_2'], ['amp_2']])
   })
 
+  it('keeps the settings a scene has for a block whose id was changed', () => {
+    const long = 'tube_screamer_overdrive'
+    const { blueprint } = parseRigBlueprint(
+      JSON.stringify({
+        name: 'R',
+        before: [],
+        paths: [
+          {
+            name: '1',
+            blocks: [
+              { id: long, kind: 'delay' },
+              { id: 'amp', kind: 'amp-cab' },
+            ],
+          },
+          { name: '2', blocks: [{ id: 'amp', kind: 'amp-cab' }] },
+        ],
+        after: [],
+        scenes: [
+          {
+            name: 'A',
+            paths: [1, 2],
+            channels: { amp: 'B' },
+            presets: { [long]: 'slapback' },
+            params: { [long]: { time: 500 }, amp_2: { input_level: 2 } },
+          },
+        ],
+      }),
+    )
+    const delay = blueprint.blocks[0]!.id
+    expect(blueprint.scenes[0]).toMatchObject({
+      channels: { amp: 'B', amp_2: 'B' },
+      presets: { [delay]: 'slapback' },
+      params: { [delay]: { time: 500 }, amp_2: { input_level: 2 } },
+    })
+  })
+
   it.each([
     ['split into 3 different flows', 3],
     ['Two parallel paths, a Vox and a 5150', 2],

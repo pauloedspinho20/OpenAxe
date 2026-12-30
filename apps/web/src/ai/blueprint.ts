@@ -312,6 +312,14 @@ function flattenPaths(rig: Record<string, unknown>): Record<string, unknown> {
     taken.add(id)
     return { id, written, path, block: { ...block, id, path } }
   })
+  // Settings under a written id are for every block that was written with it.
+  const renamed = (settings: Record<string, unknown>) =>
+    Object.fromEntries(
+      Object.entries(settings).flatMap(([written, value]) => {
+        const blocks = placed.filter((b) => b.written === written)
+        return blocks.length > 0 ? blocks.map((b) => [b.id, value]) : [[written, value]]
+      }),
+    )
   const scenes = records(rig.scenes).map(({ off, ...scene }) => {
     const heard = (Array.isArray(scene.paths) ? scene.paths : []).map(pathNumber)
     const silent = Array.isArray(off) ? off : []
@@ -320,7 +328,14 @@ function flattenPaths(rig: Record<string, unknown>): Record<string, unknown> {
         !silent.includes(b.written) &&
         (b.path === undefined || heard.length === 0 || heard.includes(b.path)),
     )
-    return { ...scene, on: on.map((b) => b.id) }
+    const { channels, presets, params } = scene
+    return {
+      ...scene,
+      on: on.map((b) => b.id),
+      ...(isRecord(channels) && { channels: renamed(channels) }),
+      ...(isRecord(presets) && { presets: renamed(presets) }),
+      ...(isRecord(params) && { params: renamed(params) }),
+    }
   })
   return { ...rig, blocks: placed.map((b) => b.block), scenes }
 }

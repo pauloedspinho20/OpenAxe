@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { render, screen, fireEvent, waitFor } from '@testing-library/react'
+import { act, render, screen, fireEvent, waitFor } from '@testing-library/react'
 import { Tone3000Browser } from './Tone3000Browser'
 import { useTone3000Browser } from '../../tone3000/browserStore'
 
@@ -60,9 +60,15 @@ vi.mock('../../tone3000/picksLoader', () => ({
 
 vi.mock('../../tone3000/accountImport', () => ({ importAccountTones: vi.fn() }))
 
+vi.mock('../../tone3000/importTone', async (original) => ({
+  ...(await original<typeof import('../../tone3000/importTone')>()),
+  ensureToneModel: vi.fn(),
+}))
+
 import { importAccountTones } from '../../tone3000/accountImport'
 import { useTone3000Auth } from '../../tone3000/authStore'
 import * as client from '../../tone3000/client'
+import { ensureToneModel } from '../../tone3000/importTone'
 import * as picksLoader from '../../tone3000/picksLoader'
 
 function setTarget() {
@@ -129,6 +135,40 @@ describe('components/Tone3000Browser', () => {
     await waitFor(() => expect(onPick).toHaveBeenCalledExactlyOnceWith(cached))
     expect(useTone3000Browser.getState()).toMatchObject({ open: false, pick: null })
   })
+
+  it.each(['the list', 'the details'])(
+    'drops a capture used from %s when the catalog was closed before it was downloaded',
+    async (from) => {
+      let finish = () => {}
+      vi.mocked(client.apiListModels).mockResolvedValue({
+        data: [{ id: 5, name: 'File 5', architecture_version: '2', model_url: '/m/5' }],
+      } as never)
+      vi.mocked(ensureToneModel).mockImplementationOnce(
+        () => new Promise((resolve) => (finish = () => resolve({ id: 'late' } as never))),
+      )
+      const onPick = vi.fn()
+      const ask = { slot: 'model', gear: 'amp', query: '5150' } as const
+      useTone3000Browser.getState().openPicker({ ...ask, onPick })
+      render(<Tone3000Browser target={null} context={null} />)
+      if (from === 'the details') {
+        fireEvent.click(await screen.findByText('Test Tone'))
+        fireEvent.click(await screen.findByRole('button', { name: 'Use File 5' }))
+      } else {
+        fireEvent.click(await screen.findByRole('button', { name: 'USE' }))
+      }
+      await waitFor(() => expect(ensureToneModel).toHaveBeenCalled())
+
+      const next = { ...ask, onPick: vi.fn() }
+      act(() => {
+        useTone3000Browser.getState().closeBrowser()
+        useTone3000Browser.getState().openPicker(next)
+      })
+      await act(async () => finish())
+      expect(onPick).not.toHaveBeenCalled()
+      expect(next.onPick).not.toHaveBeenCalled()
+      expect(useTone3000Browser.getState()).toMatchObject({ open: true, pick: next })
+    },
+  )
 
   it('shows an account import over the dialog, and keeps what was downloaded on Cancel', async () => {
     const before = useTone3000Auth.getState()

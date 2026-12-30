@@ -42,6 +42,32 @@ const show = (rig: RigBlueprint | null) =>
 const short = (rig: RigBlueprint, request: string) => show(changeRig(rig, request))
 
 describe('a plain change to a rig', () => {
+  it('gives a swapped effect none of the old one’s settings, in any scene', () => {
+    const [rhythm, lead] = METAL.scenes
+    const rig = {
+      ...METAL,
+      scenes: [
+        rhythm!,
+        {
+          ...lead!,
+          presets: { delay: 'tape-echo', gate: 'tight' },
+          params: { delay: { time: 400 }, amp: { input_level: 2 } },
+        },
+      ],
+    }
+    const swapped = changeRig(rig, 'swap the delay for a chorus')!
+    expect(swapped.blocks.at(-1)).toMatchObject({ id: 'delay', kind: 'chorus' })
+    expect(swapped.scenes[1]).toMatchObject({
+      on: lead!.on,
+      presets: { gate: 'tight' },
+      params: { amp: { input_level: 2 } },
+    })
+    expect(swapped.scenes[1]!.presets).not.toHaveProperty('delay')
+    expect(swapped.scenes[1]!.params).not.toHaveProperty('delay')
+    // Other gear keeps the levels set for it.
+    expect(changeRig(rig, 'swap the 5150 for a Soldano SLO-100')!.scenes).toEqual(rig.scenes)
+  })
+
   it('removes a block with everything about it', () => {
     const changed = changeRig(METAL, 'Please remove the delay.')!
     expect(show(changed)!.slice(1)).toEqual(['Rhythm: gate ts amp', 'Lead: gate ts amp'])

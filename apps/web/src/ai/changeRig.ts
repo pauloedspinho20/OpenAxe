@@ -277,6 +277,21 @@ function blocksCalled({ blocks }: RigBlueprint, called: string): BlueprintBlock[
 
 const channelCount = (block: BlueprintBlock) => Object.keys(channelQueriesOf(block)).length
 
+/** A scene without the settings it has of its own for some blocks. */
+function withoutSettings(
+  { channels, presets, params, ...scene }: BlueprintScene,
+  ids: ReadonlySet<string>,
+): BlueprintScene {
+  const without = <T>(record: Record<string, T>) =>
+    Object.fromEntries(Object.entries(record).filter(([id]) => !ids.has(id)))
+  return {
+    ...scene,
+    ...(channels && { channels: without(channels) }),
+    ...(presets && { presets: without(presets) }),
+    ...(params && { params: without(params) }),
+  }
+}
+
 function remove(rig: RigBlueprint, { what, scenes, path, place }: Scope): RigBlueprint | null {
   // Out of one scene is off in it.
   if (scenes) return turn(rig, { what, scenes, path, place }, false)
@@ -284,17 +299,12 @@ function remove(rig: RigBlueprint, { what, scenes, path, place }: Scope): RigBlu
   if (place || gone.length === 0 || (isGear(gone[0]!.kind) && gone.length > 1)) return null
   if (gone.some((b) => channelCount(b) > 1)) return null
   const ids = new Set(gone.map((b) => b.id))
-  const without = <T>(record: Record<string, T> | undefined) =>
-    record && Object.fromEntries(Object.entries(record).filter(([id]) => !ids.has(id)))
   return {
     ...rig,
     blocks: rig.blocks.filter((b) => !ids.has(b.id)),
-    scenes: rig.scenes.map(({ channels, presets, params, ...scene }) => ({
-      ...scene,
+    scenes: rig.scenes.map((scene) => ({
+      ...withoutSettings(scene, ids),
       on: scene.on.filter((id) => !ids.has(id)),
-      ...(channels && { channels: without(channels)! }),
-      ...(presets && { presets: without(presets)! }),
-      ...(params && { params: without(params)! }),
     })),
   }
 }
@@ -418,9 +428,13 @@ function swap(rig: RigBlueprint, object: string): RigBlueprint | null {
     ...(isGear(kind) && old.params && { params: old.params }),
   }
   const blocks = rig.blocks.map((b) => (b === old ? block : b))
+  // The new effect has the old one's id, and would get the old one's settings.
+  const scenes = isGear(kind)
+    ? rig.scenes
+    : rig.scenes.map((scene) => withoutSettings(scene, new Set([old.id])))
   // "5150 Lead" without its 5150.
   const wasNamed = wordsOf(queryOf(old)).some((w) => w.length > 2 && wordsOf(rig.name).includes(w))
-  return { ...rig, blocks, ...(wasNamed && { name: `${plain(to)} Rig`.slice(0, 60) }) }
+  return { ...rig, blocks, scenes, ...(wasNamed && { name: `${plain(to)} Rig`.slice(0, 60) }) }
 }
 
 /** "The metal path 6 dB quieter" or "scene 2 a bit louder". */

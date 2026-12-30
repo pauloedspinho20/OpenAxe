@@ -225,7 +225,8 @@ export const useAiRigStore = create<AiRigState>((set, get) => ({
       error: null,
       activity: { phase: 'preparing' },
       downloadedModel: false,
-      ...(!isRefine && { prompt: trimmed, assetOverrides: {} }),
+      // The rig there is now stays until this one is done, and so do the captures chosen for it.
+      ...(!isRefine && { prompt: trimmed }),
     })
 
     try {
