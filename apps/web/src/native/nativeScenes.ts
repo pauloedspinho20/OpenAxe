@@ -1,5 +1,5 @@
 /** The native shells' side of preset scenes (issue #712). */
-import { SYNTH_CONFIG_FIELDS } from '../effects/synthConfig'
+import { synthConfigFields } from '../effects/synthConfig'
 import { unmapStringParam } from '../effects/stringParamMaps'
 import type { BlockKind, EffectParams } from '../engine/blocks/Block'
 import { RELAY_MUTED_KEY } from '../engine/blocks/relays'
@@ -147,7 +147,7 @@ export function settingsFromCore(kind: BlockKind, core: OpenAxeCoreScene): Scene
   if (kind === 'delay' && core.delayModel) params.model = core.delayModel
   if (core.relayMuted !== undefined) params[RELAY_MUTED_KEY] = core.relayMuted ? 1 : 0
   for (const [key, value] of Object.entries(core.synthConfig ?? {})) {
-    const field = SYNTH_CONFIG_FIELDS[key]
+    const field = synthConfigFields(kind)[key]
     if (!field) continue
     const code = typeof value === 'boolean' ? Number(value) : value
     // The core writes 8' as 8, and the 'dynamics' amp source as input (synth_block.cpp).

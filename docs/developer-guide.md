@@ -123,12 +123,12 @@ when the view is opened, and each scene is its own chunk.
   `motionPresets.ts`), live feature meters, per-scene saved presets, MIDI CC
   learn, fullscreen, and live recording at preset sizes with the monitor mix
   (MediaRecorder).
-- **Scenes shipped (25):** Armillary, Aura Smoke, Digital Core, Distilled
+- **Scenes shipped (26):** Armillary, Aura Smoke, Digital Core, Distilled
   Cube, Folded Glass Fractal, Glass Cube Fractal, Holo Fish, Holographic Cube
   Grid, Inside Quantum Core, Layered Matter, Liquid Blobs, Liquid Ink, Neon
   Kaleidoscope and Neural Brain by
   [Sabo Sugi](https://codepen.io/sabosugi); Cymatics (Sidmaz666);
-  Event Horizon (original); Ferrofluid and Phase Transition (Robert Leitl); Fluid Simulation (Pavel
+  Event Horizon and Koch Bloom (original); Ferrofluid and Phase Transition (Robert Leitl); Fluid Simulation (Pavel
   Dobryakov); Fractal Studio (Bianca Dogareci); Physarum (Domenicobrz);
   Plasma Globe (Adam Chernick); Procedural Fire (Leon Lin); Cloud Lab (Lovis Odin); and Cinematic DoF (kajukabla).
   The list has a search and type and creator filters.
@@ -225,6 +225,7 @@ cab IR are the exceptions — they wrap vendored libraries.
 | Delay          | `delay.h` — digital / analog / tape models, each stereo or ping-pong (#314)                                                                                                                                            |
 | Reverb         | Permissive clean-room DSP (#372) — hall / room / plate / early reflections + spring tank                                                                                                                               |
 | Synth          | `synth_block.h` / `mono_synth.h` / `pitch_tracker.h` — 3-VCO + 24 dB ladder monosynth played by guitar/bass audio-to-MIDI pitch tracking or MIDI, with 14 factory block presets ([user guide](./synth-guide.md), #588) |
+| P-Synth        | `poly_synth_block.h` / `poly_synth.h` — 8 voices of 2 oscillators, 24 dB ladder and 2 ADSRs, with hard sync, poly-mod and unison, from MIDI or the same pitch tracker ([user guide](./synth-guide.md#6-p-synth))       |
 | Looper         | `looper.h` / `bar_clock.h` — one stereo loop of up to 2 minutes with overdubs and undo, sample-timed presses, bar sync to the metronome or DAW, and a saved loop library ([plan](./plans/looper-block.md), #710)       |
 
 Vendored libraries and their licences: [THIRD_PARTY_NOTICES.md](../THIRD_PARTY_NOTICES.md).

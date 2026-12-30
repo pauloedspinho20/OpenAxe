@@ -727,6 +727,56 @@ int main() {
     openaxe_graph_destroy(g);
   }
 
+  // ── Poly Synth: its own config fields through the same calls ─────────────
+  if (openaxe::blocks::IsCompiled(openaxe::graph::BlockKind::kPolySynth)) {
+    OpenAxeGraph* g = openaxe_graph_create();
+    const int32_t synth = openaxe_add_block(g, OPENAXE_BLOCK_POLY_SYNTH, 0, 0);
+    openaxe_reset(g, 48000.0, 128);
+    OPENAXE_EXPECT(openaxe_block_param_count(g, synth) == 31);
+    OPENAXE_EXPECT(openaxe_get_block_latency(g, synth) > 0);
+    OPENAXE_EXPECT(openaxe_get_synth_block_config(g, synth, OPENAXE_POLY_SYNTH_SOURCE) == 2);
+    OPENAXE_EXPECT(openaxe_get_synth_block_config(g, synth, OPENAXE_POLY_SYNTH_OSC_B_RANGE) == 2);
+    openaxe_set_synth_block_config(g, synth, OPENAXE_POLY_SYNTH_SOURCE, 0);
+    openaxe_set_synth_block_config(g, synth, OPENAXE_POLY_SYNTH_OSC_A_SHAPE, 5);
+    openaxe_set_synth_block_config(g, synth, OPENAXE_POLY_SYNTH_OSC_B_RANGE, 99);  // clamps to 2'
+    openaxe_set_synth_block_config(g, synth, OPENAXE_POLY_SYNTH_SYNC, 1);
+    openaxe_set_synth_block_config(g, synth, OPENAXE_POLY_SYNTH_OCTAVE, -1);
+    openaxe_set_synth_block_config(g, synth, OPENAXE_POLY_SYNTH_CONFIG_FIELD_COUNT, 1);  // unknown: no-op
+    OPENAXE_EXPECT(openaxe_get_synth_block_config(g, synth, OPENAXE_POLY_SYNTH_OSC_B_RANGE) == 4);
+    float hz = -1.0f;
+    OPENAXE_EXPECT(openaxe_get_synth_block_tracking(g, synth, &hz, nullptr, nullptr) == 1);
+
+    // A MIDI chord through the engine reaches the output.
+    openaxe_connect(g, OPENAXE_IN_RAIL, 0, synth, 0);
+    openaxe_connect(g, synth, 0, OPENAXE_OUT_RAIL, 0);
+    const uint8_t chord[] = {0x90, 60, 100, 0x90, 64, 100, 0x90, 67, 100};
+    openaxe_synth_block_midi(g, chord, sizeof(chord), 0);
+    float in[128] = {}, l[128], r[128], peak = 0.0f;
+    const float* ins[1] = {in};
+    float* outs[2] = {l, r};
+    for (int b = 0; b < 40; ++b) {
+      openaxe_process(g, ins, 1, outs, 2, 128);
+      for (float v : l) peak = std::max(peak, std::fabs(v));
+    }
+    OPENAXE_EXPECT(peak > 0.05f && peak < 2.0f);
+
+    const int32_t needed = openaxe_serialize_state(g, nullptr, 0);
+    std::string doc(static_cast<size_t>(needed), '\0');
+    openaxe_serialize_state(g, doc.data(), needed);
+    doc.resize(std::strlen(doc.c_str()));
+    OPENAXE_EXPECT(doc.find("\"poly-synth\"") != std::string::npos);
+    OPENAXE_EXPECT(doc.find("\"saw-pulse\"") != std::string::npos);
+    OPENAXE_EXPECT(doc.find("hexChannels") == std::string::npos);
+    OpenAxeGraph* loaded = openaxe_graph_create();
+    OPENAXE_EXPECT(openaxe_load_state(loaded, doc.c_str()) == OPENAXE_LOAD_STATE_OK);
+    for (int32_t f = 0; f < OPENAXE_POLY_SYNTH_CONFIG_FIELD_COUNT; ++f) {
+      OPENAXE_EXPECT(openaxe_get_synth_block_config(loaded, synth, f) ==
+                     openaxe_get_synth_block_config(g, synth, f));
+    }
+    openaxe_graph_destroy(loaded);
+    openaxe_graph_destroy(g);
+  }
+
   // ── Send/Return (issue #274, #566) serialize and restore ────────────────
   // The relays carry no params and no bypass; their document is their kind,
   // position and relay link. The implicit Send->Return hop is not a cable, so

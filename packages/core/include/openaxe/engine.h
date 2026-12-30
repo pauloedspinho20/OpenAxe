@@ -620,7 +620,7 @@ class AudioEngine {
     float input_trim = 1.0f;
     float output_trim = 1.0f;
     std::vector<std::pair<const char*, float>> params;  // by symbol, without shared ones
-    std::vector<int32_t> synth_config;  // Synth only, by dsp::SynthConfigField
+    std::vector<int32_t> synth_config;  // synth kinds only, by their config field
   };
   std::optional<SceneSnapshot> ReadScene(BlockId id, int scene) const;
 

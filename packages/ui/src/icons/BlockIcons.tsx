@@ -34,6 +34,7 @@ export type BlockKind =
   | 'granular-delay'
   | 'rotary'
   | 'synth'
+  | 'poly-synth'
   | 'looper'
 
 const GLYPHS: Record<BlockKind, ReactNode> = {
@@ -209,6 +210,16 @@ const GLYPHS: Record<BlockKind, ReactNode> = {
       <rect x="0.7" y="0.7" width="22.5" height="22.5" rx="1" />
       <path strokeWidth="5" d="M8 0v13M16 0v13" />
       <path d="M8 0v23M16 0v23" />
+    </>
+  ),
+  'poly-synth': (
+    <>
+      <rect x="0.7" y="9" width="22.5" height="14.2" rx="1" />
+      <path strokeWidth="4" d="M8 9v7M16 9v7" />
+      <path d="M8 9v14M16 9v14" />
+      <Dot cx="4" cy="4.5" />
+      <Dot cx="12" cy="4.5" />
+      <Dot cx="20" cy="4.5" />
     </>
   ),
   looper: (

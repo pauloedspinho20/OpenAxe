@@ -210,7 +210,7 @@ export default defineConfig({
             },
             {
               label: 'Create',
-              items: ['docs/synth', 'docs/looper', 'docs/visuals', 'docs/capture'],
+              items: ['docs/synth', 'docs/p-synth', 'docs/looper', 'docs/visuals', 'docs/capture'],
             },
             {
               label: 'Help',

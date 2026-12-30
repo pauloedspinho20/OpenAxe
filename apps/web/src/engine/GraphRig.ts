@@ -1,3 +1,4 @@
+import { isSynthKind } from '../effects/synthConfig'
 import type { BlockKind, EffectParams } from './blocks/Block'
 import type { Jack } from './gridConfig'
 import {
@@ -186,7 +187,7 @@ export class GraphRig implements GraphRigControls, PresetRig, StageCapableRig, L
 
   /** A synth block's pitch-tracking readout (#595), polled by its panel while open. */
   getSynthTracking(id: string): Promise<SynthTracking | null> {
-    if (this.blocks.get(id)?.block.kind !== 'synth') return Promise.resolve(null)
+    if (!isSynthKind(this.blocks.get(id)?.block.kind)) return Promise.resolve(null)
     return this.worklet.synthTracking(id)
   }
 
@@ -211,7 +212,7 @@ export class GraphRig implements GraphRigControls, PresetRig, StageCapableRig, L
 
   /** A synth block's config field (#592; see RigWorkletNode.setSynthConfig). */
   setSynthConfig(id: string, field: number, value: number): void {
-    if (this.blocks.get(id)?.block.kind !== 'synth') return
+    if (!isSynthKind(this.blocks.get(id)?.block.kind)) return
     this.worklet.setSynthConfig(id, field, value)
   }
 

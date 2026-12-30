@@ -59,7 +59,7 @@ describe('per-block preset system (#596)', () => {
         expect(val).toBeDefined()
         if (field.control === 'select') {
           expect(field.options.map((o) => o.value)).toContain(val)
-          expect(synthConfigCode(field.key, val)).toBeDefined()
+          expect(synthConfigCode('synth', field.key, val)).toBeDefined()
         } else {
           expect(typeof val).toBe('number')
           expect(val as number).toBeGreaterThanOrEqual(field.min)

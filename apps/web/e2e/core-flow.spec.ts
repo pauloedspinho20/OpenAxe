@@ -93,8 +93,10 @@ test('saves the current grid as a preset and reloads it', async ({ page }) => {
   await page.getByRole('button', { name: 'PRESETS' }).click()
   const presetDialog = page.getByRole('dialog', { name: 'PRESETS' })
   await expect(presetDialog).toBeVisible()
-  await presetDialog.getByPlaceholder('Preset name').fill(presetName)
   await presetDialog.getByRole('button', { name: 'Save Current', exact: true }).click()
+  const naming = page.getByRole('dialog', { name: 'Save preset' })
+  await naming.getByRole('textbox', { name: 'Preset name' }).fill(presetName)
+  await naming.getByRole('button', { name: 'SAVE' }).click()
   await expect(presetDialog.getByText(presetName)).toBeVisible()
   await presetDialog.getByRole('button', { name: 'Close' }).click()
 

@@ -34,7 +34,7 @@ constexpr BlockKind kAllKinds[] = {
     BlockKind::kRingMod,     BlockKind::kFilter,        BlockKind::kPitchShifter,
     BlockKind::kGranularDelay, BlockKind::kRotary,      BlockKind::kSend,
     BlockKind::kReturn,      BlockKind::kSynth,         BlockKind::kLooper,
-    BlockKind::kMultibandCompressor,
+    BlockKind::kMultibandCompressor, BlockKind::kPolySynth,
 };
 
 // A palette entry the engine would refuse to construct is the one combination
@@ -51,7 +51,7 @@ void PaletteImpliesCompiled() {
 // The ABI is what a front end asks at startup to detect a stale prebuilt WASM.
 // If it disagreed with the predicate the check would be worse than useless.
 void AbiMatchesPredicate() {
-  for (int i = 0; i <= OPENAXE_BLOCK_MULTIBAND_COMPRESSOR; ++i) {
+  for (int i = 0; i <= OPENAXE_BLOCK_POLY_SYNTH; ++i) {
     const auto kind = static_cast<OpenAxeBlockKind>(i);
     const bool from_abi = openaxe_block_kind_compiled(kind) != 0;
     const bool from_cpp = openaxe::blocks::IsCompiled(static_cast<BlockKind>(i));
@@ -60,7 +60,7 @@ void AbiMatchesPredicate() {
   // Out of range is 0, not a read past the table.
   OPENAXE_EXPECT(openaxe_block_kind_compiled(static_cast<OpenAxeBlockKind>(-1)) == 0);
   OPENAXE_EXPECT(openaxe_block_kind_compiled(
-                     static_cast<OpenAxeBlockKind>(OPENAXE_BLOCK_MULTIBAND_COMPRESSOR + 1)) == 0);
+                     static_cast<OpenAxeBlockKind>(OPENAXE_BLOCK_POLY_SYNTH + 1)) == 0);
 }
 
 // A kind string this build has no name for - the shape a document from a newer
@@ -131,7 +131,7 @@ int main() {
   // If this fires, a BlockKind was added without extending kAllKinds, and the
   // loops above stopped being exhaustive.
   static_assert(sizeof(kAllKinds) / sizeof(kAllKinds[0]) ==
-                    static_cast<size_t>(BlockKind::kMultibandCompressor) + 1,
+                    static_cast<size_t>(BlockKind::kPolySynth) + 1,
                 "kAllKinds is missing a BlockKind enumerator");
 
   PaletteImpliesCompiled();
