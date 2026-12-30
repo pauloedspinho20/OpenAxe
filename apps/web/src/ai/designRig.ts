@@ -1,6 +1,7 @@
 import type { GenerateRigParams, GenerateRigResult, RetryReason } from './backend'
 import { describeMisfit, parseRigBlueprint } from './blueprint'
 import { buildRigPrompts, dropExampleText } from './catalogPrompt'
+import type { GrammarSchema } from './jsonGrammar'
 import { asksForSeveralAmps, missingFromRig } from './requestCheck'
 import { repairRig } from './rigChannels'
 
@@ -8,7 +9,7 @@ export interface RigPrompts {
   system: string
   user: string
   /** JSON Schema of the reply. */
-  schema: object
+  schema: GrammarSchema
 }
 
 interface Draft extends GenerateRigResult {

@@ -12,6 +12,7 @@ import {
   type BlueprintBlock,
   type RigBlueprint,
 } from './blueprint'
+import type { GrammarSchema } from './jsonGrammar'
 import { pathsAsked, scenesAsked } from './requestCheck'
 
 type PathBlock = Omit<BlueprintBlock, 'path'>
@@ -20,8 +21,9 @@ export interface PathsRig {
   name: string
   tags?: string[]
   notes?: string
-  before: PathBlock[]
+  /** Written first: asked for what is before the split, models list the gear of the paths. */
   paths: { name: string; levelDb?: number; pan?: number; blocks: PathBlock[] }[]
+  before: PathBlock[]
   after: PathBlock[]
   scenes: (Omit<RigBlueprint['scenes'][number], 'on'> & { off?: string[] })[]
 }
@@ -41,8 +43,8 @@ export function toPathsRig(rig: RigBlueprint): PathsRig {
     name: rig.name,
     ...(rig.tags && { tags: rig.tags }),
     ...(rig.notes && { notes: rig.notes }),
-    before: before.map(plain),
     paths: paths.map((blocks, i) => ({ ...rig.paths![i]!, blocks: blocks.map(plain) })),
+    before: before.map(plain),
     after: after.map(plain),
     scenes: rig.scenes.map(({ name, on, paths: listed, ...scene }) => {
       const heard =
@@ -64,7 +66,7 @@ export function toPathsRig(rig: RigBlueprint): PathsRig {
 const GEAR_KINDS = ['amp', 'amp-cab', 'pedal', 'cab', 'outboard', 'space'] as const
 
 /** The schema for a request, which holds the model to the paths and scenes it counts. */
-export function pathsRigSchema(request: string, previous?: RigBlueprint | null): object {
+export function pathsRigSchema(request: string, previous?: RigBlueprint | null): GrammarSchema {
   const { name, tags, notes, blocks, paths, scenes } = RIG_BLUEPRINT_JSON_SCHEMA.properties
   const { id, assetQuery, channelQueries, preset, params } = blocks.items.properties
   const { on: _, name: sceneName, paths: heard, channels, ...sceneRest } = scenes.items.properties
@@ -110,12 +112,11 @@ export function pathsRigSchema(request: string, previous?: RigBlueprint | null):
   return {
     type: 'object',
     additionalProperties: false,
-    required: ['name', 'before', 'paths', 'after', 'scenes'],
+    required: ['name', 'paths', 'before', 'after', 'scenes'],
     properties: {
       name,
       tags,
       notes,
-      before: list(0, 5),
       paths: {
         type: 'array',
         minItems: count ?? 2,
@@ -127,6 +128,7 @@ export function pathsRigSchema(request: string, previous?: RigBlueprint | null):
           properties: { ...paths.items.properties, blocks: list(mayBeDry ? 0 : 1, 9) },
         },
       },
+      before: list(0, 5),
       after: list(0, 5),
       scenes: {
         ...scenes,

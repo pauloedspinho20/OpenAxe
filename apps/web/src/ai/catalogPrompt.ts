@@ -10,6 +10,7 @@ import {
   RIG_BLUEPRINT_JSON_SCHEMA,
   type RigBlueprint,
 } from './blueprint'
+import type { GrammarSchema } from './jsonGrammar'
 import { asksForPaths, pathsRigSchema, toPathsRig, type PathsRig } from './pathsFormat'
 import { asksForSeveralAmps } from './requestCheck'
 
@@ -134,7 +135,7 @@ const CHANNELS_EXAMPLE: RigBlueprint = {
   scenes: [
     { name: 'Chime', on: ['amp', 'chorus'], channels: { amp: 'A' } },
     { name: 'Crunch', on: ['amp'], channels: { amp: 'B' } },
-    { name: 'Solo', on: ['amp', 'delay'], channels: { amp: 'B' }, levelDb: 2 },
+    { name: 'Solo', on: ['amp', 'delay'], levelDb: 2, channels: { amp: 'B' } },
   ],
 }
 
@@ -145,7 +146,6 @@ const PATHS_EXAMPLE: PathsRig = {
   name: 'Clean + Grit Bass',
   tags: ['bass', 'parallel'],
   notes: 'A clean low end under a SansAmp path. Scene 2 is the clean path alone.',
-  before: [{ id: 'gate', kind: 'noise-gate', preset: 'bass' }],
   paths: [
     {
       name: 'Clean',
@@ -163,6 +163,7 @@ const PATHS_EXAMPLE: PathsRig = {
       ],
     },
   ],
+  before: [{ id: 'gate', kind: 'noise-gate', preset: 'bass' }],
   after: [],
   scenes: [
     { name: 'Full', paths: [1, 2] },
@@ -251,7 +252,7 @@ export function buildRigPrompts({
   system: string
   user: string
   /** What the reply has to look like. */
-  schema: object
+  schema: GrammarSchema
 } {
   const request = prompt.trim().slice(0, MAX_REQUEST_CHARS)
   const parallel = Boolean(previousBlueprint?.paths) || asksForPaths(request)

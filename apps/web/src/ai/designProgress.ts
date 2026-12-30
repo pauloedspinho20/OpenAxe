@@ -54,9 +54,9 @@ function blocksSoFar(rig: PartialRig): { blocks: PartialBlock[]; depth: number }
     list((path as { blocks?: unknown }).blocks).map((block) => ({ ...block, path: i + 1 })),
   )
   return {
-    blocks: [...list(rig.before), ...inPaths, ...list(rig.after)],
+    blocks: [...inPaths, ...list(rig.before), ...list(rig.after)],
     // Path blocks are inside a path and its list too.
-    depth: rig.paths && !rig.after ? 5 : 3,
+    depth: rig.paths && !rig.before ? 5 : 3,
   }
 }
 

@@ -148,6 +148,26 @@ describe('repairRig', () => {
     ])
   })
 
+  it('removes gear from before the split when it is on a path too', () => {
+    const rig: RigBlueprint = {
+      name: 'R',
+      paths: [{ name: '1' }, { name: '2' }],
+      blocks: [
+        { id: 'gate', kind: 'noise-gate' },
+        { id: 'boost', kind: 'pedal', assetQuery: 'Klon Centaur' },
+        { id: 'pre', kind: 'amp-cab', assetQuery: 'Ampeg SVT' },
+        { id: 'svt', kind: 'amp', path: 1, assetQuery: 'Ampeg-SVT' },
+        { id: 'muff', kind: 'pedal', path: 2, assetQuery: 'Big Muff' },
+      ],
+      scenes: [{ name: 'S', on: ['gate', 'boost', 'pre', 'svt', 'muff'] }],
+    }
+    const { blocks, scenes } = repairRig(rig)
+    expect(blocks.map((b) => b.id)).toEqual(['gate', 'boost', 'svt', 'muff'])
+    // The one removed had the cab.
+    expect(blocks[2]!.kind).toBe('amp-cab')
+    expect(scenes[0]!.on).toEqual(['gate', 'boost', 'svt', 'muff'])
+  })
+
   it('keeps the same amp on two paths', () => {
     const rig: RigBlueprint = {
       name: 'R',

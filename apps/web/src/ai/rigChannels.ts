@@ -185,6 +185,31 @@ function foldRepeatedAmps(rig: RigBlueprint): RigBlueprint {
   return { ...rig, scenes, blocks: rig.blocks.filter((b) => !ownerOf.has(b.id)) }
 }
 
+/** Removes gear from before or after the split when it is on a path too: that is where it goes. */
+function dropSharedRepeats(rig: RigBlueprint): RigBlueprint {
+  if (!rig.paths) return rig
+  const gear = (block: BlueprintBlock) => Object.values(channelQueriesOf(block)).map(gearKey)
+  const onPaths = new Set(rig.blocks.filter((b) => b.path !== undefined).flatMap(gear))
+  const isRepeat = (b: BlueprintBlock) =>
+    b.path === undefined && gear(b).length > 0 && gear(b).every((key) => onPaths.has(key))
+  const gone = new Set(rig.blocks.filter(isRepeat).map((b) => b.id))
+  if (gone.size === 0) return rig
+  const kept = rig.blocks.filter((b) => !gone.has(b.id))
+  // The one removed may have been the one with the cab.
+  const cabs = new Set(
+    rig.blocks.filter((b) => b.kind === 'amp-cab' && gone.has(b.id)).flatMap(gear),
+  )
+  const needsCab = (b: BlueprintBlock) =>
+    b.kind === 'amp' &&
+    gear(b).some((key) => cabs.has(key)) &&
+    !kept.some((c) => c.kind === 'cab' && (c.path === undefined || c.path === b.path))
+  return {
+    ...rig,
+    blocks: kept.map((b) => (needsCab(b) ? { ...b, kind: 'amp-cab' as const } : b)),
+    scenes: rig.scenes.map((s) => ({ ...s, on: s.on.filter((id) => !gone.has(id)) })),
+  }
+}
+
 /**
  * Puts the amp a request names for a scene on that scene, whatever the model chose. An amp the
  * rig lacks gets a free channel. With paths, amps can play together, so those are left alone.
@@ -347,6 +372,8 @@ function matchScenesToChannels(rig: RigBlueprint): RigBlueprint {
 
 /** Puts right what a model gets wrong about channels and scenes, where the meaning is clear. */
 export function repairRig(rig: RigBlueprint, request = ''): RigBlueprint {
-  const matched = matchScenesToChannels(mergeAlternateAmps(foldRepeatedAmps(rig)))
+  const matched = matchScenesToChannels(
+    mergeAlternateAmps(foldRepeatedAmps(dropSharedRepeats(rig))),
+  )
   return followEffects(followAmps(matched, request), request)
 }

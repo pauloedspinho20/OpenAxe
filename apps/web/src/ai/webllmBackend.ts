@@ -2,6 +2,7 @@ import type { MLCEngineInterface } from '@mlc-ai/web-llm'
 import { MAX_REPLY_TOKENS } from './catalogPrompt'
 import { readDesignStep } from './designProgress'
 import { designRig, type RigPrompts } from './designRig'
+import { jsonGrammar } from './jsonGrammar'
 import type { AiLoadProgress, GenerateRigParams, GenerateRigResult, RigAiBackend } from './backend'
 
 /** WebLLM reports its stages only as text, e.g. "Fetching param cache[3/38]: 412MB fetched. 40% completed". */
@@ -117,7 +118,7 @@ export class WebLlmRigBackend implements RigAiBackend {
         temperature: 0,
         seed: 0,
         max_tokens: MAX_REPLY_TOKENS,
-        response_format: { type: 'json_object', schema: JSON.stringify(schema) },
+        response_format: { type: 'grammar', grammar: jsonGrammar(schema) },
         stream: true,
       })
       let reply = ''

@@ -108,14 +108,15 @@ describe('paths format', () => {
   it('tells what is being written while the reply is incomplete', () => {
     const reply = JSON.stringify(toPathsRig(RIG))
     const until = (text: string) => readDesignStep(reply.slice(0, reply.indexOf(text)))
-    expect(until('"id":"vox"')).toMatchObject({ kind: 'noise-gate' })
+    expect(until('"id":"vox"')).toBeNull()
     expect(until('"id":"plexi"')).toEqual({
       type: 'block',
       kind: 'amp-cab',
       gear: 'Vox AC30',
       path: 1,
     })
-    expect(until('"after"')).toMatchObject({ kind: 'chorus', path: 2 })
+    expect(until('"before"')).toMatchObject({ kind: 'chorus', path: 2 })
+    expect(until('"after"')).toMatchObject({ kind: 'noise-gate' })
     expect(until('"scenes"')).toMatchObject({ kind: 'reverb' })
   })
 })
