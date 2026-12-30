@@ -11,16 +11,28 @@ describe('blockOptions grouping (issue #274)', () => {
     expect(nam).toEqual(['pedal', 'amp', 'amp-cab', 'cab', 'outboard'])
   })
 
+  it('lists the groups in order, with the synths in their own', () => {
+    expect([...new Set(BLOCK_OPTIONS.map((o) => o.group))]).toEqual([
+      'Neural Amp Modeler',
+      'Core',
+      'Synthesizers',
+      'Effects',
+    ])
+    const synths = BLOCK_OPTIONS.filter((o) => o.group === 'Synthesizers')
+    expect(synths.map((o) => o.kind)).toEqual(['synth', 'poly-synth'])
+  })
+
   it('keeps Mixer and the Send/Return relays in Core', () => {
     const core = BLOCK_OPTIONS.filter((o) => o.group === 'Core').map((o) => o.kind)
     // EQ was moved from Effects → Core in this branch (see blockOptions.ts).
-    expect(core).toEqual(['mixer', 'send', 'return', 'eq'])
+    expect(core).toEqual(['mixer', 'send', 'return', 'eq', 'looper'])
   })
 
   it('labels the Send/Return and Synth kinds for the palette', () => {
     expect(BLOCK_KIND_LABELS['send']).toBe('Send')
     expect(BLOCK_KIND_LABELS['return']).toBe('Return')
     expect(BLOCK_KIND_LABELS['synth']).toBe('Synth')
+    expect(BLOCK_KIND_LABELS['poly-synth']).toBe('P-Synth')
   })
 
   it('numbers placed relays only once two or more of a kind exist (#566)', () => {

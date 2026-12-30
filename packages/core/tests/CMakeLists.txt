@@ -491,6 +491,13 @@ if(OPENAXE_BLOCK_SYNTH)
   add_test(NAME synth_block_test COMMAND synth_block_test)
 endif()
 
+# Poly Synth: the voice engine and its block wrapper.
+if(OPENAXE_BLOCK_POLY_SYNTH)
+  add_executable(poly_synth_test poly_synth_test.cpp)
+  target_link_libraries(poly_synth_test PRIVATE openaxe_core)
+  add_test(NAME poly_synth_test COMMAND poly_synth_test)
+endif()
+
 # Looper block (issue #715): the state table, timing, seams, undo, real-time
 # safety, and its place in the engine.
 if(OPENAXE_BLOCK_LOOPER)

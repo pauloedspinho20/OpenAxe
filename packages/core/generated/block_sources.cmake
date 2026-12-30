@@ -22,6 +22,7 @@ set(OPENAXE_BLOCK_SOURCES
   src/dsp/pitch_shifter.cpp
   src/dsp/rotary.cpp
   src/dsp/synth_block.cpp
+  src/dsp/poly_synth_block.cpp
   src/dsp/looper.cpp
 )
 
@@ -57,4 +58,5 @@ set(OPENAXE_BLOCK_MIXER ON)
 set(OPENAXE_BLOCK_SEND ON)
 set(OPENAXE_BLOCK_RETURN ON)
 set(OPENAXE_BLOCK_SYNTH ON)
+set(OPENAXE_BLOCK_POLY_SYNTH ON)
 set(OPENAXE_BLOCK_LOOPER ON)

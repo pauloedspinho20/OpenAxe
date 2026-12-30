@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { Tone3000LibraryEntry } from '../../../tone3000/library'
 import { Tone3000Library, useTone3000Library } from '../../../tone3000/library'
 import { apiFindSimilarModels } from '../../../tone3000/client'
@@ -7,6 +7,7 @@ import {
   importToneModel,
   listToneModels,
   toneAssetId,
+  toneSnapshot,
 } from '../../../tone3000/importTone'
 import { formatSimilarityPercent } from '../../../tone3000/audioPrep'
 import { bulkDownloadToneModels } from '../../../tone3000/bulkDownload'
@@ -18,7 +19,14 @@ import type {
   Tone3000Model,
   Tone3000Slot,
 } from '../../../tone3000/types'
-import { Dialog, HardwareButton, HelpIcon, OutlineButton, Spinner } from '@openaxe/ui'
+import {
+  ChevronLeftIcon,
+  Dialog,
+  HardwareButton,
+  HelpIcon,
+  OutlineButton,
+  Spinner,
+} from '@openaxe/ui'
 import { startTour } from '../../../onboarding/tourRunner'
 import { EffectParamsPanel } from '../../global/EffectParamsPanel/EffectParamsPanel'
 import type { PresetBlock } from '../../../presets/types'
@@ -26,6 +34,7 @@ import type { GraphRig } from '../../../engine/GraphRig'
 import { BlockMonitorControls } from '../BlockMonitorControls/BlockMonitorControls'
 import { LiveBlockPresetBar } from '../BlockPresetBar/BlockPresetBar'
 import { ChannelSelector } from '../ChannelSelector/ChannelSelector'
+import { RelatedThumb } from './RelatedThumb'
 import styles from './NamModelDetails.module.css'
 
 export interface NamModelDetailsProps {
@@ -52,7 +61,10 @@ export interface NamModelDetailsProps {
    * than on the catalog behind the dialog.
    */
   onLoaded?: (() => void) | undefined
-  /** Called when the user clicks a Tone2Vec Related Tone card to inspect it. */
+  /**
+   * Called when the user clicks a Tone2Vec Related Tone card, for a host that shows
+   * the tone itself. Without it, the tone opens in this same dialog.
+   */
   onSelectTone?: ((tone: Tone) => void) | undefined
   /** Choosing a file hands it over here, downloaded, instead of loading it into a block. */
   onUse?: ((entry: Tone3000LibraryEntry) => void) | undefined
@@ -81,7 +93,7 @@ export function NamModelDetails({
   onClose,
   kindLabel,
   loadedName,
-  entry,
+  entry: ownEntry,
   slot,
   blockId,
   block,
@@ -93,12 +105,30 @@ export function NamModelDetails({
   onUse,
   zIndex = 320,
 }: NamModelDetailsProps) {
+  /** A related tone opened over the dialog's own one. Its files still load into the same block. */
+  const [relatedTone, setRelatedTone] = useState<Tone | null>(null)
+  const resolvedSlot: Tone3000Slot = slot ?? ownEntry?.kind ?? 'model'
+  const entry = useMemo<Tone3000LibraryEntry | null>(() => {
+    if (!relatedTone) return ownEntry
+    return {
+      id: `tone3000:${resolvedSlot}:${relatedTone.id}`,
+      kind: resolvedSlot,
+      name: relatedTone.title,
+      creator: relatedTone.user.username,
+      sourceUrl: relatedTone.url,
+      toneTitle: relatedTone.title,
+      imageUrl: relatedTone.images?.[0] ?? null,
+      importedAt: 0,
+      tone: toneSnapshot(relatedTone),
+      model: null,
+    }
+  }, [relatedTone, ownEntry, resolvedSlot])
+
   const tone = entry?.tone ?? null
   const model = entry?.model ?? null
   const heroImage = tone?.images?.[0] ?? entry?.imageUrl ?? null
   const title = tone?.title ?? entry?.toneTitle ?? entry?.name ?? loadedName ?? kindLabel
   const uploadedOn = formatDate(tone?.created_at ?? null)
-  const resolvedSlot: Tone3000Slot = slot ?? entry?.kind ?? 'model'
 
   const openBrowser = useTone3000Browser((s) => s.openBrowser)
   const catalogOpen = useTone3000Browser((s) => s.open)
@@ -113,15 +143,33 @@ export function NamModelDetails({
 
   const toneId = tone?.id ?? null
 
+  // Reopening, or moving to another block, starts from the dialog's own tone.
+  useLayoutEffect(() => {
+    if (open) setRelatedTone(null)
+  }, [open, blockId])
+
+  // Related Tones sit at the bottom: show the tone they open from its top.
+  const titleRef = useRef<HTMLDivElement>(null)
+  const shownToneId = useRef(toneId)
   useEffect(() => {
-    if (!open || !toneId) {
-      setLiveModels(null)
-      setModelsError(null)
-      return
-    }
+    if (shownToneId.current === toneId) return
+    shownToneId.current = toneId
+    titleRef.current?.parentElement?.firstElementChild?.scrollIntoView?.({ block: 'start' })
+  }, [toneId])
+
+  const selectRelatedTone = (next: Tone) => {
+    if (onSelectTone) onSelectTone(next)
+    else setRelatedTone(next.id === ownEntry?.tone?.id ? null : next)
+  }
+
+  useEffect(() => {
+    // The previous tone's files must not be offered under this one while its own load.
+    setLiveModels(null)
+    setModelsError(null)
+    setBulkSummary(null)
+    if (!open || !toneId) return
     let cancelled = false
     setModelsLoading(true)
-    setModelsError(null)
     void (async () => {
       try {
         const models = await listToneModels(toneId)
@@ -360,7 +408,18 @@ export function NamModelDetails({
         </div>
       }
     >
-      {open && block && blockId && (
+      {relatedTone && (
+        <div>
+          <HardwareButton
+            size="small"
+            icon={<ChevronLeftIcon size={14} />}
+            label="Back"
+            title="Back to this block's tone"
+            onClick={() => setRelatedTone(null)}
+          />
+        </div>
+      )}
+      {open && block && blockId && !relatedTone && (
         <>
           <ChannelSelector
             blockId={blockId}
@@ -474,7 +533,7 @@ export function NamModelDetails({
         </div>
       )}
 
-      <div>
+      <div ref={titleRef}>
         <div className={styles.toneTitle}>{title}</div>
         <div className={styles.badgeRow}>
           <span className={styles.badge}>
@@ -592,50 +651,23 @@ export function NamModelDetails({
         <div className={styles.section}>
           <span className={`label ${styles.sectionLabel}`}>Related Tones · Tone2Vec</span>
           <ul className={styles.relatedGrid}>
-            {relatedMatches.map((match) => {
-              const content = (
-                <>
-                  {match.tone.images?.[0] ? (
-                    <img
-                      src={match.tone.images[0]}
-                      alt=""
-                      className={styles.relatedThumb}
-                      loading="lazy"
-                    />
-                  ) : (
-                    <div className={styles.relatedThumb} aria-hidden="true" />
-                  )}
+            {relatedMatches.map((match) => (
+              <li key={match.tone.id}>
+                <button
+                  type="button"
+                  className={styles.relatedCard}
+                  onClick={() => selectRelatedTone(match.tone)}
+                >
+                  <RelatedThumb gear={match.tone.gear} imageUrl={match.tone.images?.[0] ?? null} />
                   <span className={styles.relatedInfo}>
                     <span className={styles.relatedTitle}>{match.tone.title}</span>
                     <span className={styles.relatedMeta}>
                       {formatSimilarityPercent(match.similarity)} match · {match.tone.user.username}
                     </span>
                   </span>
-                </>
-              )
-              return (
-                <li key={match.tone.id}>
-                  {onSelectTone ? (
-                    <button
-                      type="button"
-                      className={styles.relatedCard}
-                      onClick={() => onSelectTone(match.tone)}
-                    >
-                      {content}
-                    </button>
-                  ) : (
-                    <a
-                      href={match.tone.url}
-                      target="_blank"
-                      rel="noreferrer"
-                      className={styles.relatedCard}
-                    >
-                      {content}
-                    </a>
-                  )}
-                </li>
-              )
-            })}
+                </button>
+              </li>
+            ))}
           </ul>
         </div>
       )}

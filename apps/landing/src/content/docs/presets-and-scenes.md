@@ -53,7 +53,8 @@ If you load another preset with unsaved changes, OpenAxe asks first: **CANCEL**,
 
 **PRESETS** opens the list of 512 places. Here you can:
 
-- **Save Current** the rig as a new preset.
+- **New Preset** starts with an empty grid in the first free place. Add blocks, then press **SAVE** in the preset bar to name and keep it.
+- **Save Current** asks for a name, then saves the rig as a new preset in the first free place.
 - **Load**, **Save** (replace with the current rig), **Rename**, **Delete** and ★ favourite a preset.
 - The loaded preset's name is green, and its button reads **Loaded**.
 - Add **Tags**, and find presets by name or tag.

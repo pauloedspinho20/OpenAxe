@@ -17,7 +17,7 @@ A free, open-source guitar and bass rig built on [Neural Amp Modeler](https://gi
 
 ## What it does
 
-- **Rig:** cable amps, cabs, pedals and 15 effects on a grid, plus a guitar synth and a looper. Load any `.nam` capture or cab IR, or browse [TONE3000](https://www.tone3000.com) in the app.
+- **Rig:** cable amps, cabs, pedals and 15 effects on a grid, plus mono and poly guitar synths and a looper. Load any `.nam` capture or cab IR, or browse [TONE3000](https://www.tone3000.com) in the app.
 - **Theory, Tabs and Player:** scales, chords and ear training, a Guitar Pro tab editor, and backing tracks you can slow down and loop.
 - **Visuals:** 25 scenes that react to your playing.
 - **Capture:** train a `.nam` model of your own gear, on your own computer.

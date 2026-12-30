@@ -458,6 +458,99 @@ describe('NamModelDetails', () => {
       expect(onSelectTone).toHaveBeenCalledWith(relatedTone)
     })
 
+    it('opens a related tone in the same dialog and falls back to a gear icon', async () => {
+      const user = { id: 'u', username: 'riffmaster', avatar_url: null, url: 'https://t.test/u' }
+      const makeTone = (id: number, title: string, images: string[] | null) => ({
+        id,
+        user_id: 'u',
+        user,
+        title,
+        description: null,
+        gear: 'amp' as const,
+        images,
+        is_public: true,
+        links: null,
+        format: 'nam' as const,
+        license: 'CC0',
+        sizes: ['standard'],
+        makes: [],
+        tags: [],
+        models_count: 1,
+        downloads_count: 0,
+        favorites_count: 0,
+        url: `https://t.test/tones/${id}`,
+      })
+      const makeModel = (id: number, toneId: number, name: string) => ({
+        id,
+        name,
+        size: 'standard',
+        architecture_version: '2' as const,
+        model_url: `https://t.test/m/${id}`,
+        created_at: '',
+        updated_at: '',
+        user_id: 'u',
+        tone_id: toneId,
+      })
+      vi.mocked(t3kClient.apiFindSimilarModels).mockResolvedValueOnce({
+        data: [
+          {
+            similarity: 0.9,
+            model: makeModel(770, 77, 'Twin Clean'),
+            tone: makeTone(77, 'Twin Reverb', null),
+          },
+          {
+            similarity: 0.8,
+            model: makeModel(780, 78, 'Plexi Lead'),
+            tone: makeTone(78, 'Plexi', ['https://t.test/broken.jpg']),
+          },
+        ],
+      })
+      const own = makeTone(10, 'Deluxe Reverb', null)
+      render(
+        <NamModelDetails
+          open
+          onClose={vi.fn()}
+          kindLabel="Amp"
+          loadedName="Deluxe Clean"
+          slot="model"
+          entry={{
+            id: 'tone3000:model:501',
+            kind: 'model',
+            name: 'Deluxe Clean',
+            creator: 'creator',
+            sourceUrl: 'https://t.test/tones/10',
+            toneTitle: 'Deluxe Reverb',
+            imageUrl: null,
+            importedAt: 1,
+            tone: { ...own, created_at: null },
+            model: { id: 501, name: 'Deluxe Clean', size: 'standard', architecture_version: '2' },
+          }}
+        />,
+      )
+
+      const twin = await screen.findByRole('button', { name: /Twin Reverb/ })
+      expect(twin.querySelector('svg')).not.toBeNull()
+
+      const plexi = screen.getByRole('button', { name: /Plexi/ })
+      expect(plexi.querySelector('svg')).toBeNull()
+      fireEvent.error(plexi.querySelector('img')!)
+      expect(plexi.querySelector('img')).toBeNull()
+      expect(plexi.querySelector('svg')).not.toBeNull()
+      expect(screen.queryByRole('link', { name: /Twin Reverb|Plexi/ })).toBeNull()
+
+      vi.mocked(t3kClient.apiListModels).mockResolvedValueOnce({
+        data: [makeModel(770, 77, 'Twin Clean')],
+      } as Awaited<ReturnType<typeof t3kClient.apiListModels>>)
+      fireEvent.click(twin)
+      expect(await screen.findByRole('button', { name: 'Download Twin Clean' })).toBeEnabled()
+      expect(screen.getByText('Captured by riffmaster')).toBeInTheDocument()
+      expect(screen.queryByText('Deluxe Reverb')).not.toBeInTheDocument()
+
+      fireEvent.click(screen.getByRole('button', { name: 'Back' }))
+      expect(await screen.findByText('Deluxe Reverb')).toBeInTheDocument()
+      expect(screen.queryByRole('button', { name: 'Back' })).not.toBeInTheDocument()
+    })
+
     it('degrades silently when similar-models lookup fails', async () => {
       vi.mocked(t3kClient.apiFindSimilarModels).mockRejectedValueOnce(new Error('API 404'))
       render(

@@ -1,19 +1,21 @@
 /**
- * The Mono Synth's structured settings (#592's OpenAxeSynthConfigField):
- * oscillator ranges and waveforms, the note source, MIDI channel, tracking
- * profile and so on. In the UI and the graph store they are ordinary string
+ * The structured settings of the Mono Synth (#592's OpenAxeSynthConfigField)
+ * and the P-Synth (OpenAxePolySynthConfigField): oscillator ranges and
+ * waveforms, the note source, MIDI channel, tracking profile and so on. In the UI and the graph store they are ordinary string
  * select params on the block (`osc1Wave: 'saw'`), so they persist with the
  * rig and replay through bindGraphRig like every other param. The block
  * facades (RigBlock on the web, NativeBlock on desktop and in the plugin)
  * spot these keys and send them to the core's config call instead of
- * setParam; this one table gives both the field ordinal and the value code,
+ * setParam; one table per kind gives both the field ordinal and the value code,
  * so web and native can't drift.
  *
  * Keys and ordinals match packages/core/include/openaxe/api.h (and
- * kFieldKeys in synth_block.cpp, which the rig document uses). Value codes
- * are each option's index. Defaults match SynthConfig's in synth_block.h.
+ * kFieldKeys in synth_block.cpp and kFields in poly_synth_block.cpp, which
+ * the rig document uses). Value codes are each option's index. Defaults match
+ * the core's.
  * The hex-pickup fields (#597) are not here yet.
  */
+import type { BlockKind } from '../engine/blocks/Block'
 
 export interface SynthConfigOption {
   value: string
@@ -23,7 +25,7 @@ export interface SynthConfigOption {
 }
 
 export interface SynthConfigField {
-  /** OpenAxeSynthConfigField ordinal. */
+  /** The core's ordinal for this field, in its kind's enum. */
   field: number
   label: string
   options: SynthConfigOption[]
@@ -218,20 +220,160 @@ export const SYNTH_CONFIG_FIELDS: Readonly<Record<string, SynthConfigField>> = {
   },
 }
 
-export function isSynthConfigKey(key: string): boolean {
-  return Object.hasOwn(SYNTH_CONFIG_FIELDS, key)
+/** 32' to 2': the P-Synth's oscillators have no Lo range. */
+const POLY_RANGES = RANGES.slice(1)
+
+/** Any mix of the three waves, as on the panel's switches: the code is a bit mask. */
+const POLY_SHAPES: SynthConfigOption[] = [
+  { value: 'off', label: 'Off' },
+  { value: 'saw', label: 'Saw' },
+  { value: 'triangle', label: 'Triangle' },
+  { value: 'saw-triangle', label: 'Saw + triangle' },
+  { value: 'pulse', label: 'Pulse' },
+  { value: 'saw-pulse', label: 'Saw + pulse' },
+  { value: 'triangle-pulse', label: 'Triangle + pulse' },
+  { value: 'all', label: 'All three' },
+]
+
+const polyShapeMask = (shape: string): number =>
+  Math.max(
+    0,
+    POLY_SHAPES.findIndex((o) => o.value === shape),
+  )
+
+/** One wave of an oscillator's mix switched on or off. */
+export function togglePolyShape(shape: string, bit: 1 | 2 | 4): string {
+  return POLY_SHAPES[polyShapeMask(shape) ^ bit]!.value
+}
+
+export function hasPolyShape(shape: string, bit: 1 | 2 | 4): boolean {
+  return (polyShapeMask(shape) & bit) !== 0
+}
+
+const SWITCH = { options: onOff('Off', 'On'), defaultValue: 'off' }
+
+export const POLY_SYNTH_CONFIG_FIELDS: Readonly<Record<string, SynthConfigField>> = {
+  oscARange: {
+    field: 0,
+    label: 'Osc A Range',
+    options: POLY_RANGES,
+    defaultValue: "8'",
+    description: "Octave footage of oscillator A. 8' is concert pitch.",
+  },
+  oscBRange: {
+    field: 1,
+    label: 'Osc B Range',
+    options: POLY_RANGES,
+    defaultValue: "8'",
+    description: "Octave footage of oscillator B. 8' is concert pitch.",
+  },
+  oscAShape: {
+    field: 2,
+    label: 'Osc A Wave',
+    options: POLY_SHAPES,
+    defaultValue: 'saw',
+    description: 'The waves oscillator A sounds, alone or together.',
+  },
+  oscBShape: {
+    field: 3,
+    label: 'Osc B Wave',
+    options: POLY_SHAPES,
+    defaultValue: 'saw',
+    description: 'The waves oscillator B sounds, alone or together.',
+  },
+  sync: {
+    ...SWITCH,
+    field: 4,
+    label: 'Sync',
+    description:
+      'Oscillator B restarts oscillator A on every cycle. Move the pitch of A with Poly Mod for the classic sweep.',
+  },
+  unison: {
+    ...SWITCH,
+    field: 5,
+    label: 'Unison',
+    description: 'All eight voices play the last note, spread apart by Unison Detune.',
+  },
+  lfoShape: {
+    field: 6,
+    label: 'LFO Shape',
+    options: [
+      { value: 'triangle', label: 'Triangle' },
+      { value: 'square', label: 'Square' },
+    ],
+    defaultValue: 'triangle',
+    description: 'Triangle for vibrato and sweeps, square for trills.',
+  },
+  lfoPitch: {
+    ...SWITCH,
+    field: 7,
+    label: 'LFO to Pitch',
+    description: 'The LFO moves the pitch of both oscillators.',
+  },
+  lfoPw: {
+    ...SWITCH,
+    field: 8,
+    label: 'LFO to Pulse Width',
+    description: 'The LFO moves the pulse width of both oscillators. Needs the pulse wave.',
+  },
+  lfoFilter: {
+    ...SWITCH,
+    field: 9,
+    label: 'LFO to Filter',
+    description: 'The LFO moves the filter cutoff.',
+  },
+  pmodPitch: {
+    ...SWITCH,
+    field: 10,
+    label: 'Poly Mod to Osc A',
+    description: 'Poly Mod moves the pitch of oscillator A, in each voice on its own.',
+  },
+  pmodFilter: {
+    ...SWITCH,
+    field: 11,
+    label: 'Poly Mod to Filter',
+    description: 'Poly Mod moves the filter cutoff, in each voice on its own.',
+  },
+  source: {
+    ...SYNTH_CONFIG_FIELDS.source!,
+    field: 12,
+    defaultValue: 'both',
+    description:
+      'What plays the synth: a MIDI controller (chords of up to eight notes), the pitch of the guitar or bass at its input (one note at a time), or both.',
+  },
+  midiChannel: { ...SYNTH_CONFIG_FIELDS.midiChannel!, field: 13 },
+  trackProfile: { ...SYNTH_CONFIG_FIELDS.trackProfile!, field: 14 },
+  pitchMode: { ...SYNTH_CONFIG_FIELDS.pitchMode!, field: 15 },
+  octave: { ...SYNTH_CONFIG_FIELDS.octave!, field: 16 },
+}
+
+export type SynthKind = 'synth' | 'poly-synth'
+
+export const isSynthKind = (kind: BlockKind | undefined): kind is SynthKind =>
+  kind === 'synth' || kind === 'poly-synth'
+
+/** A kind's structured settings; none for a kind that isn't a synth. */
+export function synthConfigFields(kind: BlockKind): Readonly<Record<string, SynthConfigField>> {
+  if (kind === 'synth') return SYNTH_CONFIG_FIELDS
+  return kind === 'poly-synth' ? POLY_SYNTH_CONFIG_FIELDS : {}
+}
+
+export function isSynthConfigKey(kind: BlockKind, key: string): boolean {
+  return Object.hasOwn(synthConfigFields(kind), key)
 }
 
 /**
  * The core field ordinal and value code for one synth config param, or
- * undefined for a key or value this table doesn't know (left unsent rather
- * than mapped to a wrong setting).
+ * undefined for a key or value this kind's table doesn't know (left unsent
+ * rather than mapped to a wrong setting).
  */
 export function synthConfigCode(
+  kind: BlockKind,
   key: string,
   value: unknown,
 ): { field: number; code: number } | undefined {
-  const def = SYNTH_CONFIG_FIELDS[key]
+  const fields = synthConfigFields(kind)
+  const def = Object.hasOwn(fields, key) ? fields[key] : undefined
   if (!def || typeof value !== 'string') return undefined
   const index = def.options.findIndex((o) => o.value === value)
   if (index < 0) return undefined

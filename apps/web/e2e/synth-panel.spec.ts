@@ -69,10 +69,12 @@ test('Synth is in the palette as Synth, with block presets and the structured si
   const dialog = page.getByRole('dialog', { name: 'Synth Details' })
   await expect(dialog).toBeVisible()
   for (const section of [
-    'Pitch Tracking',
-    'Play',
-    'Oscillators',
-    'Mixer',
+    'Note Source',
+    'Voice',
+    'Osc 1',
+    'Osc 2',
+    'Osc 3',
+    'Noise & Input',
     'Filter',
     'Contours',
     'Modulation',
@@ -80,7 +82,9 @@ test('Synth is in the palette as Synth, with block presets and the structured si
   ]) {
     await expect(dialog.getByRole('heading', { name: section, exact: true })).toBeVisible()
   }
-  await expect(dialog.getByRole('slider', { name: 'Filter Attack' })).toBeVisible()
+  await expect(
+    dialog.getByRole('group', { name: 'Filter contour' }).getByRole('slider', { name: 'Attack' }),
+  ).toBeVisible()
   await expect(dialog.getByRole('switch', { name: 'Release' })).toBeVisible()
   await expect(dialog.getByRole('switch', { name: 'To Filter' })).toBeVisible()
   await expect(dialog.getByRole('status', { name: 'Pitch tracking' })).toBeVisible()
@@ -113,3 +117,23 @@ test('Synth is in the palette as Synth, with block presets and the structured si
   await page.waitForTimeout(300)
   expect(errors.filter((e) => /setSynthConfig|synthTracking/.test(e))).toEqual([])
 })
+
+for (const kind of ['Synth', 'P-Synth']) {
+  test(`every ${kind} control fits a 1280 x 720 screen without scrolling`, async ({
+    page,
+    isMobile,
+  }) => {
+    test.skip(isMobile, 'phones scroll the sheet')
+    await page.setViewportSize({ width: 1280, height: 720 })
+    await powerOn(page)
+    await page.getByRole('button', { name: 'Add a block at row 1, column 6' }).click()
+    await page.getByRole('menuitem', { name: kind, exact: true }).click()
+    await page.getByRole('button', { name: new RegExp(`^${kind} block - click`) }).click()
+    await page.getByRole('button', { name: 'Effect Details' }).first().click()
+    const dialog = page.getByRole('dialog', { name: `${kind} Details` })
+    await expect(dialog.getByRole('heading', { name: 'Output', exact: true })).toBeVisible()
+    const controls = dialog.locator('[role=slider], [role=switch], [role=combobox], button')
+    expect(await controls.count()).toBeGreaterThan(45)
+    for (const control of await controls.all()) await expect(control).toBeInViewport({ ratio: 1 })
+  })
+}

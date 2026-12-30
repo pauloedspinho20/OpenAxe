@@ -139,7 +139,7 @@
       "view": "rig",
       "group": "rig",
       "selector": "[role=\"dialog\"][aria-label=\"Synth Details\"]",
-      "alt": "The Synth block's console: pitch tracking, oscillators, mixer, ladder filter, contours and output",
+      "alt": "The Synth block's console: note source, voice, oscillators, ladder filter, contours, modulation and output",
       "spots": [
         {
           "file": "apps/landing/src/content/docs/synth.md",
@@ -148,6 +148,22 @@
         {
           "file": "apps/landing/src/content/features/synth.md",
           "kind": "frontmatter"
+        }
+      ]
+    },
+    {
+      "id": "feature-p-synth",
+      "file": "apps/landing/src/assets/screenshots/feature-p-synth.webp",
+      "mediaType": "image",
+      "scope": "modal",
+      "view": "rig",
+      "group": "rig",
+      "selector": "[role=\"dialog\"][aria-label=\"P-Synth Details\"]",
+      "alt": "The P-Synth block's console: note source, voices, two oscillators, mix, filter, envelopes, LFO and Poly Mod",
+      "spots": [
+        {
+          "file": "apps/landing/src/content/docs/p-synth.md",
+          "kind": "markdown"
         }
       ]
     },
@@ -317,7 +333,7 @@
       "group": "docs",
       "selector": "[data-tour=\"block-palette\"]",
       "padding": 12,
-      "alt": "The block palette shelf grouped by Neural Amp Modeler, Core, and Effects",
+      "alt": "The block palette shelf grouped by Neural Amp Modeler, Core, Synthesizers, and Effects",
       "spots": [
         {
           "file": "apps/landing/src/content/docs/rig/index.md",

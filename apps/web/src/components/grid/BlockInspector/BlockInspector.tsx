@@ -34,6 +34,7 @@ import {
   GROUP_PANEL_KINDS,
   getParamSchema,
 } from '../../../effects/paramSchema'
+import { isSynthKind } from '../../../effects/synthConfig'
 import { AddBlockMenu } from '../AddBlockMenu/AddBlockMenu'
 import { openCatalogForNewBlock } from '../openCatalogForNewBlock'
 import type { BlockKind } from '../../../engine/blocks/Block'
@@ -201,13 +202,13 @@ export function BlockInspector({
   // call: rig mocks in tests may only stub the output tap.
   const inputAnalyser = rig?.getBlockInputAnalyser?.(instance.id) ?? null
   const isNamCore = NAM_MODEL_KINDS.has(instance.kind)
-  // The Synth's schema lives with the block kinds, but it has a details
+  // The synths' schemas live with the block kinds, but they have a details
   // dialog like any effect (#595): most of its controls live only there.
   // The Mixer's channel strips live there too (#644), and the Looper's saved loops (#717).
   const isMixer = instance.kind === 'mixer'
   const isEffectBlock =
     instance.kind in EFFECT_PARAM_SCHEMAS ||
-    instance.kind === 'synth' ||
+    isSynthKind(instance.kind) ||
     instance.kind === 'looper' ||
     isMixer
   const effectDetailsLabel = isMixer
