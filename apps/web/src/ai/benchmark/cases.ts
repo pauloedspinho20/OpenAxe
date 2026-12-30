@@ -17,7 +17,7 @@ export interface Need {
 
 export interface RigCase {
   id: string
-  group: 'chain' | 'paths' | 'more-paths' | 'refine' | 'misfit'
+  group: 'chain' | 'paths' | 'more-paths' | 'refine' | 'more-refine' | 'misfit'
   prompt: string
   /** The rig a refine starts from. */
   start?: RigBlueprint
@@ -545,6 +545,148 @@ export const RIG_CASES: readonly RigCase[] = [
       { kinds: DIRT, gear: /ts9|screamer/i, on: [1, 2], off: [3] },
       { kinds: REVERB, on: [3], off: [1, 2] },
       { kinds: DELAY, on: [2], off: [1] },
+    ],
+  },
+
+  // More changes, written before the ones to them were
+  {
+    id: 'change-drop-pedal',
+    group: 'more-refine',
+    prompt: 'get rid of the Tube Screamer',
+    start: METAL,
+    scenes: 2,
+    without: ['pedal'],
+    paths: 0,
+    needs: [
+      { kinds: ['noise-gate'], on: [1, 2] },
+      { kinds: AMP, gear: /5150/, on: [1, 2] },
+      { kinds: DELAY, on: [2], off: [1] },
+    ],
+  },
+  {
+    id: 'change-swap-amp',
+    group: 'more-refine',
+    prompt: 'swap the 5150 for a Soldano SLO-100',
+    start: METAL,
+    scenes: 2,
+    paths: 0,
+    needs: [
+      { kinds: ['noise-gate'], on: [1, 2] },
+      { kinds: DIRT, gear: /ts9|screamer/i, on: [1, 2] },
+      { kinds: AMP, gear: /soldano|slo/i, on: [1, 2] },
+      { kinds: DELAY, on: [2], off: [1] },
+    ],
+  },
+  {
+    id: 'change-delay-everywhere',
+    group: 'more-refine',
+    prompt: 'I want the delay on in both scenes',
+    start: METAL,
+    scenes: 2,
+    paths: 0,
+    needs: [
+      { kinds: ['noise-gate'], on: [1, 2] },
+      { kinds: DIRT, gear: /ts9|screamer/i, on: [1, 2] },
+      { kinds: AMP, gear: /5150/, on: [1, 2] },
+      { kinds: DELAY, on: [1, 2] },
+    ],
+  },
+  {
+    id: 'change-add-effects',
+    group: 'more-refine',
+    prompt: 'put a phaser before the amp and a spring reverb at the end',
+    start: METAL,
+    scenes: 2,
+    paths: 0,
+    needs: [
+      { kinds: ['noise-gate'], on: [1, 2] },
+      { kinds: DIRT, gear: /ts9|screamer/i, on: [1, 2] },
+      { kinds: AMP, gear: /5150/, on: [1, 2] },
+      { kinds: DELAY, on: [2], off: [1] },
+      { kinds: ['phaser'], on: [1, 2] },
+      { kinds: REVERB, on: [1, 2] },
+    ],
+  },
+  {
+    id: 'change-bypass',
+    group: 'more-refine',
+    prompt: 'turn off the tube screamer in the lead scene',
+    start: METAL,
+    scenes: 2,
+    paths: 0,
+    needs: [
+      { kinds: ['noise-gate'], on: [1, 2] },
+      { kinds: DIRT, gear: /ts9|screamer/i, on: [1], off: [2] },
+      { kinds: AMP, gear: /5150/, on: [1, 2] },
+      { kinds: DELAY, on: [2], off: [1] },
+    ],
+  },
+  {
+    id: 'change-new-solo',
+    group: 'more-refine',
+    prompt: 'give me a solo scene that is like the lead one but with chorus',
+    start: METAL,
+    scenes: 3,
+    paths: 0,
+    needs: [
+      { kinds: ['noise-gate'], on: [1, 2] },
+      { kinds: DIRT, gear: /ts9|screamer/i, on: [1, 2] },
+      { kinds: AMP, gear: /5150/, on: [1, 2] },
+      { kinds: DELAY, on: [2], off: [1] },
+      { kinds: ['chorus'], on: [3], off: [1, 2] },
+    ],
+  },
+  {
+    id: 'change-spacey',
+    group: 'more-refine',
+    prompt: 'make it more spacey and ambient',
+    start: METAL,
+    scenes: 2,
+    paths: 0,
+    needs: [
+      { kinds: ['noise-gate'] },
+      { kinds: DIRT, gear: /ts9|screamer/i },
+      { kinds: AMP, gear: /5150/ },
+      { kinds: REVERB },
+    ],
+  },
+  {
+    id: 'change-path-amp',
+    group: 'more-refine',
+    prompt: 'add an Ampeg SVT after the metal zone',
+    start: BASS,
+    paths: 2,
+    needs: [
+      { kinds: ['noise-gate'], path: 'shared', on: [1] },
+      { kinds: ['compressor'], path: 1, on: [1] },
+      { kinds: DIRT, gear: /mt-?2|metal/i, path: 2, on: [1] },
+      { kinds: AMP, gear: /ampeg|svt/i, path: 2, on: [1] },
+    ],
+  },
+  {
+    id: 'change-path-scene',
+    group: 'more-refine',
+    prompt: 'add a scene with only the clean path',
+    start: BASS,
+    scenes: 2,
+    paths: 2,
+    needs: [
+      { kinds: ['noise-gate'], path: 'shared', on: [1] },
+      { kinds: ['compressor'], path: 1, on: [1, 2] },
+      { kinds: DIRT, gear: /mt-?2|metal/i, path: 2, on: [1], off: [2] },
+    ],
+  },
+  {
+    id: 'change-path-louder',
+    group: 'more-refine',
+    prompt: 'bring the clean path up 3 dB and take the gate out',
+    start: BASS,
+    quietest: 2,
+    without: ['noise-gate'],
+    paths: 2,
+    needs: [
+      { kinds: ['compressor'], path: 1, on: [1] },
+      { kinds: DIRT, gear: /mt-?2|metal/i, path: 2, on: [1] },
     ],
   },
 

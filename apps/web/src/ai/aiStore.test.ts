@@ -109,10 +109,21 @@ describe('useAiRigStore', () => {
     const ampBlock = state.compiled?.preset.blocks.find((b) => b.id === 'amp')
     expect(ampBlock?.modelId).toBe('custom-5150-id')
 
-    await useAiRigStore.getState().generate('make scene 2 louder', { refine: true })
+    await useAiRigStore.getState().generate('make it heavier', { refine: true })
     state = useAiRigStore.getState()
     expect(state.compiled?.preset.name).toBe('5150 Refined')
     expect(mock.generateSpy).toHaveBeenCalledTimes(2)
+  })
+
+  it('makes a plain change without the model', async () => {
+    const store = useAiRigStore.getState()
+    await store.generate('Peavey 5150')
+    await store.generate('remove the delay', { refine: true })
+    const { status, compiled } = useAiRigStore.getState()
+    expect(status).toBe('ready')
+    expect(compiled?.preset.blocks.map((b) => b.id)).toEqual(['ts', 'amp', 'rev'])
+    expect(mock.ensureLoaded).toHaveBeenCalledTimes(1)
+    expect(mock.generateSpy).toHaveBeenCalledTimes(1)
   })
 
   it('keeps changes made by hand in the rig, and refines from them', async () => {

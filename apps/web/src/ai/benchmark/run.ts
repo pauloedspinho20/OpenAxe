@@ -2,6 +2,7 @@
  * The browser half of the AI rig benchmark: runs a case through the backend the builder uses.
  * `scripts/ai-rig-benchmark.mjs` loads it from the dev server.
  */
+import { changeRig } from '../changeRig'
 import type { AiLoadProgress } from '../backend'
 import type { RigBlueprint } from '../blueprint'
 import { WebLlmRigBackend } from '../webllmBackend'
@@ -45,17 +46,21 @@ export async function runCase(modelId: string, id: string): Promise<CaseResult> 
   }
   const base = { id, group: rigCase.group, prompt: rigCase.prompt }
   try {
-    const { blueprint, warnings } = await backend.generate(modelId, {
-      prompt: rigCase.prompt,
-      // Empty, so that every computer asks the same.
-      library: [],
-      previousBlueprint: rigCase.start ?? null,
-      onDesignStep: heard,
-      onRetry: (reason) => {
-        retried = reason
-        heard()
-      },
-    })
+    // As the builder does: a plain change does not reach the model.
+    const changed = rigCase.start && changeRig(rigCase.start, rigCase.prompt)
+    const { blueprint, warnings } = changed
+      ? { blueprint: changed, warnings: [] }
+      : await backend.generate(modelId, {
+          prompt: rigCase.prompt,
+          // Empty, so that every computer asks the same.
+          library: [],
+          previousBlueprint: rigCase.start ?? null,
+          onDesignStep: heard,
+          onRetry: (reason) => {
+            retried = reason
+            heard()
+          },
+        })
     heard()
     const checks = scoreRig(rigCase, blueprint)
     const ok = checks.every((c) => c.ok)

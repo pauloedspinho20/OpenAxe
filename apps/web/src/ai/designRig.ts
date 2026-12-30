@@ -3,6 +3,7 @@ import { describeMisfit, parseRigBlueprint } from './blueprint'
 import { buildRigPrompts, dropExampleText } from './catalogPrompt'
 import { followPlan } from './followPlan'
 import type { GrammarSchema } from './jsonGrammar'
+import { keepGear } from './keepGear'
 import { describePlan, pathPlanPrompts, readPathPlan, type PathPlan } from './pathPlan'
 import { asksForSeveralAmps, missingFromRig } from './requestCheck'
 import { repairRig } from './rigChannels'
@@ -36,7 +37,9 @@ export async function designRig(
   const prompts = plan ? { ...written, user: `${written.user}\n\n${describePlan(plan)}` } : written
   const read = (reply: string): Draft => {
     const { blueprint: written, warnings } = parseRigBlueprint(reply)
-    const repaired = repairRig(written, params.prompt, !params.previousBlueprint)
+    const before = params.previousBlueprint
+    const kept = before ? keepGear(written, before, params.prompt) : written
+    const repaired = repairRig(kept, params.prompt, !before)
     const blueprint = dropExampleText(plan ? followPlan(repaired, plan, params.prompt) : repaired)
     return {
       blueprint,

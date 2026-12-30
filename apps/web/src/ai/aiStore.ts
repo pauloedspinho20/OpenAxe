@@ -15,6 +15,7 @@ import {
 import type { BlueprintPath, ChannelLetter, RigBlueprint } from './blueprint'
 import type { DesignStep } from './designProgress'
 import { compileBlueprintToPreset, type CompileBlueprintResult } from './blueprintToPreset'
+import { changeRig } from './changeRig'
 import { BuiltinAiRigBackend } from './builtinAiBackend'
 import { AI_TIER_STORAGE_KEY } from './modelCache'
 import { fixChannels, keepOverrides, moveSceneToChannel } from './rigChannels'
@@ -228,43 +229,48 @@ export const useAiRigStore = create<AiRigState>((set, get) => ({
     })
 
     try {
-      const library = await Tone3000Library.listCached()
-      await backend.ensureLoaded(
-        modelId,
-        (p) => {
-          if (!controller.signal.aborted) {
-            set({
-              status: 'loading-model',
-              activity: p,
-              ...(p.phase === 'download' && { downloadedModel: true }),
-            })
-          }
-        },
-        controller.signal,
-      )
+      // A plain change needs no model, not even a loaded one.
+      const changed = isRefine && prevBlueprint ? changeRig(prevBlueprint, trimmed) : null
+      const askModel = async () => {
+        const library = await Tone3000Library.listCached()
+        await backend.ensureLoaded(
+          modelId,
+          (p) => {
+            if (!controller.signal.aborted) {
+              set({
+                status: 'loading-model',
+                activity: p,
+                ...(p.phase === 'download' && { downloadedModel: true }),
+              })
+            }
+          },
+          controller.signal,
+        )
 
-      if (controller.signal.aborted) return
-      set({
-        status: 'generating',
-        activity: { phase: 'designing', refining: isRefine },
-      })
+        controller.signal.throwIfAborted()
+        set({
+          status: 'generating',
+          activity: { phase: 'designing', refining: isRefine },
+        })
 
-      const res = await backend.generate(modelId, {
-        prompt: trimmed,
-        library,
-        previousBlueprint: isRefine ? prevBlueprint : null,
-        signal: controller.signal,
-        onDesignStep: (step) => {
-          if (!controller.signal.aborted) {
-            set({ activity: { phase: 'designing', refining: isRefine, step } })
-          }
-        },
-        onRetry: (reason) => {
-          if (!controller.signal.aborted) {
-            set({ activity: { phase: 'retrying', refining: isRefine, reason } })
-          }
-        },
-      })
+        return backend.generate(modelId, {
+          prompt: trimmed,
+          library,
+          previousBlueprint: isRefine ? prevBlueprint : null,
+          signal: controller.signal,
+          onDesignStep: (step) => {
+            if (!controller.signal.aborted) {
+              set({ activity: { phase: 'designing', refining: isRefine, step } })
+            }
+          },
+          onRetry: (reason) => {
+            if (!controller.signal.aborted) {
+              set({ activity: { phase: 'retrying', refining: isRefine, reason } })
+            }
+          },
+        })
+      }
+      const res = changed ? { blueprint: changed, warnings: [] } : await askModel()
 
       if (controller.signal.aborted) return
       // Read again: captures can be downloaded, or deleted, while the model works.
@@ -286,7 +292,7 @@ export const useAiRigStore = create<AiRigState>((set, get) => ({
         assetOverrides,
         compiled,
         warnings: [...res.warnings, ...compiled.warnings],
-        cachedByTier: { ...get().cachedByTier, [tier]: true },
+        ...(!changed && { cachedByTier: { ...get().cachedByTier, [tier]: true } }),
       })
       if (!get().open) {
         toast.success(`"${compiled.preset.name}" is ready`, {

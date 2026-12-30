@@ -30,9 +30,11 @@ export function newEffect(
   words: readonly string[],
   others: readonly BlueprintBlock[],
 ): BlueprintBlock {
+  // "Chorus" alone does not ask for the "bass-chorus".
+  const telling = words.filter((word) => !kind.split('-').includes(word))
   const preset = getFactoryBlockPresets(kind)
     .map((p) => p.id.slice(`factory:${kind}:`.length))
-    .find((slug) => slug.split('-').some((part) => words.includes(part)))
+    .find((slug) => slug.split('-').some((part) => telling.includes(part)))
   return { id: freeId(kind, others), kind, ...(preset && { preset }) }
 }
 
