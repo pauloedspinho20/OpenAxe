@@ -103,7 +103,9 @@ describe('PresetManager', () => {
     applyPresetMock.mockReturnValue(new Promise((resolve) => (finish = resolve)))
     act(() => usePresetManager.setState({ open: true }))
     render(<PresetManager rig={fakeRig} context={{} as AudioContext} />)
-    fireEvent.click(await screen.findByRole('button', { name: 'Load Clean' }, { timeout: 5000 }))
+    // Only the used slots: each search by role over all 512 rows takes seconds on CI.
+    fireEvent.click(screen.getByText('All slots'))
+    fireEvent.click(await screen.findByRole('button', { name: 'Load Clean' }))
     expect(screen.getByRole('button', { name: 'Load Clean' })).toHaveAttribute('aria-busy', 'true')
     expect(screen.getByRole('button', { name: 'Load Lead' })).not.toHaveAttribute('aria-busy')
     expect(screen.getByRole('button', { name: 'Load Lead' })).toBeDisabled()
@@ -147,15 +149,28 @@ describe('PresetManager', () => {
     act(() => usePresetManager.setState({ open: true }))
     render(<PresetManager rig={fakeRig} context={null} />)
     fireEvent.click(screen.getByRole('button', { name: 'Save current rig into slot 1' }))
-    // The inline preset-name input appears in the row (the top "Preset name"
-    // input is the first one in the DOM).
-    const inline = screen.getAllByPlaceholderText('Preset name')[1]!
+    const inline = screen.getByPlaceholderText('Preset name')
     fireEvent.change(inline, { target: { value: 'My Save' } })
     fireEvent.keyDown(inline, { key: 'Enter' })
     await waitFor(async () => expect(await listPresets()).toHaveLength(1), { timeout: 5000 })
     const presets = await listPresets()
     expect(presets[0]!.name).toBe('My Save')
     expect(usePresetBankStore.getState().slots[0]).toBe(presets[0]!.id)
+  })
+
+  it('Save Current asks for a name, then uses the first free slot', async () => {
+    usePresetBankStore.getState().setSlot(0, 'taken')
+    act(() => usePresetManager.setState({ open: true }))
+    render(<PresetManager rig={fakeRig} context={null} />)
+    expect(screen.queryByPlaceholderText('Preset name')).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: 'Save Current' }))
+    const prompt = await screen.findByRole('dialog', { name: 'Save preset' })
+    fireEvent.change(within(prompt).getByLabelText('Preset name'), { target: { value: 'Mine' } })
+    fireEvent.click(within(prompt).getByRole('button', { name: 'SAVE' }))
+    await waitFor(async () => expect(await listPresets()).toHaveLength(1))
+    const [preset] = await listPresets()
+    expect(preset!.name).toBe('Mine')
+    await waitFor(() => expect(usePresetBankStore.getState().slots[1]).toBe(preset!.id))
   })
 
   // Renders the full 512-slot bank grid; on a loaded CI runner the first
@@ -359,6 +374,69 @@ describe('PresetManager', () => {
     expect(screen.getByText('Clean Crunch')).toBeInTheDocument()
     fireEvent.change(filterInput, { target: { value: 'nonexistent' } })
     expect(screen.queryByText('Clean Crunch')).not.toBeInTheDocument()
+  })
+
+  describe('New Preset', () => {
+    const newPreset = () => fireEvent.click(screen.getByRole('button', { name: 'New preset' }))
+
+    async function openWithEdits(rig: GraphRig | null = fakeRig) {
+      const clean = makePreset('p1', 'Clean')
+      await savePreset(clean)
+      usePresetBankStore.getState().setSlot(0, 'p1')
+      usePresetBankStore.getState().setActive(0)
+      useCurrentPresetStore.getState().setSaved(clean)
+      useGraphStore.getState().addBlock('compressor', 0, 0)
+      act(() => usePresetManager.setState({ open: true }))
+      render(<PresetManager rig={rig} context={{} as AudioContext} />)
+    }
+
+    it('clears the grid in the first free slot and saves nothing', async () => {
+      useSettingsStore.setState({ warnUnsavedPreset: false })
+      await openWithEdits()
+      newPreset()
+      await waitFor(() => expect(usePresetManager.getState().open).toBe(false))
+      expect(usePresetBankStore.getState().active).toBe(1)
+      expect(usePresetBankStore.getState().slots[1]).toBeNull()
+      expect(useGraphStore.getState().blocks).toEqual([])
+      expect(useCurrentPresetStore.getState().saved).toBeNull()
+      expect(await listPresets()).toHaveLength(1)
+    })
+
+    it('asks about unsaved changes first', async () => {
+      await openWithEdits()
+      newPreset()
+      const prompt = await screen.findByRole('dialog', { name: 'Unsaved changes' })
+      expect(useGraphStore.getState().blocks).toHaveLength(1)
+      fireEvent.click(within(prompt).getByRole('button', { name: 'DISCARD' }))
+      await waitFor(() => expect(useGraphStore.getState().blocks).toEqual([]))
+    })
+
+    it('takes the next free slot when saving the old rig used the first', async () => {
+      await openWithEdits()
+      act(() => useCurrentPresetStore.getState().setSaved(null))
+      newPreset()
+      const prompt = await screen.findByRole('dialog', { name: 'Unsaved changes' })
+      fireEvent.click(within(prompt).getByRole('button', { name: 'SAVE' }))
+      const naming = await screen.findByRole('dialog', { name: 'Save preset' })
+      fireEvent.click(within(naming).getByRole('button', { name: 'SAVE' }))
+      await waitFor(() => expect(usePresetBankStore.getState().active).toBe(2))
+      expect(usePresetBankStore.getState().slots[1]).not.toBeNull()
+    })
+
+    it('keeps the rig and says so when every slot is full', async () => {
+      useSettingsStore.setState({ warnUnsavedPreset: false })
+      const bank = createEmptyPresetBank()
+      usePresetBankStore.getState().hydrate({ ...bank, slots: bank.slots.map((_, i) => `x${i}`) })
+      await openWithEdits()
+      newPreset()
+      expect(await screen.findByText(/Every preset slot is full/)).toBeInTheDocument()
+      expect(useGraphStore.getState().blocks).toHaveLength(1)
+    })
+
+    it('needs power', async () => {
+      await openWithEdits(null)
+      expect(screen.getByRole('button', { name: 'New preset' })).toBeDisabled()
+    })
   })
 
   describe('loading over unsaved changes', () => {

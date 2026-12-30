@@ -208,3 +208,25 @@ test('steps through the preset list, saves into it and reverts', async ({ page, 
     await page.screenshot({ path: `${process.env.SCENE_SHOTS}/all-scenes.png` })
   }
 })
+
+test('starts a new preset from an empty grid', async ({ page }) => {
+  await page.goto('/')
+  await powerOn(page)
+  const blocks = page.locator('[data-tour="block-card"]')
+  const current = (name: RegExp) => page.getByLabel(name)
+  await expect(current(/^Current preset: 001/)).toBeVisible()
+
+  await page.getByRole('button', { name: 'PRESETS', exact: true }).click()
+  await page.getByRole('button', { name: 'New preset' }).click()
+  await expect(page.getByRole('dialog', { name: 'PRESETS' })).toBeHidden()
+  await expect(current(/^Current preset: \d+ Empty$/)).toBeAttached()
+  await expect(blocks).toHaveCount(0)
+
+  await page.getByRole('button', { name: 'Add a block at row 1, column 1', exact: true }).click()
+  await page.getByRole('menuitem', { name: 'Chorus', exact: true }).click()
+  await page.getByRole('button', { name: 'SAVE', exact: true }).click()
+  const naming = page.getByRole('dialog', { name: 'Save preset' })
+  await naming.getByRole('textbox', { name: 'Preset name' }).fill('Scratch')
+  await naming.getByRole('button', { name: 'SAVE' }).click()
+  await expect(current(/^Current preset: \d+ Scratch$/)).toBeAttached()
+})

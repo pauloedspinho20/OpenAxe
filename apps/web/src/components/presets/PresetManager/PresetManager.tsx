@@ -21,6 +21,7 @@ import {
   OutlineButton,
   toast,
 } from '@openaxe/ui'
+import { SceneNavigator } from '../../../scenes/sceneNavigator'
 import { usePresetSaving } from '../usePresetSaving'
 import { startTour } from '../../../onboarding/tourRunner'
 import styles from './PresetManager.module.css'
@@ -56,6 +57,8 @@ export function PresetManager({ rig, context }: PresetManagerProps) {
   const loadedId = useCurrentPresetStore((s) => s.saved?.id)
   const setBankSlot = usePresetBankStore((s) => s.setSlot)
   const [presets, setPresets] = useState<Preset[]>([])
+  /** Asking for the name of the preset SAVE CURRENT is about to make. */
+  const [namingNew, setNamingNew] = useState(false)
   const [newName, setNewName] = useState('')
   const [renamingSlot, setRenamingSlot] = useState<number | null>(null)
   const [renameValue, setRenameValue] = useState('')
@@ -116,6 +119,7 @@ export function PresetManager({ rig, context }: PresetManagerProps) {
       setActionSheetTarget(null)
       setTaggingSlot(null)
       setMovingSlot(null)
+      setNamingNew(false)
     }
   }, [open])
 
@@ -166,17 +170,17 @@ export function PresetManager({ rig, context }: PresetManagerProps) {
   ) => capturePreset(id, name, rig!, useGraphStore, opts)
 
   const handleSave = async () => {
-    const name = newName.trim()
-    if (!name || !rig) return
+    setNamingNew(false)
+    if (!rig) return
     setTask('save')
     setError(null)
     try {
       const id = crypto.randomUUID()
+      const firstEmpty = bankSlots.findIndex((s) => s == null)
+      const name = newName.trim() || (firstEmpty >= 0 ? `Preset ${firstEmpty + 1}` : 'New preset')
       const preset = captureCurrent(id, name, { tags: [] })
       await savePreset(preset)
-      const firstEmpty = bankSlots.findIndex((s) => s == null)
       if (firstEmpty >= 0) setBankSlot(firstEmpty, id)
-      setNewName('')
       await refresh()
       toast.success(`Saved "${name}"`, {
         description:
@@ -317,6 +321,30 @@ export function PresetManager({ rig, context }: PresetManagerProps) {
       useCurrentPresetStore.getState().setSaved(preset)
       closeManager()
       toast.success(`Loaded "${preset.name}"`)
+    } catch (err) {
+      setError(err instanceof Error ? err.message : String(err))
+    } finally {
+      setTask(null)
+    }
+  }
+
+  /** Go to the first free slot, which clears the grid. Nothing is stored until the first Save. */
+  const startNew = async () => {
+    // Read here, not from the render: saving the old rig first may have taken a slot.
+    const slot = usePresetBankStore.getState().slots.findIndex((s) => s == null)
+    if (slot < 0) {
+      setError('Every preset slot is full. Delete a preset to start a new one.')
+      return
+    }
+    setTask('new')
+    setError(null)
+    setMissingAssetsNote(null)
+    try {
+      await SceneNavigator.goToPreset(slot)
+      closeManager()
+      toast.info('New preset', {
+        description: `Add blocks, then press SAVE to keep it in preset slot ${slot + 1}`,
+      })
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err))
     } finally {
@@ -672,6 +700,20 @@ export function PresetManager({ rig, context }: PresetManagerProps) {
           <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
             <HardwareButton
               size="small"
+              // A phone has no room for the longer label beside the title.
+              label={isMobile ? 'NEW' : 'NEW PRESET'}
+              ariaLabel="New preset"
+              title={
+                rig
+                  ? 'Start with an empty grid in the first free slot'
+                  : 'Power on to start a new preset'
+              }
+              loading={task === 'new'}
+              disabled={busy || !rig}
+              onClick={() => guardUnsaved(() => void startNew())}
+            />
+            <HardwareButton
+              size="small"
               label="AI BUILDER"
               title="Generate a rig preset from text using free local WebGPU AI"
               onClick={() => {
@@ -690,54 +732,53 @@ export function PresetManager({ rig, context }: PresetManagerProps) {
           </div>
         }
       >
-        <div className={styles.saveRow} data-tour="presets-io">
-          <InputField
-            type="text"
-            className={styles.nameInput}
-            placeholder="Preset name"
-            value={newName}
-            onChange={(e) => setNewName(e.target.value)}
-            disabled={busy || !rig}
-          />
-          <HardwareButton
-            label="Save Current"
-            onClick={() => void handleSave()}
-            loading={task === 'save'}
-            disabled={busy || !rig || newName.trim().length === 0}
-          />
-          <input
-            ref={fileInputRef}
-            type="file"
-            accept="application/json"
-            className="srOnly"
-            onChange={(e) => {
-              const file = e.target.files?.[0]
-              if (file) void handleImportFile(file)
-              e.target.value = ''
-            }}
-          />
-          <HardwareButton
-            label="Import"
-            onClick={() => fileInputRef.current?.click()}
-            disabled={busy}
-          />
-        </div>
-
-        <div className={styles.filterBar} data-tour="presets-search">
-          <InputField
-            type="search"
-            className={styles.filterInput}
-            placeholder="Filter presets"
-            aria-label="Filter presets"
-            value={filterQuery}
-            onChange={(e) => setFilterQuery(e.target.value)}
-          />
-          <HardwareButton
-            size="small"
-            label={filledOnly ? 'Used only' : 'All slots'}
-            active={filledOnly}
-            onClick={() => setFilledOnly((v) => !v)}
-          />
+        <div className={styles.toolbar}>
+          <div className={styles.filterBar} data-tour="presets-search">
+            <InputField
+              type="search"
+              className={styles.filterInput}
+              placeholder="Filter presets"
+              aria-label="Filter presets"
+              value={filterQuery}
+              onChange={(e) => setFilterQuery(e.target.value)}
+            />
+            <HardwareButton
+              size="small"
+              label={filledOnly ? 'Used only' : 'All slots'}
+              active={filledOnly}
+              onClick={() => setFilledOnly((v) => !v)}
+            />
+          </div>
+          <div className={styles.saveRow} data-tour="presets-io">
+            <HardwareButton
+              size="small"
+              label="Save Current"
+              title="Save the current rig as a new preset in the first free slot"
+              onClick={() => {
+                setNewName('')
+                setNamingNew(true)
+              }}
+              loading={task === 'save'}
+              disabled={busy || !rig}
+            />
+            <input
+              ref={fileInputRef}
+              type="file"
+              accept="application/json"
+              className="srOnly"
+              onChange={(e) => {
+                const file = e.target.files?.[0]
+                if (file) void handleImportFile(file)
+                e.target.value = ''
+              }}
+            />
+            <HardwareButton
+              size="small"
+              label="Import"
+              onClick={() => fileInputRef.current?.click()}
+              disabled={busy}
+            />
+          </div>
         </div>
 
         {!rig && <p className={styles.hint}>Power on to save the current grid as a preset.</p>}
@@ -866,6 +907,33 @@ export function PresetManager({ rig, context }: PresetManagerProps) {
       )}
 
       {savingDialogs}
+
+      <Dialog
+        open={namingNew}
+        onClose={() => setNamingNew(false)}
+        title="Save preset"
+        zIndex={400}
+        mobilePresentation="sheet"
+      >
+        <form
+          className={styles.nameForm}
+          onSubmit={(e) => {
+            e.preventDefault()
+            void handleSave()
+          }}
+        >
+          <InputField
+            autoFocus
+            type="text"
+            className={styles.nameInput}
+            placeholder="Preset name"
+            aria-label="Preset name"
+            value={newName}
+            onChange={(e) => setNewName(e.target.value)}
+          />
+          <HardwareButton label="SAVE" type="submit" />
+        </form>
+      </Dialog>
 
       {displayConfirm && (
         <Dialog
