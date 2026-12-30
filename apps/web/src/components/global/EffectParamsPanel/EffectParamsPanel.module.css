@@ -144,22 +144,6 @@
   }
 }
 
-/* The Tape delay's eleven controls on one row: each knob is as wide as its name, so that
-   "Wow Depth" and "Wow Rate" don't touch. */
-.spaced .fields {
-  gap: var(--sp-4);
-}
-
-.spaced .fields > * {
-  min-width: max-content;
-}
-
-@media (max-width: 1200px) {
-  .spaced .fields {
-    gap: var(--sp-2);
-  }
-}
-
 /* A graphic-EQ band fader, as tall as its group. */
 .faderCell {
   position: relative;
@@ -170,11 +154,6 @@
 /* The compact (one-row) strips are the tightest: let the mode select shrink. */
 .compact .selectField {
   min-width: 80px;
-}
-
-/* As wide as the value it shows. */
-.spaced .selectField {
-  min-width: 0;
 }
 
 /* Knobs beside the band faders sit on the same baseline as every other knob in the strip. */
@@ -220,4 +199,40 @@
     gap: var(--sp-6);
     justify-content: center;
   }
+}
+
+/* The block inspector's panel: never a second row. useRowFit sets --row-gap and the knobs'
+   size so that everything fits. Last, to win over the layouts above at every width. */
+.panel.singleRow {
+  flex-wrap: nowrap;
+  gap: max(var(--sp-2), var(--row-gap));
+}
+
+.singleRow > * {
+  flex-shrink: 0;
+}
+
+.panel.singleRow .fields {
+  flex-wrap: nowrap;
+  gap: var(--row-gap);
+  padding-inline: 0;
+}
+
+/* As wide as its name, so that two long names never touch. */
+.singleRow .fields > :not(.faderCell) {
+  flex-shrink: 0;
+  min-width: max-content;
+}
+
+.panel.singleRow .fieldsWithFaders {
+  gap: min(var(--sp-2), var(--row-gap));
+}
+
+.singleRow .selectField {
+  min-width: 72px;
+}
+
+.narrowSelects .selectField {
+  min-width: 56px;
+  max-width: 84px;
 }

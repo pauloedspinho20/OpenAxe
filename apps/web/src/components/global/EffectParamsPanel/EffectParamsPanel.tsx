@@ -1,4 +1,12 @@
-import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react'
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type CSSProperties,
+  type ReactNode,
+} from 'react'
 import { HardwareFader, ParamGroup, Select, type ContextMenuAnchor } from '@openaxe/ui'
 import type { PresetBlock } from '@/presets/types'
 import {
@@ -16,6 +24,7 @@ import { actionKey } from '@/midi/actions'
 import { useMidiStore } from '@/state/midiStore'
 import { useMixerSchema } from '@/effects/useMixerSchema'
 import { useBlockParamValues } from '@/effects/useBlockParamValues'
+import { useRowFit } from './useRowFit'
 import styles from './EffectParamsPanel.module.css'
 
 export interface EffectParamsPanelProps {
@@ -25,6 +34,10 @@ export interface EffectParamsPanelProps {
   trailing?: ReactNode
   /** In a block's details dialog: also shows the controls marked detailsOnly. */
   inDetails?: boolean
+  /** Keeps every control on one row, as large as this element has room for (see useRowFit). */
+  fitWithin?: HTMLElement | null
+  /** Changes when something else in `fitWithin` takes more or less room. */
+  fitKey?: string
 }
 
 function groupFields(schema: ParamFieldSchema[]): Array<[string, ParamFieldSchema[]]> {
@@ -73,6 +86,8 @@ export function EffectParamsPanel({
   block,
   trailing,
   inDetails = false,
+  fitWithin,
+  fitKey = '',
 }: EffectParamsPanelProps) {
   // Shared with EffectDetailsDialog - see useBlockParamValues for why local
   // state, rather than block.getParams(), drives what is displayed.
@@ -81,8 +96,6 @@ export function EffectParamsPanel({
   const isMixer = block.kind === 'mixer'
   const groupPanels = GROUP_PANEL_KINDS.has(block.kind)
   const wideLabels = block.kind === 'multiband-compressor'
-  // One group of knobs whose names are wider than they are ("Wow Depth").
-  const spaced = block.kind === 'delay'
   const mixer = useMixerSchema(isMixer ? blockId : null)
   // A reverb's defaults depend on its algorithm.
   const reverbAlgorithm = values.reverbAlgorithm ?? 'hall'
@@ -92,6 +105,13 @@ export function EffectParamsPanel({
   )
   // Fields marked detailsOnly live in the block's details dialog instead.
   const schema = shownFields(baseSchema, values).filter((f) => inDetails || !f.detailsOnly)
+  const rowRef = useRef<HTMLDivElement>(null)
+  // The controls shown, and the select values, which are as wide as their text.
+  const contentKey = schema
+    .map((f) => (f.control === 'select' ? `${f.key}=${values[f.key] ?? ''}` : f.key))
+    .join()
+  const fit = useRowFit(rowRef, fitWithin, `${blockId}|${fitKey}|${contentKey}`)
+  const singleRow = fitWithin !== undefined
   // Right-click MIDI menu target - one menu per panel, retargeted per knob.
   const [midiMenu, setMidiMenu] = useState<{
     anchor: ContextMenuAnchor
@@ -199,7 +219,7 @@ export function EffectParamsPanel({
         key={field.key}
         field={field}
         value={current}
-        size={field.size ?? kindKnobSize ?? DEFAULT_KNOB_SIZE}
+        size={Math.round((field.size ?? kindKnobSize ?? DEFAULT_KNOB_SIZE) * fit.knobScale)}
         short={groupPanels}
         highlighted={
           !field.disabled &&
@@ -216,7 +236,9 @@ export function EffectParamsPanel({
   const trailingNode = trailing != null && <div className={styles.trailing}>{trailing}</div>
   return (
     <div
-      className={`${styles.panel} ${kindKnobSize ? styles.compact : ''} ${wideLabels ? styles.wideLabels : ''} ${spaced ? styles.spaced : ''}`}
+      ref={rowRef}
+      className={`${styles.panel} ${kindKnobSize ? styles.compact : ''} ${wideLabels ? styles.wideLabels : ''} ${singleRow ? styles.singleRow : ''} ${fit.narrowSelects ? styles.narrowSelects : ''}`}
+      style={singleRow ? ({ '--row-gap': `${fit.gap}px` } as CSSProperties) : undefined}
     >
       {groups.map(([groupName, fields]) => {
         // Selects always sit at the right end of the panel, after every knob/fader,

@@ -124,6 +124,7 @@ export function BlockInspector({
     onMobileDetentChange?.(next)
   }
 
+  const [inspector, setInspector] = useState<HTMLDivElement | null>(null)
   const fileInputRef = useRef<HTMLInputElement>(null)
   const [loadError, setLoadError] = useState<string | null>(null)
 
@@ -167,7 +168,7 @@ export function BlockInspector({
     if (isMobile) return null
     return (
       <div data-tour="block-inspector">
-        <Panel>
+        <Panel className={styles.panel}>
           {!!selectedBlockId ? (
             <p className={styles.empty}>
               Select a block in the grid to see its parameters and options.
@@ -491,7 +492,7 @@ export function BlockInspector({
   )
 
   return (
-    <div data-tour="block-inspector">
+    <div ref={setInspector} data-tour="block-inspector">
       <Panel
         className={styles.panel}
         icon={<BlockIcon kind={instance.kind} size={32} />}
@@ -535,11 +536,17 @@ export function BlockInspector({
                 <div
                   className={
                     GROUP_PANEL_KINDS.has(instance.kind)
-                      ? undefined
-                      : `${styles.params} ${instance.kind === 'looper' ? styles.looperParams : isAssetKind && !isIr ? styles.modelParams : ''}`
+                      ? styles.groupedParams
+                      : `${styles.params} ${instance.kind === 'looper' || isRelay ? styles.fixedParams : isAssetKind && !isIr ? styles.modelParams : ''}`
                   }
                 >
-                  <EffectParamsPanel key={instance.id} blockId={instance.id} block={block} />
+                  <EffectParamsPanel
+                    key={instance.id}
+                    blockId={instance.id}
+                    block={block}
+                    fitWithin={inspector}
+                    fitKey={loaded?.id ?? ''}
+                  />
                 </div>
                 {isAssetKind && channelLetters}
                 {desktopAssetButtons}

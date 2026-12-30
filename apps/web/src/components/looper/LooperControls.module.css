@@ -13,6 +13,13 @@
   gap: var(--sp-2);
 }
 
+/* Two rows of touch-sized buttons still fit the inspector's fixed height. */
+@media (pointer: coarse) {
+  .looper {
+    gap: var(--sp-2);
+  }
+}
+
 @media (max-width: 1099px) and (pointer: fine) {
   .buttons {
     gap: var(--sp-1);
