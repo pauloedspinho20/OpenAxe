@@ -17,7 +17,7 @@ export interface Need {
 
 export interface RigCase {
   id: string
-  group: 'chain' | 'paths' | 'more-paths' | 'refine' | 'more-refine' | 'misfit'
+  group: 'chain' | 'more-chain' | 'paths' | 'more-paths' | 'refine' | 'more-refine' | 'misfit'
   prompt: string
   /** The rig a refine starts from. */
   start?: RigBlueprint
@@ -189,6 +189,86 @@ export const RIG_CASES: readonly RigCase[] = [
       { kinds: DELAY, on: [1] },
       { kinds: REVERB, on: [1] },
     ],
+  },
+
+  // More of them, in other words
+  {
+    id: 'one-diezel',
+    group: 'more-chain',
+    prompt: 'Diezel VH4 through a Mesa cab, tight and dry, no reverb or delay',
+    paths: 0,
+    needs: [{ kinds: AMP, gear: /diezel|vh ?4/i, on: [1] }],
+    without: ['delay', 'reverb', 'granular-delay', 'space'],
+  },
+  {
+    id: 'one-orange',
+    group: 'more-chain',
+    prompt: 'Orange Rockerverb for stoner rock with a Big Muff in front and no chorus',
+    paths: 0,
+    needs: [
+      { kinds: DIRT, gear: /muff/i, on: [1] },
+      { kinds: AMP, gear: /orange|rockerverb/i, on: [1] },
+    ],
+    without: ['chorus'],
+  },
+  {
+    id: 'one-ac30',
+    group: 'more-chain',
+    prompt: 'Vox AC30 edge of breakup with tremolo and spring reverb, without any delay',
+    paths: 0,
+    needs: [
+      { kinds: AMP, gear: /vox|ac ?30/i, on: [1] },
+      { kinds: ['tremolo'], on: [1] },
+      { kinds: ['reverb'], on: [1] },
+    ],
+    without: ['delay', 'granular-delay'],
+  },
+  {
+    id: 'one-boogie',
+    group: 'more-chain',
+    prompt: 'Boogie Mark V lead tone with a noise gate, a phaser and an analog delay',
+    paths: 0,
+    needs: [
+      { kinds: AMP, gear: /boogie|mark ?(v|5)/i, on: [1] },
+      { kinds: ['noise-gate'], on: [1] },
+      { kinds: ['phaser'], on: [1] },
+      { kinds: DELAY, on: [1] },
+    ],
+  },
+  {
+    id: 'one-dry-funk',
+    group: 'more-chain',
+    prompt: 'Funk clean: compressor into a Fender Twin, no gate, no reverb',
+    paths: 0,
+    needs: [
+      { kinds: ['compressor'], on: [1] },
+      { kinds: AMP, gear: /fender|twin/i, on: [1] },
+    ],
+    without: ['noise-gate', 'reverb', 'space'],
+  },
+
+  {
+    id: 'one-bogner',
+    group: 'more-chain',
+    prompt: 'Bogner Ecstasy hard rock tone into a 4x12, with an eq after it. No gate please',
+    paths: 0,
+    needs: [
+      { kinds: AMP, gear: /bogner|ecstasy/i, on: [1] },
+      { kinds: ['eq'], on: [1] },
+    ],
+    without: ['noise-gate'],
+  },
+  {
+    id: 'one-plexi',
+    group: 'more-chain',
+    prompt: 'Marshall Plexi cranked with a Fuzz Face and a flanger, no reverb, no chorus',
+    paths: 0,
+    needs: [
+      { kinds: DIRT, gear: /fuzz ?face/i, on: [1] },
+      { kinds: AMP, gear: /marshall|plexi/i, on: [1] },
+      { kinds: ['flanger'], on: [1] },
+    ],
+    without: ['reverb', 'space', 'chorus'],
   },
 
   // Parallel paths

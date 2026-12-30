@@ -13,7 +13,7 @@ A plain change to a rig, like "remove the delay" or "make path 2 quieter", is ma
 
 ## Benchmark
 
-50 prompts through the real model, each scored against a list of what a good rig for it has:
+57 prompts through the real model, each scored against a list of what a good rig for it has:
 
 ```bash
 pnpm --filter @openaxe/web bench:rigs
@@ -26,7 +26,7 @@ pnpm --filter @openaxe/web bench:rigs --label=before
 pnpm --filter @openaxe/web bench:rigs --label=after --compare=bench-results/before.json
 ```
 
-- It takes about 10 minutes on an Apple M3. Use `--only=paths,refine` for some of the cases. The `more-paths` and `more-refine` prompts are there to see that a change is not fitted to the first 30.
+- It takes about 10 minutes on an Apple M3. Use `--only=paths,refine` for some of the cases. The `more-` groups are there to see that a change is not fitted to the first 30.
 - `--model=Qwen3-4B-q4f16_1-MLC` tries another WebLLM model. Check its license before offering it to users.
 - `--repeat=2` also counts how often the same prompt gives the same rig.
 - It needs Google Chrome and a GPU, so CI does not run it. The first run downloads the model to `~/.cache/openaxe/rig-benchmark`.

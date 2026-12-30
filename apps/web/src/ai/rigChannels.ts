@@ -9,8 +9,8 @@ import {
   type RigBlueprint,
 } from './blueprint'
 import type { CompiledBlockResolution } from './blueprintToPreset'
-import { ampMakers, ampsByScene } from './requestCheck'
-import { addNamedEffects, followEffects } from './rigEffects'
+import { ampMakersIn, ampsByScene, onlyAmpNamed } from './requestCheck'
+import { addNamedEffects, dropUselessEffects, followEffects, withOnly } from './rigEffects'
 
 type AssetOverrides = Record<string, { id: string; name: string }>
 
@@ -212,6 +212,48 @@ function dropSharedRepeats(rig: RigBlueprint): RigBlueprint {
 }
 
 /**
+ * Models also write the one amp a request names as a pedal, next to the amp or instead of it.
+ * A request that mentions a pedal can mean one by that maker.
+ */
+function dropAmpPedals(rig: RigBlueprint, request: string): RigBlueprint {
+  const named = onlyAmpNamed(request)
+  if (rig.paths || !named || /\bpedals?\b/i.test(request)) return rig
+  const wrong = rig.blocks.filter(
+    (b) => b.kind === 'pedal' && ampMakersIn(b.assetQuery ?? '').includes(named.maker),
+  )
+  if (wrong.length === 0) return rig
+  const amp = rig.blocks.some(isAmp) ? undefined : wrong[0]
+  const kept = withOnly(
+    rig,
+    rig.blocks.filter((b) => b === amp || !wrong.includes(b)),
+  )
+  if (!amp) return kept
+  const kind = rig.blocks.some((b) => b.kind === 'cab') ? 'amp' : 'amp-cab'
+  return {
+    ...kept,
+    blocks: kept.blocks.map((b) => (b === amp ? { id: b.id, kind, assetQuery: named.gear } : b)),
+    // Settings of a pedal mean nothing on an amp.
+    scenes: kept.scenes.map((s) => ({
+      ...s,
+      on: [...new Set([...s.on, amp.id])],
+      ...(s.params && { params: without(s.params, amp.id) }),
+    })),
+  }
+}
+
+/** Takes the one amp a request names, when the model wrote another, like a 5150 with a Mesa cab. */
+function correctAmp(rig: RigBlueprint, request: string): RigBlueprint {
+  const named = onlyAmpNamed(request)
+  const [amp, ...others] = rig.blocks.filter(isAmp)
+  if (rig.paths || !named || !amp?.assetQuery || others.length > 0 || amp.channelQueries) return rig
+  if (ampMakersIn(amp.assetQuery).includes(named.maker)) return rig
+  return {
+    ...rig,
+    blocks: rig.blocks.map((b) => (b === amp ? { ...b, assetQuery: named.gear } : b)),
+  }
+}
+
+/**
  * Puts the amp a request names for a scene on that scene, whatever the model chose. An amp the
  * rig lacks gets a free channel. With paths, amps can play together, so those are left alone.
  */
@@ -226,7 +268,7 @@ function followAmps(rig: RigBlueprint, request: string): RigBlueprint {
     scenes.map((s) => s.name),
   )) {
     const letter =
-      CHANNEL_LETTERS.find((l) => ampMakers(queries[l] ?? '').includes(maker)) ??
+      CHANNEL_LETTERS.find((l) => ampMakersIn(queries[l] ?? '').includes(maker)) ??
       CHANNEL_LETTERS.find((l) => !queries[l])
     if (!letter) continue
     queries[letter] ??= gear
@@ -340,9 +382,11 @@ function matchScenesToChannels(rig: RigBlueprint): RigBlueprint {
  * clear. `isNew`: the request describes the whole rig, not a change to one.
  */
 export function repairRig(rig: RigBlueprint, request = '', isNew = false): RigBlueprint {
+  const merged = mergeAlternateAmps(foldRepeatedAmps(dropSharedRepeats(rig)))
   const matched = followAmps(
-    matchScenesToChannels(mergeAlternateAmps(foldRepeatedAmps(dropSharedRepeats(rig)))),
+    matchScenesToChannels(isNew ? correctAmp(dropAmpPedals(merged, request), request) : merged),
     request,
   )
-  return followEffects(isNew ? addNamedEffects(matched, request) : matched, request)
+  if (!isNew) return followEffects(matched, request)
+  return dropUselessEffects(followEffects(addNamedEffects(matched, request), request), request)
 }

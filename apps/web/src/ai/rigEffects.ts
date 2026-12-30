@@ -3,7 +3,13 @@ import { getFactoryBlockPresets } from '../blockPresets/factoryBlockPresets'
 import type { BlockKind } from '../engine/blocks/Block'
 import { GRID_COLS } from '../engine/gridConfig'
 import { columnsNeeded, groupBlocks, type BlueprintBlock, type RigBlueprint } from './blueprint'
-import { effectsByScene, hasEffect, namedEffects } from './requestCheck'
+import {
+  effectsByScene,
+  effectsNamed,
+  hasEffect,
+  namedEffects,
+  unwantedKinds,
+} from './requestCheck'
 
 /** Where in a chain each kind goes. Any other kind of effect is with the modulation. */
 const ORDER: Partial<Record<BlockKind, number>> = {
@@ -106,4 +112,40 @@ export function followEffects(rig: RigBlueprint, request: string): RigBlueprint 
     }
   }
   return { ...rig, scenes }
+}
+
+/**
+ * Drops the effects of a new rig that the request says no to, and those that no scene turns on
+ * and the request does not name. A Space block can be there for its other half.
+ */
+export function dropUselessEffects(rig: RigBlueprint, request: string): RigBlueprint {
+  const unwanted: BlockKind[] = unwantedKinds(request).filter((kind) => kind !== 'space')
+  const named = effectsNamed(request).flatMap((e) => e.kinds)
+  const isGear = (kind: BlockKind) =>
+    ['amp', 'amp-cab', 'cab', 'pedal', 'outboard', 'space', 'synth'].includes(kind)
+  const isOn = (b: BlueprintBlock) => rig.scenes.some((s) => s.on.includes(b.id))
+  const isUseless = (b: BlueprintBlock) =>
+    !isGear(b.kind) &&
+    !isOn(b) &&
+    (!named.includes(b.kind) || rig.blocks.some((o) => o.kind === b.kind && isOn(o)))
+  const kept = rig.blocks.filter((b) => !unwanted.includes(b.kind) && !isUseless(b))
+  return kept.length === rig.blocks.length || kept.length === 0 ? rig : withOnly(rig, kept)
+}
+
+/** The rig with only these of its blocks, in the scenes too. */
+export function withOnly(rig: RigBlueprint, kept: BlueprintBlock[]): RigBlueprint {
+  const ids = new Set(kept.map((b) => b.id))
+  const own = <T>(record: Record<string, T>) =>
+    Object.fromEntries(Object.entries(record).filter(([id]) => ids.has(id)))
+  return {
+    ...rig,
+    blocks: kept,
+    scenes: rig.scenes.map((s) => ({
+      ...s,
+      on: s.on.filter((id) => ids.has(id)),
+      ...(s.channels && { channels: own(s.channels) }),
+      ...(s.presets && { presets: own(s.presets) }),
+      ...(s.params && { params: own(s.params) }),
+    })),
+  }
 }

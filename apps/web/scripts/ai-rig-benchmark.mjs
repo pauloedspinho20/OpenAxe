@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * Benchmark of the AI rig builder: 50 prompts through the real model, scored against what each
+ * Benchmark of the AI rig builder: 57 prompts through the real model, scored against what each
  * should give (`src/ai/benchmark/cases.ts`). See `src/ai/README.md`.
  *
  *   pnpm --filter @openaxe/web bench:rigs [options]

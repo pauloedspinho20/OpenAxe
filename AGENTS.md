@@ -47,7 +47,7 @@ all the wiring needed for it to be picked up automatically.
 - `pnpm test:e2e` — Playwright, against a real browser + the actual Vite dev
   server; use for anything needing a real `AudioContext` (jsdom can't provide
   one), not as a substitute for unit tests
-- `pnpm --filter @openaxe/web bench:rigs` — 50 prompts through the AI Rig Builder's
+- `pnpm --filter @openaxe/web bench:rigs` — 57 prompts through the AI Rig Builder's
   real model, scored (`apps/web/src/ai/README.md`). By hand, before and after a change to its
   prompt, repairs or model; needs Google Chrome and a GPU, so CI doesn't run it
 - `pnpm build-storybook` — static Storybook build, scans `packages/ui`'s stories

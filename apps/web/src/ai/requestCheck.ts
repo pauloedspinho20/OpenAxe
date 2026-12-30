@@ -37,15 +37,37 @@ const EFFECTS: readonly [name: string, pattern: RegExp, kinds: readonly BlockKin
 export const withoutReverbAmps = (text: string): string =>
   text.replace(/\b(twin|deluxe|super|princeton|vibrolux) reverb\b/gi, '$1')
 
-/** The request without what it says to leave out, and without cabs, which share makers with amps. */
+/** Without cabs, which share makers with amps. */
+const withoutCabs = (text: string): string =>
+  text.replace(/\b\w+(\s+(oversized|slant|straight))?\s+(cabs?|cabinets?|\d+x\d+|[124]12)\b/gi, ' ')
+
+/** The request without what it says to leave out, and without cabs. */
 export const wantedText = (request: string): string =>
-  withoutReverbAmps(request)
-    .replace(/\b(no|without|not|instead of|remove)\s+(an?\s+|the\s+|any\s+)?[\w-]+/gi, ' ')
-    .replace(/\b\w+(\s+(oversized|slant|straight))?\s+(cabs?|cabinets?|\d+x\d+|[124]12)\b/gi, ' ')
+  withoutCabs(
+    withoutReverbAmps(request).replace(
+      /\b(no|without|not|instead of|remove)\s+(an?\s+|the\s+|any\s+)?[\w-]+/gi,
+      ' ',
+    ),
+  )
 
 /** The makers of the amps a text names. */
 export const ampMakers = (text: string): string[] =>
   AMPS.flatMap(([name, pattern]) => (pattern.test(text) ? [name] : []))
+
+/** The makers of the amps in a capture's name: "Peavey 5150 + Mesa 4x12" is no Mesa. */
+export function ampMakersIn(query: string): string[] {
+  const makers = ampMakers(withoutCabs(query))
+  // "JCM800 4x12" still is a Marshall.
+  return makers.length > 0 ? makers : ampMakers(query)
+}
+
+/** The one amp a request names, by maker and name. Undefined if it names none, or several. */
+export function onlyAmpNamed(request: string): { maker: string; gear: string } | undefined {
+  const text = wantedText(request)
+  const [maker, ...others] = ampMakers(text)
+  if (!maker || others.length > 0) return undefined
+  return { maker, gear: ampName(text.slice(Math.min(...ampPlaces(text))).split(/[,;.\n]/)[0]!) }
+}
 
 /** Where a text first names each amp maker it names. */
 export const ampPlaces = (text: string): number[] =>
@@ -87,7 +109,7 @@ export function ampName(phrase: string): string {
   return phrase
     .slice(start)
     .split(
-      /\b(?:for|in|on|with|into|as|at|and|then|that|which|is|scenes?|clean|crunch|rhythm|lead|solo)\b/i,
+      /\b(?:for|in|on|with|without|into|through|as|at|and|then|that|which|is|scenes?|clean|crunch|rhythm|lead|solo)\b/i,
     )[0]!
     .trim()
     .slice(0, 80)
@@ -176,7 +198,7 @@ export function effectsByScene(request: string, sceneNames: readonly string[]): 
       pattern.test(phrase) ? [{ kinds, scenes, only }] : [],
     )
   })
-  if (found.length > 0 || /\bscenes?\b/i.test(request) || NEGATION.test(request)) return found
+  if (found.length > 0 || /\bscenes?\b/i.test(request)) return found
   const all = sceneNames.map((_, i) => i)
   return namedEffects(request).flatMap(({ kinds, forScene }) =>
     forScene ? [] : [{ kinds, scenes: all, only: false }],
@@ -232,6 +254,25 @@ export function namedEffects(request: string): NamedEffect[] {
   })
 }
 
+/** The kinds of effect a request wants nowhere in the rig: "no delay, chorus or reverb". */
+export function unwantedKinds(request: string): BlockKind[] {
+  const text = withoutReverbAmps(request)
+  const wanted = namedEffects(text).flatMap((e) => e.kinds)
+  const said = [...text.matchAll(/\b(?:no|without)\s+([^.;\n]+)/gi)].flatMap(([, rest]) => {
+    // Off in one scene is not off everywhere.
+    if (/\b(scenes?|clean|crunch|rhythm|lead|solo|paths?)\b/i.test(rest!)) return []
+    const names: string[] = []
+    for (const part of rest!.split(/\s*(?:,|\band\b|\bor\b|&)\s*/i)) {
+      const name = part.replace(/^(or |and )?(no |without )?(any |an? |the )?/i, '').trim()
+      // Up to the first part that is about something else.
+      if (name && (effectsNamed(name).length !== 1 || name.split(/\s+/).length > 2)) break
+      if (name) names.push(name)
+    }
+    return names
+  })
+  return said.flatMap((name) => effectsNamed(name)[0]!.kinds).filter((k) => !wanted.includes(k))
+}
+
 const NUMBER_WORDS = ['one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight']
 
 /** "2" or "two", 0 for any other word. */
@@ -265,7 +306,7 @@ export function missingFromRig(request: string, rig: RigBlueprint): string[] {
       .filter((b) => scene.on.includes(b.id))
       .map((b) => channelQueriesOf(b)[scene.channels?.[b.id] ?? 'A'] ?? ''),
   )
-  const present = ampMakers(played.join(' | '))
+  const present = played.flatMap(ampMakersIn)
   const scenes = scenesAsked(request)
   const paths = pathsAsked(request) ?? 0
   return [
