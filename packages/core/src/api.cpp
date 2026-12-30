@@ -13,6 +13,7 @@
 #include "openaxe/dsp/pitch_detect.h"
 #include "openaxe/dsp/looper.h"
 #include "openaxe/metronome.h"
+#include "openaxe/dsp/poly_synth_block.h"
 #include "openaxe/dsp/synth_block.h"
 #include "openaxe/engine.h"
 #include "openaxe/generated/enabled_blocks.h"
@@ -79,6 +80,8 @@ openaxe::graph::BlockKind ToBlockKind(OpenAxeBlockKind kind) {
       return BlockKind::kLooper;
     case OPENAXE_BLOCK_MULTIBAND_COMPRESSOR:
       return BlockKind::kMultibandCompressor;
+    case OPENAXE_BLOCK_POLY_SYNTH:
+      return BlockKind::kPolySynth;
   }
   return BlockKind::kCab;  // unreachable for a valid enum value
 }
@@ -452,6 +455,7 @@ void openaxe_set_delay_model(OpenAxeGraph* graph, int32_t block_id,
 }
 
 static_assert(OPENAXE_SYNTH_CONFIG_FIELD_COUNT == openaxe::dsp::kSynthConfigFieldCount);
+static_assert(OPENAXE_POLY_SYNTH_CONFIG_FIELD_COUNT == openaxe::dsp::kPolySynthFieldCount);
 static_assert(OPENAXE_SYNTH_HEX_CHANNEL1 ==
               static_cast<int>(openaxe::dsp::SynthConfigField::kHexChannel1));
 static_assert(OPENAXE_SYNTH_INPUT_MODE == static_cast<int>(openaxe::dsp::SynthConfigField::kInputMode));
@@ -1230,7 +1234,7 @@ int32_t openaxe_state_changed_scenes(OpenAxeGraph* graph) { return graph->change
 // Graph-free: it answers a property of the build, not of a rig, so a front end
 // can ask before it has created one.
 int32_t openaxe_block_kind_compiled(OpenAxeBlockKind kind) {
-  if (kind < 0 || kind > OPENAXE_BLOCK_MULTIBAND_COMPRESSOR) return 0;
+  if (kind < 0 || kind > OPENAXE_BLOCK_POLY_SYNTH) return 0;
   return openaxe::blocks::IsCompiled(ToBlockKind(kind)) ? 1 : 0;
 }
 
@@ -1269,6 +1273,7 @@ constexpr BlockKindName kBlockKindNames[] = {
     {"synth", OPENAXE_BLOCK_SYNTH},
     {"looper", OPENAXE_BLOCK_LOOPER},
     {"multiband-compressor", OPENAXE_BLOCK_MULTIBAND_COMPRESSOR},
+    {"poly-synth", OPENAXE_BLOCK_POLY_SYNTH},
 };
 }  // namespace
 

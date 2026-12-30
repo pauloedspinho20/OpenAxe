@@ -225,6 +225,7 @@ cab IR are the exceptions — they wrap vendored libraries.
 | Delay          | `delay.h` — digital / analog / tape models, each stereo or ping-pong (#314)                                                                                                                                            |
 | Reverb         | Permissive clean-room DSP (#372) — hall / room / plate / early reflections + spring tank                                                                                                                               |
 | Synth          | `synth_block.h` / `mono_synth.h` / `pitch_tracker.h` — 3-VCO + 24 dB ladder monosynth played by guitar/bass audio-to-MIDI pitch tracking or MIDI, with 14 factory block presets ([user guide](./synth-guide.md), #588) |
+| P-Synth        | `poly_synth_block.h` / `poly_synth.h` — 8 voices of 2 oscillators, 24 dB ladder and 2 ADSRs, with hard sync, poly-mod and unison, from MIDI or the same pitch tracker ([user guide](./synth-guide.md#6-p-synth))       |
 | Looper         | `looper.h` / `bar_clock.h` — one stereo loop of up to 2 minutes with overdubs and undo, sample-timed presses, bar sync to the metronome or DAW, and a saved loop library ([plan](./plans/looper-block.md), #710)       |
 
 Vendored libraries and their licences: [THIRD_PARTY_NOTICES.md](../THIRD_PARTY_NOTICES.md).

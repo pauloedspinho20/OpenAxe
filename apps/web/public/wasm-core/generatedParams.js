@@ -324,4 +324,38 @@ export const SYNTH_PARAMS = Object.freeze({
   level: 30,
 })
 
+export const POLYSYNTH_PARAMS = Object.freeze({
+  osc_b_detune: 0,
+  osc_a_level: 1,
+  osc_b_level: 2,
+  noise_level: 3,
+  pw_a: 4,
+  pw_b: 5,
+  cutoff: 6,
+  resonance: 7,
+  env_amount: 8,
+  kbd_track: 9,
+  f_attack: 10,
+  f_decay: 11,
+  f_sustain: 12,
+  f_release: 13,
+  a_attack: 14,
+  a_decay: 15,
+  a_sustain: 16,
+  a_release: 17,
+  glide: 18,
+  lfo_rate: 19,
+  lfo_amount: 20,
+  pmod_env: 21,
+  pmod_osc_b: 22,
+  unison_detune: 23,
+  bend_range: 24,
+  velocity: 25,
+  tracking_sens: 26,
+  character: 27,
+  tune: 28,
+  blend: 29,
+  level: 30,
+})
+
 export const LOOPER_PARAMS = Object.freeze({ level: 0, sync: 1, count_in: 2 })

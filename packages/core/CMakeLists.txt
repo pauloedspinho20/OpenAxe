@@ -53,6 +53,7 @@ add_library(openaxe_core STATIC
   # is the kind's cppFile in effects.config.json; the voice and the tracker
   # below stay plain core sources (their tests link them directly).
   src/dsp/mono_synth.cpp
+  src/dsp/poly_synth.cpp  # the Poly Synth's voices, as above
   # Audio-to-MIDI tracker (#591), the Mono Synth's note source.
   src/dsp/pitch_tracker.cpp
   src/dsp/synth_midi_queue.cpp

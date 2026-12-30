@@ -2,6 +2,7 @@
 // changes all blocks in one buffer without a click, dropout or allocation, and a
 // rig that never asks for scenes is the same to the bit.
 #include "openaxe/dsp/synth_block.h"
+#include "openaxe/dsp/poly_synth_block.h"
 #include "openaxe/engine.h"
 
 #include <algorithm>
@@ -65,7 +66,7 @@ const Kind kKinds[] = {
     {"reverb", BlockKind::kReverb},      {"delay", BlockKind::kDelay},
     {"cab", BlockKind::kCab},            {"mixer", BlockKind::kMixer},
     {"amp", BlockKind::kAmp},            {"synth", BlockKind::kSynth},
-    {"multiband", BlockKind::kMultibandCompressor},
+    {"multiband", BlockKind::kMultibandCompressor}, {"poly synth", BlockKind::kPolySynth},
 };
 
 struct Rig {
@@ -160,6 +161,13 @@ void Randomize(Rig& rig, const std::vector<BlockKind>& kinds, std::mt19937& rng)
           }
         }
       }
+      if (kinds[b] == BlockKind::kPolySynth) {
+        for (int f = 0; f < openaxe::dsp::kPolySynthFieldCount; ++f) {
+          if (f != static_cast<int>(openaxe::dsp::PolySynthField::kSource)) {
+            rig.engine.SetSynthConfigField(id, f, static_cast<int>(rng() % 6));
+          }
+        }
+      }
       for (int i = 0; i < rig.engine.ParamCount(id); ++i) {
         if (IsShared(kinds[b], i)) continue;
         const auto info = *rig.engine.ParamInfo(id, i);
@@ -235,7 +243,7 @@ void TestEachKindChangesCleanly() {
 void TestNoDropouts() {
   for (const Kind& k : kKinds) {
     // Gaps are a gate's job, and a synth's when noise gives it no note to follow.
-    if (k.kind == BlockKind::kNoiseGate || k.kind == BlockKind::kSynth) continue;
+    if (k.kind == BlockKind::kNoiseGate || openaxe::graph::IsSynthKind(k.kind)) continue;
     const std::vector<BlockKind> kinds{k.kind};
     Rig rig(kinds);
     if (rig.blocks.empty()) continue;

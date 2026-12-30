@@ -1,42 +1,53 @@
 .readout {
   display: flex;
   align-items: center;
-  gap: var(--sp-5);
-  padding: var(--sp-3) var(--sp-4);
-  background: var(--panel-recessed);
+  gap: var(--sp-3);
+  padding: var(--sp-1) var(--sp-2);
+  background: var(--panel);
   border-radius: var(--r-md);
 }
 
+.heard {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+
 .note {
-  min-width: 4ch;
+  min-width: 3ch;
   font-family: var(--font-display);
-  font-size: 32px;
+  font-size: 22px;
+  line-height: 1.1;
+  text-align: center;
   font-weight: 600;
   color: var(--ink-1);
   font-variant-numeric: tabular-nums;
 }
 
 .octave {
-  font-size: 16px;
+  font-size: 14px;
   color: var(--ink-2);
 }
 
 .stats {
   display: flex;
-  gap: var(--sp-4);
+  flex-direction: column;
+  gap: 2px;
   margin: 0;
 }
 
 .stats > div {
   display: flex;
-  flex-direction: column;
+  align-items: baseline;
+  justify-content: space-between;
   gap: var(--sp-1);
 }
 
 .stats dd {
   margin: 0;
-  min-width: 6ch;
-  font-size: 14px;
+  min-width: 5ch;
+  font-size: 11px;
+  text-align: end;
   color: var(--ink-1);
   font-variant-numeric: tabular-nums;
 }

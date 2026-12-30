@@ -1,5 +1,6 @@
 #include "rig_state.h"
 
+#include "openaxe/dsp/poly_synth_block.h"
 #include "openaxe/dsp/synth_block.h"
 
 #include <algorithm>
@@ -68,6 +69,7 @@ const char* BlockKindToString(graph::BlockKind kind) {
     case graph::BlockKind::kSynth: return "synth";
     case graph::BlockKind::kLooper: return "looper";
     case graph::BlockKind::kMultibandCompressor: return "multiband-compressor";
+    case graph::BlockKind::kPolySynth: return "poly-synth";
   }
   return nullptr;  // unreachable for a valid enum value
 }
@@ -100,6 +102,7 @@ bool StringToBlockKind(const std::string& text, graph::BlockKind& out) {
       {"synth", graph::BlockKind::kSynth},
       {"looper", graph::BlockKind::kLooper},
       {"multiband-compressor", graph::BlockKind::kMultibandCompressor},
+      {"poly-synth", graph::BlockKind::kPolySynth},
   };
   const auto it = kMap.find(text);
   if (it == kMap.end()) return false;
@@ -298,7 +301,7 @@ Value SerializeParams(const AudioEngine& engine, BlockId id, bool amp_family, bo
 }
 
 // Mono Synth config (#592); defined with the loader helpers below.
-Value SerializeSynthConfig(const std::vector<int32_t>& fields);
+Value SerializeSynthConfig(graph::BlockKind kind, const std::vector<int32_t>& fields);
 
 // One of a block's eight scenes (#711): the fields a rig without scenes keeps on
 // the block itself.
@@ -315,7 +318,7 @@ Value SerializeScene(const AudioEngine::SceneSnapshot& scene, graph::BlockKind k
     out.Set("delayModel",
             Value::String(DelayModelToString(static_cast<dsp::Delay::Model>(scene.type))));
   }
-  if (kind == graph::BlockKind::kSynth) out.Set("synthConfig", SerializeSynthConfig(scene.synth_config));
+  if (graph::IsSynthKind(kind)) out.Set("synthConfig", SerializeSynthConfig(kind, scene.synth_config));
   if (scene.relay_muted) out.Set("relayMuted", Value::Bool(true));
   Value params = Value::Object();
   for (const auto& [symbol, value] : scene.params) params.Set(symbol, Value::Number(value));
@@ -421,8 +424,8 @@ std::string SerializeState(const AudioEngine& engine, bool embed_assets) {
     if (!scenes && snap.kind == graph::BlockKind::kDelay) {
       block.Set("delayModel", Value::String(DelayModelToString(engine.GetDelayModel(snap.id))));
     }
-    if (!scenes && snap.kind == graph::BlockKind::kSynth) {
-      block.Set("synthConfig", SerializeSynthConfig(engine.ReadScene(snap.id, 0)->synth_config));
+    if (!scenes && graph::IsSynthKind(snap.kind)) {
+      block.Set("synthConfig", SerializeSynthConfig(snap.kind, engine.ReadScene(snap.id, 0)->synth_config));
     }
     // Send/Return relay link (#566): a Send's bus, the bus a Return reads.
     if (graph::IsRelayKind(snap.kind)) {
@@ -626,8 +629,16 @@ bool SetParamBySymbol(AudioEngine& engine, BlockId id, const std::string& symbol
 // numbers and the hex-pickup channel map as a 6-number `hexChannels` array.
 constexpr int kSynthHexFirst = static_cast<int>(dsp::SynthConfigField::kHexChannel1);
 
-Value SerializeSynthConfig(const std::vector<int32_t>& fields) {
+Value SerializeSynthConfig(graph::BlockKind kind, const std::vector<int32_t>& fields) {
   Value config = Value::Object();
+  if (kind == graph::BlockKind::kPolySynth) {
+    for (int f = 0; f < static_cast<int>(fields.size()); ++f) {
+      const int32_t v = fields[static_cast<size_t>(f)];
+      const char* name = dsp::PolySynthValueName(f, v);
+      config.Set(dsp::PolySynthFieldKey(f), name ? Value::String(name) : Value::Number(v));
+    }
+    return config;
+  }
   Value hex = Value::Array();
   for (int f = 0; f < static_cast<int>(fields.size()); ++f) {
     const int32_t v = fields[static_cast<size_t>(f)];
@@ -647,13 +658,15 @@ Value SerializeSynthConfig(const std::vector<int32_t>& fields) {
 
 // Lenient: unknown keys and unparseable values are skipped (the field keeps
 // its default); names, bools and numbers are all accepted for any field.
-void ApplySynthConfig(engine::AudioEngine& engine, BlockId id, const Value& config) {
-  for (int f = 0; f < kSynthHexFirst; ++f) {
-    const Value* v = config.Find(dsp::SynthConfigFieldKey(f));
+void ApplySynthConfig(engine::AudioEngine& engine, graph::BlockKind kind, BlockId id, const Value& config) {
+  const bool poly = kind == graph::BlockKind::kPolySynth;
+  for (int f = 0; f < (poly ? dsp::kPolySynthFieldCount : kSynthHexFirst); ++f) {
+    const Value* v = config.Find(poly ? dsp::PolySynthFieldKey(f) : dsp::SynthConfigFieldKey(f));
     if (v == nullptr) continue;
     int32_t value = 0;
     if (v->IsString()) {
-      if (!dsp::SynthConfigValueFromName(f, v->AsString()->c_str(), &value)) continue;
+      const auto from_name = poly ? dsp::PolySynthValueFromName : dsp::SynthConfigValueFromName;
+      if (!from_name(f, v->AsString()->c_str(), &value)) continue;
     } else if (v->IsBool()) {
       value = v->AsBool(false) ? 1 : 0;
     } else if (v->IsNumber() && std::isfinite(v->AsNumber())) {
@@ -663,7 +676,7 @@ void ApplySynthConfig(engine::AudioEngine& engine, BlockId id, const Value& conf
     }
     engine.SetSynthConfigField(id, f, value);
   }
-  if (const Value* hex = config.Find("hexChannels"); hex && hex->IsArray()) {
+  if (const Value* hex = poly ? nullptr : config.Find("hexChannels"); hex && hex->IsArray()) {
     const auto& items = hex->items();
     for (size_t i = 0; i < items.size() && kSynthHexFirst + static_cast<int>(i) < dsp::kSynthConfigFieldCount; ++i) {
       if (items[i].IsNumber() && std::isfinite(items[i].AsNumber())) {
@@ -879,10 +892,10 @@ void ApplyTypeChoice(AudioEngine& engine, BlockId id, graph::BlockKind kind, con
   } else if (kind == graph::BlockKind::kDelay) {
     dsp::Delay::Model model;
     if (ResolveDelayModelChoice(entry, params, model)) engine.SetDelayModel(id, model);
-  } else if (kind == graph::BlockKind::kSynth) {
+  } else if (graph::IsSynthKind(kind)) {
     // Absent (or partial) synthConfig: the block keeps its defaults.
     if (const Value* config = entry.Find("synthConfig"); config && config->IsObject()) {
-      ApplySynthConfig(engine, id, *config);
+      ApplySynthConfig(engine, kind, id, *config);
     }
   }
 }

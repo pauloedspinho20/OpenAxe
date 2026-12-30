@@ -76,7 +76,8 @@
 #include "openaxe/dsp/rotary.h"
 #endif
 // Unconditional: BlockState's config atomics are sized by it (header only;
-// the wrapper's source is compiled only with the synth kind).
+// the wrappers' sources are compiled only with their kinds).
+#include "openaxe/dsp/poly_synth_block.h"
 #include "openaxe/dsp/synth_block.h"
 #include "openaxe/dsp/smoothing.h"
 #include "openaxe/dsp/tone_stack.h"
@@ -448,6 +449,9 @@ using DspVariant = std::variant<std::monostate, dsp::NamAmp
 #if OPENAXE_BLOCK_SYNTH_COMPILED
                                 , dsp::SynthBlock
 #endif
+#if OPENAXE_BLOCK_POLY_SYNTH_COMPILED
+                                , dsp::PolySynthBlock
+#endif
 #if OPENAXE_BLOCK_LOOPER_COMPILED
                                 , dsp::Looper
 #endif
@@ -575,11 +579,38 @@ constexpr dsp::ParamSmoothing kSynthSmoothing[] = {
 #include "dsp/generated/synth_block_smoothing.inc"
 };
 #endif
+#if OPENAXE_BLOCK_POLY_SYNTH_COMPILED
+constexpr dsp::ParamSmoothing kPolySynthSmoothing[] = {
+#include "dsp/generated/poly_synth_block_smoothing.inc"
+};
+#endif
 #if OPENAXE_BLOCK_LOOPER_COMPILED
 constexpr dsp::ParamSmoothing kLooperSmoothing[] = {
 #include "dsp/generated/looper_smoothing.inc"
 };
 #endif
+
+// Calls `fn` on the block's synth, whichever kind it is; not at all on others.
+template <typename Dsp, typename Fn>
+void WithSynth(Dsp& dsp, Fn&& fn) {
+#if OPENAXE_BLOCK_SYNTH_COMPILED
+  if (auto* synth = std::get_if<dsp::SynthBlock>(&dsp)) fn(*synth);
+#endif
+#if OPENAXE_BLOCK_POLY_SYNTH_COMPILED
+  if (auto* synth = std::get_if<dsp::PolySynthBlock>(&dsp)) fn(*synth);
+#endif
+  (void)dsp;
+  (void)fn;
+}
+
+static_assert(dsp::kPolySynthFieldCount <= dsp::kSynthConfigFieldCount,
+              "SceneSettings::synth_config holds either synth's fields");
+
+// How many config fields a synth kind has, 0 for the others.
+int SynthFieldCount(graph::BlockKind kind) {
+  if (kind == graph::BlockKind::kSynth) return dsp::kSynthConfigFieldCount;
+  return kind == graph::BlockKind::kPolySynth ? dsp::kPolySynthFieldCount : 0;
+}
 
 }  // namespace
 
@@ -731,7 +762,8 @@ struct AudioEngine::SceneSettings {
   std::atomic<float> input_trim{1.0f};
   std::atomic<float> output_trim{1.0f};
   std::atomic<bool> relay_muted{false};
-  // Synth blocks only: the structured settings, by dsp::SynthConfigField.
+  // Synth blocks only: the structured settings, by dsp::SynthConfigField, or
+  // dsp::PolySynthField (the first kPolySynthFieldCount) on a Poly Synth.
   std::array<std::atomic<int32_t>, dsp::kSynthConfigFieldCount> synth_config{};
 
   void CopyFrom(const SceneSettings& other) {
@@ -1283,9 +1315,7 @@ void AudioEngine::ConfigureDryDelay(BlockState& state) {
     AlignModels(state);
     return;
   }
-#if OPENAXE_BLOCK_SYNTH_COMPILED
-  if (const auto* synth = std::get_if<dsp::SynthBlock>(&state.Edit().lane.dsp)) latency = synth->LatencySamples();
-#endif
+  WithSynth(state.Edit().lane.dsp, [&](const auto& synth) { latency = synth.LatencySamples(); });
   if (!bypass_keeps_time_) latency = 0;
   state.channel_dry_pos = 0;
   state.channel_dry_l.assign(static_cast<size_t>(latency), 0.0f);
@@ -1500,6 +1530,12 @@ void AudioEngine::SeedSmoothing(BlockState& state) {
       count = dsp::SynthBlock::ParamCount();
       break;
 #endif
+#if OPENAXE_BLOCK_POLY_SYNTH_COMPILED
+    case graph::BlockKind::kPolySynth:
+      table = kPolySynthSmoothing;
+      count = dsp::PolySynthBlock::ParamCount();
+      break;
+#endif
 #if OPENAXE_BLOCK_LOOPER_COMPILED
     case graph::BlockKind::kLooper:
       table = kLooperSmoothing;
@@ -1638,11 +1674,9 @@ void AudioEngine::ComputeLatencyCompensation() {
       own = static_cast<int>(std::lround(
           state.relay_comp_ms.load(std::memory_order_relaxed) * sample_rate_ / 1000.0));
     }
-#if OPENAXE_BLOCK_SYNTH_COMPILED
-    // The synth's oversampler delays its whole output (dry path included,
+    // A synth's oversampler delays its whole output (dry path included,
     // to keep blend phase-aligned), so it reports that as its own latency.
-    if (const auto* synth = std::get_if<dsp::SynthBlock>(&state.Edit().lane.dsp)) own += synth->LatencySamples();
-#endif
+    WithSynth(state.Edit().lane.dsp, [&](const auto& synth) { own += synth.LatencySamples(); });
 #if OPENAXE_BLOCK_PITCH_SHIFTER_COMPILED
     // The pitch shifter's vocoder delays its wet output; the dry side of its
     // own mix is delayed to match (ConfigureDryDelay), so the block as a whole
@@ -2055,6 +2089,18 @@ BlockId AudioEngine::AddBlock(graph::BlockKind kind, int row, int col) {
     for (int f = 0; f < dsp::kSynthConfigFieldCount; ++f) {
       state->Edit().scene.synth_config[static_cast<size_t>(f)].store(dsp::GetSynthConfigField(defaults, f),
                                                         std::memory_order_relaxed);
+    }
+    state->synth_config_version.fetch_add(1, std::memory_order_release);
+  }
+#endif
+#if OPENAXE_BLOCK_POLY_SYNTH_COMPILED
+  else if (kind == graph::BlockKind::kPolySynth) {
+    state->Edit().lane.dsp.emplace<dsp::PolySynthBlock>();
+    state->Edit().lane.param_count.store(dsp::PolySynthBlock::ParamCount(), std::memory_order_relaxed);
+    SeedParamsFromDsp(*state);
+    const dsp::PolySynthConfig defaults;
+    for (size_t f = 0; f < std::size(defaults.value); ++f) {
+      state->Edit().scene.synth_config[f].store(defaults.value[f], std::memory_order_relaxed);
     }
     state->synth_config_version.fetch_add(1, std::memory_order_release);
   }
@@ -2549,14 +2595,19 @@ void AudioEngine::ApplyRealtimeParams(BlockState& state) {
                                  state.lane->smoothed[static_cast<size_t>(kAmpBassParam + band)]);
           }
         } else if constexpr (!std::is_same_v<T, std::monostate>) {
-#if OPENAXE_BLOCK_SYNTH_COMPILED
-          if constexpr (std::is_same_v<T, dsp::SynthBlock>) {
+          if constexpr (std::is_same_v<T, dsp::SynthBlock> || std::is_same_v<T, dsp::PolySynthBlock>) {
             const uint32_t version = state.synth_config_version.load(std::memory_order_acquire);
             if (version != state.synth_config_applied || state.playing != state.synth_config_scene) {
-              dsp::SynthConfig config;
-              for (int f = 0; f < dsp::kSynthConfigFieldCount; ++f) {
-                dsp::SetSynthConfigField(
-                    config, f, state.playing->synth_config[static_cast<size_t>(f)].load(std::memory_order_relaxed));
+              auto config = d.Config();
+              const auto stored = [&](int f) {
+                return state.playing->synth_config[static_cast<size_t>(f)].load(std::memory_order_relaxed);
+              };
+              for (int f = 0; f < SynthFieldCount(state.kind); ++f) {
+                if constexpr (std::is_same_v<T, dsp::SynthBlock>) {
+                  dsp::SetSynthConfigField(config, f, stored(f));
+                } else {
+                  config.value[f] = stored(f);
+                }
               }
               d.SetConfig(config);
               state.synth_config_applied = version;
@@ -2569,7 +2620,6 @@ void AudioEngine::ApplyRealtimeParams(BlockState& state) {
             state.synth_confidence.store(t.confidence, std::memory_order_relaxed);
             state.synth_gate.store(t.gate, std::memory_order_relaxed);
           }
-#endif
           // state.lane->smoothed[i] is the eased value for this sub-block; feeding it
           // (not the raw atomic target) is what removes the zipper noise a host
           // automating a gain param would otherwise produce (issue #122).
@@ -2952,7 +3002,7 @@ void AudioEngine::RunLane(BlockState& state, int num_frames, const RunOptions& o
         }
       }
       ApplyRealtimeParams(state);
-      if (state.kind == graph::BlockKind::kSynth && !options.bypassed) DeliverSynthMidi(state, start, end);
+      if (graph::IsSynthKind(state.kind) && !options.bypassed) DeliverSynthMidi(state, start, end);
       RunDsp(state, start, len);
       if (options.measure_tail) {
         for (int i = start; i < end; ++i) {
@@ -3542,15 +3592,14 @@ void AudioEngine::Process(const float* const* input, int input_channels, float* 
       if (!bypassed) state.stereo_out = false;  // the model's output is mono
     }
 
-#if OPENAXE_BLOCK_SYNTH_COMPILED
     // A bypassed synth would otherwise keep its notes held until it came
     // back - release them once, as the bypass starts.
-    if (auto* synth = std::get_if<dsp::SynthBlock>(&state.lane->dsp);
-        synth && bypassed && !state.synth_bypass_released) {
-      synth->AllNotesOff(0);
-      state.synth_bypass_released = true;
+    if (bypassed && !state.synth_bypass_released) {
+      WithSynth(state.lane->dsp, [&](auto& synth) {
+        synth.AllNotesOff(0);
+        state.synth_bypass_released = true;
+      });
     }
-#endif
     if (bypassed && !ring_out && !fading) {
       const bool late = !state.channel_dry_l.empty();
       std::copy_n((late ? state.bypass_l : state.input_l[0]).data(), num_frames, state.output_l.data());
@@ -4887,10 +4936,8 @@ std::optional<AudioEngine::SceneSnapshot> AudioEngine::ReadScene(BlockId id, int
   out.relay_muted = settings.relay_muted.load(std::memory_order_relaxed);
   out.input_trim = view.input_trim.load(std::memory_order_relaxed);
   out.output_trim = view.output_trim.load(std::memory_order_relaxed);
-  if (state->kind == graph::BlockKind::kSynth) {
-    for (const auto& field : settings.synth_config) {
-      out.synth_config.push_back(field.load(std::memory_order_relaxed));
-    }
+  for (int f = 0; f < SynthFieldCount(state->kind); ++f) {
+    out.synth_config.push_back(settings.synth_config[static_cast<size_t>(f)].load(std::memory_order_relaxed));
   }
   const Lane& lane = view.lane;
   const int count = lane.param_count.load(std::memory_order_relaxed);
@@ -6229,8 +6276,12 @@ void AudioEngine::SetDelayModel(BlockId id, dsp::Delay::Model model) {
 // field; the front ends drive this from one control thread.
 void AudioEngine::SetSynthConfigField(BlockId id, int field, int32_t value) {
   BlockState* state = FindBlockThreadSafe(id);
-  if (!state || state->kind != graph::BlockKind::kSynth || field < 0 ||
-      field >= dsp::kSynthConfigFieldCount) {
+  if (!state || field < 0 || field >= SynthFieldCount(state->kind)) return;
+  if (state->kind == graph::BlockKind::kPolySynth) {  // its fields don't constrain each other
+    const int32_t v = dsp::ClampPolySynthField(field, value);
+    if (state->Edit().scene.synth_config[static_cast<size_t>(field)].exchange(v, std::memory_order_relaxed) != v) {
+      state->synth_config_version.fetch_add(1, std::memory_order_release);
+    }
     return;
   }
 #if OPENAXE_BLOCK_SYNTH_COMPILED
@@ -6259,16 +6310,13 @@ void AudioEngine::SetSynthConfigField(BlockId id, int field, int32_t value) {
 
 int32_t AudioEngine::GetSynthConfigField(BlockId id, int field) const {
   const BlockState* state = FindBlockThreadSafe(id);
-  if (!state || state->kind != graph::BlockKind::kSynth || field < 0 ||
-      field >= dsp::kSynthConfigFieldCount) {
-    return 0;
-  }
+  if (!state || field < 0 || field >= SynthFieldCount(state->kind)) return 0;
   return state->Edit().scene.synth_config[static_cast<size_t>(field)].load(std::memory_order_relaxed);
 }
 
 bool AudioEngine::GetSynthTracking(BlockId id, float* hz, float* confidence, bool* gate) const {
   const BlockState* state = FindBlockThreadSafe(id);
-  if (!state || state->kind != graph::BlockKind::kSynth) return false;
+  if (!state || !graph::IsSynthKind(state->kind)) return false;
   if (hz) *hz = state->synth_hz.load(std::memory_order_relaxed);
   if (confidence) *confidence = state->synth_confidence.load(std::memory_order_relaxed);
   if (gate) *gate = state->synth_gate.load(std::memory_order_relaxed);
@@ -6332,20 +6380,14 @@ void AudioEngine::PrepareSynthMidi(int num_frames) {
 // Hands a synth block the pending messages that fall inside [start, end) of
 // this call, re-based onto that sub-block.
 void AudioEngine::DeliverSynthMidi(BlockState& state, int start, int end) {
-#if OPENAXE_BLOCK_SYNTH_COMPILED
-  auto* synth = std::get_if<dsp::SynthBlock>(&state.lane->dsp);
-  if (!synth) return;
-  state.synth_bypass_released = false;
-  for (int i = 0; i < synth_pending_count_; ++i) {
-    const dsp::SynthMidiQueue::Event& e = synth_pending_[static_cast<size_t>(i)];
-    if (e.offset >= end) break;
-    if (e.offset >= start) synth->Midi(e.offset - start, e.status, e.data1, e.data2);
-  }
-#else
-  (void)state;
-  (void)start;
-  (void)end;
-#endif
+  WithSynth(state.lane->dsp, [&](auto& synth) {
+    state.synth_bypass_released = false;
+    for (int i = 0; i < synth_pending_count_; ++i) {
+      const dsp::SynthMidiQueue::Event& e = synth_pending_[static_cast<size_t>(i)];
+      if (e.offset >= end) break;
+      if (e.offset >= start) synth.Midi(e.offset - start, e.status, e.data1, e.data2);
+    }
+  });
 }
 
 // ── Looper (#715) ───────────────────────────────────────────────────────

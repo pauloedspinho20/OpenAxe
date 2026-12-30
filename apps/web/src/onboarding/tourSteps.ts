@@ -65,7 +65,7 @@ function buildWelcomeSteps(ctx: TourRuntimeContext): TourStepSpec[] {
       element: T('block-palette'),
       title: 'Block Shelf',
       description:
-        'Drag amps, cabs, pedals, dynamics, modulation, delays, and reverbs from the shelf onto the grid — or click any empty + cell.',
+        'Drag amps, cabs, pedals, synths and effects from the shelf onto the grid — or click any empty + cell.',
       side: 'top',
       beforeEnter: (h) => h.ensureView('rig'),
     })
@@ -967,23 +967,23 @@ function buildSynthSteps(): TourStepSpec[] {
   return [
     {
       element: T('synth-tracking'),
-      title: '1. Pitch Tracking & Play Mode',
+      title: '1. Note Source & Voice',
       description:
-        'Choose audio pitch tracking, MIDI input, or both; tune tracking profile and sensitivity, and configure octave, glide, and key priority.',
+        'Choose audio pitch tracking, MIDI input, or both; set the instrument and sensitivity, and configure octave, glide, and key priority.',
       side: 'bottom',
     },
     {
       element: T('synth-sound-engine'),
-      title: '2. Oscillators → Mixer → 24 dB Ladder Filter',
+      title: '2. Oscillators → Filter → Contours',
       description:
-        'Shape three band-limited VCOs, blend them with external guitar and noise in the Mixer, and sculpt tone through the resonant 24 dB Ladder Filter.',
+        'Read it left to right: three oscillators with their levels, noise and your own input, the 24 dB ladder filter, and the filter and volume contours.',
       side: 'top',
     },
     {
       element: T('synth-shaping'),
-      title: '3. Contours, Modulation & Output',
+      title: '3. Modulation & Output',
       description:
-        'Dial Filter and Loudness envelopes, route Osc 3/Noise modulation to pitch or cutoff, and balance dry/synth blend with live block metering.',
+        'Send Osc 3 or noise to pitch or cutoff, choose what the volume follows, and balance your dry signal with the synth.',
       side: 'top',
     },
   ]

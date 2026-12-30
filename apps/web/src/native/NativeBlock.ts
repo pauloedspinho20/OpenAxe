@@ -170,8 +170,8 @@ export class NativeBlock implements PresetBlock {
         continue
       }
       // The synth's selectors are its structured config (#595, synthConfig.ts).
-      if (this.kind === 'synth' && isSynthConfigKey(key)) {
-        const mapped = synthConfigCode(key, value)
+      if (isSynthConfigKey(this.kind, key)) {
+        const mapped = synthConfigCode(this.kind, key, value)
         if (mapped)
           void this.bridge.setSynthConfig({
             blockId: this.id,

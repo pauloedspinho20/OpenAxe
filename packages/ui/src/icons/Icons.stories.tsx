@@ -92,6 +92,7 @@ const blockKinds: BlockKind[] = [
   'granular-delay',
   'rotary',
   'synth',
+  'poly-synth',
   'looper',
 ]
 

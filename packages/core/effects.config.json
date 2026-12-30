@@ -148,6 +148,13 @@
       "inPalette": true,
       "cppFile": "synth_block.cpp"
     },
+    "$comment_poly-synth": "The Poly Synth block: eight voices of two oscillators, after the published Behringer PRO-800 schematics. poly_synth_block.cpp is the block wrapper; the voices (poly_synth.cpp) and the pitch tracker are plain core sources.",
+    "poly-synth": {
+      "enumName": "kPolySynth",
+      "compiled": true,
+      "inPalette": true,
+      "cppFile": "poly_synth_block.cpp"
+    },
     "$comment_looper": "The Looper block (epic #710). One fits in a rig, see AudioEngine::AddBlock.",
     "looper": {
       "enumName": "kLooper",

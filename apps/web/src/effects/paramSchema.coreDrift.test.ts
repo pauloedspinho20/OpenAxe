@@ -71,9 +71,9 @@ function webFieldsFor(kind: EffectKind): Map<string, { min?: number; max?: numbe
 //   camelCase key. Covered by its own case below too.
 // - `mixer`, which is a grid block kind, not an effect, so it lives in
 //   BLOCK_PARAM_SCHEMAS. Covered by its own case below.
-// 'synth' (#592) has no UI param schema until its panel lands (#595).
+// - `synth` and `poly-synth`, grid block kinds too: see synthConfig.test.ts.
 // - `looper` (#715), a grid block kind like the mixer. Covered by its own case.
-const EXCLUDED_KINDS = ['amp', 'reverb', 'cab', 'mixer', 'synth', 'looper']
+const EXCLUDED_KINDS = ['amp', 'reverb', 'cab', 'mixer', 'synth', 'poly-synth', 'looper']
 const SYMBOL_KINDS = Object.keys(coreEffects).filter(
   (kind): kind is EffectKind => !EXCLUDED_KINDS.includes(kind) && kind in EFFECT_PARAM_SCHEMAS,
 )

@@ -1,3 +1,4 @@
+import { isSynthKind } from '../effects/synthConfig'
 import type { GlobalMixerPeaks, SynthTracking } from '../engine/RigWorkletNode'
 import type { GraphRigControls } from '../engine/bindGraphRig'
 import type { BlockKind, EffectParams } from '../engine/blocks/Block'
@@ -551,7 +552,7 @@ export class NativeGraphRig implements LooperRig, GraphRigControls, PresetRig, S
 
   /** A synth block's pitch-tracking readout (#595), polled by its panel while open. */
   async getSynthTracking(id: string): Promise<SynthTracking | null> {
-    if (this.getBlock(id)?.kind !== 'synth') return null
+    if (!isSynthKind(this.getBlock(id)?.kind)) return null
     try {
       const r = await this.bridge.synthTracking({ blockId: id })
       return { hz: r.hz, confidence: r.confidence, gate: r.gate }
