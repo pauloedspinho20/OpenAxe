@@ -7,6 +7,8 @@
 
 export type Os = 'mac' | 'win' | 'linux'
 export type Artifact = 'desktop' | 'plugin'
+/** What the download picker offers: the desktop systems, and Android (one app, no plugin). */
+export type DownloadTarget = Os | 'android'
 
 export interface ReleaseAsset {
   name: string
@@ -38,6 +40,13 @@ export const OS_LABEL: Readonly<Record<Os, string>> = {
 }
 
 export const OS_ORDER: readonly Os[] = ['mac', 'win', 'linux']
+
+export const TARGET_LABEL: Readonly<Record<DownloadTarget, string>> = {
+  ...OS_LABEL,
+  android: 'Android',
+}
+
+export const TARGET_ORDER: readonly DownloadTarget[] = [...OS_ORDER, 'android']
 
 function parseSemver(tag: string): [number, number, number] | null {
   const m = tag.match(/(\d+)\.(\d+)\.(\d+)/)
@@ -176,4 +185,9 @@ export function detectOs(userAgent: string): Os | null {
   if (ua.includes('mac os') || ua.includes('macintosh')) return 'mac'
   if (ua.includes('linux') || ua.includes('x11')) return 'linux'
   return null
+}
+
+/** Like `detectOs`, but knows Android too; `null` for iPhones, iPads and the unknown. */
+export function detectTarget(userAgent: string): DownloadTarget | null {
+  return /android/i.test(userAgent) ? 'android' : detectOs(userAgent)
 }

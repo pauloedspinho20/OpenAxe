@@ -3,7 +3,6 @@ import type { BlockKind } from '../../engine/blocks/Block'
 import { otherScenesUsing } from '../../presets/scenes'
 import { useGraphStore } from '../../state/graphStore'
 import { useHistoryStore } from '../../state/historyStore'
-import { sceneUi } from '../../state/sceneUi'
 import { blockInstanceLabel } from './blockOptions'
 
 /** Undoes a removal from its message, unless the rig has changed since. */
@@ -24,11 +23,9 @@ export function removeBlockFromPreset(id: string, { offerUndo = false } = {}): v
   const after = useGraphStore.getState().blocks
   const undo = offerUndo && { action: { label: 'Undo', onClick: () => undoRemoval(after) } }
   const label = blockInstanceLabel(block, blocks)
-  const names = !sceneUi.visible
-    ? []
-    : otherScenesUsing({ blocks, scenes, activeScene }, id).map(
-        (i) => scenes[i]!.name || `Scene ${i + 1}`,
-      )
+  const names = otherScenesUsing({ blocks, scenes, activeScene }, id).map(
+    (i) => scenes[i]!.name || `Scene ${i + 1}`,
+  )
   if (names.length === 0) {
     if (undo) toast.info(`Removed ${label}`, undo)
     return
@@ -53,7 +50,7 @@ const PARTS: Partial<Record<BlockKind, readonly string[]>> = {
 export function offerBypassInOtherScenes(id: string, kind: BlockKind): void {
   const { blocks } = useGraphStore.getState()
   const parts = PARTS[kind]
-  if (!parts || !sceneUi.visible) return
+  if (!parts) return
   const hadOne = blocks.some((b) => b.id !== id && PARTS[b.kind]?.some((p) => parts.includes(p)))
   if (!hadOne) return
   const block = blocks.find((b) => b.id === id)

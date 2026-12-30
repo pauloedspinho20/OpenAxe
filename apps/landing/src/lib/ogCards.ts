@@ -56,8 +56,8 @@ const PAGES: Record<string, OgCard> = {
   },
   download: {
     kicker: 'Download',
-    title: 'Desktop app and plugin',
-    description: 'For macOS, Windows and Linux. VST3, CLAP and AU.',
+    title: 'Desktop app, plugin and Android',
+    description: 'For macOS, Windows, Linux and Android. VST3, CLAP and AU.',
     picture: shot('device-mac-rig'),
   },
   features: {

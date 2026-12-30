@@ -29,9 +29,11 @@ const {
   noindex = false,
 } = Astro.props
 
-const canonical = new URL(cleanPath(Astro.url.pathname), Astro.site).href
+// The dev server renders the 404 page at whatever address was asked for.
+const path = Astro.routePattern === '/404' ? '/404' : cleanPath(Astro.url.pathname)
+const canonical = new URL(path, Astro.site).href
 // Every page's card is listed in lib/ogCards.ts; one without a card fails the build.
-const { image, alt: imageAlt } = await ogImageFor(cleanPath(Astro.url.pathname))
+const { image, alt: imageAlt } = await ogImageFor(path)
 const imageUrl = new URL(image, Astro.site).href
 ---
 

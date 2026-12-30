@@ -11,7 +11,6 @@ import { whyNotAdd } from '../../../engine/blocks/onePerRig'
 import { copyToScenesLabel, useCopyToScenes } from '../CopyToScenesDialog/CopyToScenesDialog'
 import { openCatalogForNewBlock } from '../openCatalogForNewBlock'
 import { removeBlockFromPreset } from '../sceneBlockMessages'
-import { sceneUi } from '../../../state/sceneUi'
 import styles from './BlockActionSheet.module.css'
 
 export interface BlockActionSheetProps {
@@ -271,16 +270,14 @@ export function BlockActionSheet({
               onClick={handleBypass}
               fullWidth
             />
-            {sceneUi.visible && (
-              <HardwareButton
-                label={copyToScenesLabel(displayInstance).toUpperCase()}
-                onClick={() => {
-                  onClose()
-                  useCopyToScenes.setState({ blockId })
-                }}
-                fullWidth
-              />
-            )}
+            <HardwareButton
+              label={copyToScenesLabel(displayInstance).toUpperCase()}
+              onClick={() => {
+                onClose()
+                useCopyToScenes.setState({ blockId })
+              }}
+              fullWidth
+            />
             <HardwareButton
               label="REMOVE BLOCK"
               onClick={handleRemove}

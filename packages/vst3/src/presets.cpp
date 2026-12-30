@@ -9,7 +9,7 @@ namespace openaxe_vst3::presets {
 
 namespace {
 
-// Mirrors TS RowEffect helpers in apps/web/src/presets/factoryPresets.ts.
+// One effect in a row, with its starting parameter values.
 struct RowEffect {
   OpenAxeBlockKind kind;
   std::vector<std::pair<const char*, float>> params;  // symbol -> value

@@ -6,7 +6,6 @@ import FinalCta from '../components/home/FinalCta.astro'
 import Hero from '../components/home/Hero.astro'
 import OpenSourcePanel from '../components/home/OpenSourcePanel.astro'
 import PlatformMatrix from '../components/home/PlatformMatrix.astro'
-import RigSection from '../components/home/RigSection.astro'
 import Rooms from '../components/home/Rooms.astro'
 import { LATEST_VERSION } from '../data/releases'
 import { STATS } from '../data/stats'
@@ -22,8 +21,8 @@ const softwareApplication = {
   '@type': 'SoftwareApplication',
   name: 'OpenAxe',
   applicationCategory: 'MusicApplication',
-  operatingSystem: 'Web, Windows, macOS, Linux',
-  description: `Free, open-source guitar and bass rig built on Neural Amp Modeler: amp captures, cab IRs, ${STATS.effects} effects and a guitar synth, plus tabs, theory, a practice player, visuals and capture training. Web app, desktop app and VST3/CLAP/AU plugin.`,
+  operatingSystem: 'Web, Windows, macOS, Linux, Android',
+  description: `Free, open-source guitar and bass rig built on Neural Amp Modeler: amp captures, cab IRs, ${STATS.effects} effects and a guitar synth, plus tabs, theory, a practice player, visuals and capture training. Web app, desktop app, Android app and VST3/CLAP/AU plugin.`,
   url: new URL('/', site).href,
   installUrl: new URL('/download', site).href,
   downloadUrl: new URL('/download', site).href,
@@ -59,7 +58,6 @@ const faqPage = {
   <main id="main">
     <Hero />
     <Rooms />
-    <RigSection />
     <CaptureSteps />
     <PlatformMatrix />
     <OpenSourcePanel />

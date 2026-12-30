@@ -6,6 +6,7 @@ import {
   assetOs,
   checksumsUrl,
   detectOs,
+  detectTarget,
   downloadMatrix,
   formatBytes,
   formatDate,
@@ -147,6 +148,17 @@ describe('detectOs', () => {
     ['Mozilla/5.0 (iPad; CPU OS 17_0 like Mac OS X)', null],
   ])('%s', (ua, os) => {
     expect(detectOs(ua)).toBe(os)
+  })
+})
+
+describe('detectTarget', () => {
+  it.each([
+    ['Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 Mobile', 'android'],
+    ['Mozilla/5.0 (Linux; Android 13; SM-X700) AppleWebKit/537.36', 'android'],
+    ['Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36', 'linux'],
+    ['Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X)', null],
+  ])('%s', (ua, target) => {
+    expect(detectTarget(ua)).toBe(target)
   })
 })
 
