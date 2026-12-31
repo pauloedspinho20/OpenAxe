@@ -7,6 +7,56 @@ All notable changes to OpenAxe are documented here. Format loosely follows
 
 ## [Unreleased]
 
+## [0.28.0] - 2026-12-31
+### Added
+- feat(landing): show the Android download and drop the playable rig (2e9e9d0)
+- feat(visuals): add Fluid Figure scene by Sabo Sugi (218ce6c)
+- feat(ai): design rigs with Qwen3 1.7B (15f4ab4)
+- feat(synth): add P-Synth, a polyphonic synth block (f4ae755)
+- feat(tone3000): open related tones in the app and add a thumbnail fallback (62cdd4d)
+- feat(ai): give each scene its own captures and make rigs repeatable (bca9fc8)
+- feat(presets): start a new preset from an empty grid (dba1d91)
+- feat(visuals): add Koch Bloom, an original snowflake fractal scene (49d5143)
+- feat(ai): use the captures you have before searching TONE3000 (946d76a)
+- feat(rig): move the loudness Match button to Model Details (6beb02c)
+- feat(ui): show loading states across the app (61ce4f7)
+- feat(ai): find and get TONE3000 captures from the AI rig builder (b01eced)
+- feat(landing): make the promo videos with one command (ff4873c)
+- feat(landing): add a 404 page and GitHub backup downloads (08f28f0)
+- feat(visuals): replace Singularity with an original black hole scene (2d4ebd7)
+- feat(ai): redesign the AI rig builder around the grid's blocks (f12925b)
+- feat(presets): let the AI Rig Builder make parallel rigs (1b4f33e)
+- feat(ui): add shared loading states and use them in the AI Rig Builder (f11239c)
+- feat(visuals): play as click and drag, scene search and more options (d52fcc9)
+- feat(presets): add factory block presets to every effect (0e183f3)
+
+### Fixed
+- fix(web): give every block panel one height and one row of controls (f58ecce)
+- fix(landing): serve the 404 page for unknown addresses in dev (cc93b98)
+- fix(web): remove the preset builder only the embedded rig used (a389966)
+- fix(ai): keep rig builder settings and captures in five edge cases (c5ca133)
+- fix(ai): keep other amps out of a rig's pedals (1ae796c)
+- fix(ai): use the amp a request names, and leave out unwanted effects (e776fd2)
+- fix(ai): make plain changes to a rig without the model (71f4702)
+- fix(ai): put the gear of parallel rigs on the right paths (18f15b2)
+- fix(ai): add the effects a request names and the model leaves out (c2d665f)
+- fix(ai): stop the grammar compiler running out of memory (cc85faa)
+- fix(ai): have the model write blocks inside their parallel path (0edceb0)
+- fix(ai): turn effects on in the scenes the request names (330b621)
+- fix(ai): merge amps the model repeats and follow the scenes asked for (feba87a)
+- fix(effects): fit the Tape delay's controls on one row (8991a8b)
+- fix(security): run the CI image as non-root and guard Android setenv (bf57885)
+- fix(audio): order the monitor tap's seqlock on ARM64 (bb041b7)
+- fix(effects): fit the multiband compressor on one row and rename it M-Comp (476027a)
+- fix(presets): remove the non-commercial Qwen 2.5 3B model (#798) (acd5672)
+
+### Changed
+- test(ai): add a benchmark of the AI rig builder's real model (249bcab)
+- test(presets): search only the used slots in the spinner test (a59a26a)
+- docs: shorten the README and move its detail to a developer guide (ca13aa0)
+
+
+
 ## [0.27.0] - 2026-12-29
 ### Added
 - feat(visuals): add Liquid Ink scene by Sabo Sugi (f902376)
