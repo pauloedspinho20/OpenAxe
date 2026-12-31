@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { flushSync } from 'react-dom'
 import type { EdgeInstance } from '../../../state/graphStore'
 import { jackElementId } from '../jackId'
+import { onGlideFrame } from '../glide'
 import styles from './CableLayer.module.css'
 
 interface Point {
@@ -17,8 +19,8 @@ export interface DragPreview {
 export interface CableLayerProps {
   edges: EdgeInstance[]
   /**
-   * Any value that changes when block positions/count change (or a block is
-   * being dragged, so its cables follow) - drives a recompute.
+   * Any value that changes when block positions/count change - drives a recompute.
+   * Cables of a moving block follow it by themselves.
    */
   recomputeKey: unknown
   dragPreview: DragPreview | null
@@ -132,6 +134,9 @@ export function CableLayer({
   useLayoutEffect(() => {
     recompute()
   }, [recompute, recomputeKey])
+
+  // In the same frame as the block, or its cables would trail behind it.
+  useEffect(() => onGlideFrame(() => flushSync(recompute)), [recompute])
 
   useEffect(() => {
     const svg = svgRef.current

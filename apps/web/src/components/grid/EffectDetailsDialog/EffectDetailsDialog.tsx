@@ -32,6 +32,7 @@ import { ParamToggle } from '../../global/ParamToggle/ParamToggle'
 import { ParamMidiMenu } from '../../midi/ParamMidiMenu/ParamMidiMenu'
 import { BLOCK_KIND_LABELS } from '../blockOptions'
 import { BlockMonitorControls } from '../BlockMonitorControls/BlockMonitorControls'
+import { useIsMobile } from '../../../hooks/useViewport'
 import styles from './EffectDetailsDialog.module.css'
 
 interface Props {
@@ -250,7 +251,11 @@ function EffectDetailsDialogBody({
   // The knob armed for MIDI learn glows accent (see HardwareKnob's `highlighted`).
   const learningKey = useMidiStore((s) => s.learning?.actionKey)
 
-  const renderField = (field: ParamFieldSchema, size = 66, mappable = true) => {
+  // The bands belong together, so on a computer all of them fit on the screen.
+  const isMobile = useIsMobile()
+  const fitsScreen = kind === 'multiband-compressor' && !isMobile
+
+  const renderField = (field: ParamFieldSchema, size = fitsScreen ? 48 : 66, mappable = true) => {
     const description =
       field.description ??
       RAW_DESCRIPTION_OVERRIDES[reverbAlgorithm]?.[field.key] ??
@@ -316,7 +321,9 @@ function EffectDetailsDialogBody({
 
   return (
     <>
-      <div className={`${styles.body} ${isSynthKind(kind) ? styles.compact : ''}`}>
+      <div
+        className={`${styles.body} ${isSynthKind(kind) ? styles.compact : ''} ${fitsScreen ? styles.fitsScreen : ''}`}
+      >
         <div data-tour="block-preset-bar">
           <BlockPresetBar kind={kind} blockId={blockId} values={values} />
         </div>
@@ -430,7 +437,9 @@ function EffectDetailsDialogBody({
               <>
                 {schema.length > 0 && (
                   <div className={styles.section} data-tour="effect-details-controls">
-                    <span className={styles.sectionTitle}>Controls</span>
+                    <span className={`${styles.sectionTitle} ${styles.controlsTitle}`}>
+                      Controls
+                    </span>
                     <div className={styles.groups}>
                       {groupFields(schema).map(([g, fields]) => (
                         <div key={g || '_'} className={styles.group}>
@@ -496,8 +505,8 @@ function EffectDetailsDialogBody({
           </>
         )}
 
-        {/* The synths need the height: they close from the header. */}
-        {!isSynthKind(kind) && (
+        {/* These need the height: they close from the header. */}
+        {!isSynthKind(kind) && !fitsScreen && (
           <div className={styles.footer}>
             <HardwareButton label="Close" onClick={onClose} />
           </div>

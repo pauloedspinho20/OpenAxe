@@ -71,6 +71,18 @@
   color: var(--accent);
 }
 
+@media (prefers-reduced-motion: no-preference) {
+  .icon,
+  .label {
+    transition: color 0.22s cubic-bezier(0.2, 0.8, 0.2, 1);
+  }
+}
+
+.dimmed .icon,
+.dimmed .label {
+  color: var(--ink-3);
+}
+
 .headerWithCaptions {
   flex: 1 1 0;
   flex-direction: row;

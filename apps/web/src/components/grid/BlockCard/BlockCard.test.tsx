@@ -93,6 +93,67 @@ describe('BlockCard', () => {
     expect(spy).toHaveBeenCalledWith('b1')
   })
 
+  describe('dropping a mouse drag on another block', () => {
+    // A 1000 x 400 grid, so a cell is 100 wide and the first row's middle is at y = 40.
+    const dragFrom = (
+      a: BlockInstance,
+      b: BlockInstance,
+      to: { x: number; y: number },
+      wait = 250,
+    ) => {
+      useGraphStore.getState().loadGraph([a, b], [], 1, false)
+      const onDragChange = vi.fn()
+      const { container } = render(
+        <div data-grid-bounds>
+          <BlockCard instance={a} rig={null} onDragChange={onDragChange} />
+        </div>,
+      )
+      vi.spyOn(container.firstElementChild!, 'getBoundingClientRect').mockReturnValue(
+        new DOMRect(0, 0, 1000, 400),
+      )
+      const card = screen.getByRole('button', { name: /Reverb block/ })
+      fireEvent.pointerDown(card, { clientX: 50, clientY: 40, button: 0 })
+      fireEvent.pointerMove(card, { clientX: to.x, clientY: to.y })
+      vi.advanceTimersByTime(wait)
+      const shown = onDragChange.mock.lastCall![0]
+      fireEvent.pointerUp(card, { clientX: to.x, clientY: to.y })
+      const cols = useGraphStore.getState().blocks.map((x) => x.col)
+      return { shown, cols }
+    }
+    const a = inst({ id: 'a' })
+    const b = inst({ id: 'b', kind: 'delay', col: 3 })
+
+    beforeEach(() => void vi.useFakeTimers())
+    afterEach(() => {
+      vi.useRealTimers()
+      useGraphStore.getState().loadGraph([], [], 1, false)
+    })
+
+    it('swaps the two', () => {
+      const { shown, cols } = dragFrom(a, b, { x: 350, y: 40 })
+      expect(shown).toMatchObject({ cell: { row: 0, col: 3 }, valid: true })
+      expect(cols).toEqual([3, 0])
+    })
+
+    it('shows nothing until it has stayed there a moment, but can be let go at once', () => {
+      const { shown, cols } = dragFrom(a, b, { x: 350, y: 40 }, 150)
+      expect(shown).toMatchObject({ cell: null, valid: false })
+      expect(cols).toEqual([3, 0])
+    })
+
+    it('goes to a free cell without waiting', () => {
+      const { shown, cols } = dragFrom(a, b, { x: 550, y: 40 }, 0)
+      expect(shown).toMatchObject({ cell: { row: 0, col: 5 }, valid: true })
+      expect(cols).toEqual([5, 3])
+    })
+
+    it('does nothing when let go outside the grid, nearest to the other block', () => {
+      const { shown, cols } = dragFrom(a, b, { x: 350, y: -60 })
+      expect(shown).toMatchObject({ cell: null, valid: false })
+      expect(cols).toEqual([0, 3])
+    })
+  })
+
   it('by touch, holding a card and letting go in place opens its actions', () => {
     vi.useFakeTimers()
     try {

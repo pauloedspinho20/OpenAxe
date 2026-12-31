@@ -1,7 +1,9 @@
-import { useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 
 import type { AudioEngineActions, AudioEngineState } from '@/hooks/useAudioEngine'
-import { useGraphStore } from '../../../state/graphStore'
+import { isGraphLoad, planRelocation, useGraphStore } from '../../../state/graphStore'
+import { isRestoringHistory } from '../../../state/historyStore'
+import { noteMoves } from '../glide'
 import { cardLetter } from '../ChannelSelector/channelText'
 import { useIOStore } from '../../../state/ioStore'
 import { minRequiredChannels } from '../../../state/channelRouting'
@@ -164,6 +166,18 @@ export function GridEditor({
   // Phones: where the cables being edited start, or null.
   const [cableSource, setCableSource] = useState<Jack | null>(null)
   const scrollerRef = useRef<HTMLDivElement>(null)
+  const gridRef = useRef<HTMLDivElement>(null)
+
+  // Every edit that gives a block another cell, undo included, but not another preset:
+  // its blocks can have the same ids, and are not the same ones moving.
+  useEffect(
+    () =>
+      useGraphStore.subscribe((state, prev) => {
+        if (!gridRef.current || (isGraphLoad() && !isRestoringHistory())) return
+        noteMoves(gridRef.current, prev.blocks, state.blocks)
+      }),
+    [],
+  )
 
   const outHasCable = edges.some((e) => e.to.blockId === OUT_RAIL)
 
@@ -300,6 +314,24 @@ export function GridEditor({
     toast.warning('Grid is full', { description: 'Remove a block to make room.' })
   }
 
+  // The card reports every pointer move; only a new cell or state changes what is drawn here.
+  const handleBlockDrag = useCallback(
+    (next: BlockDragInfo | null) =>
+      setBlockDrag((prev) =>
+        prev &&
+        next &&
+        prev.id === next.id &&
+        prev.valid === next.valid &&
+        prev.held === next.held &&
+        prev.overRemove === next.overRemove &&
+        prev.cell?.row === next.cell?.row &&
+        prev.cell?.col === next.cell?.col
+          ? prev
+          : next,
+      ),
+    [],
+  )
+
   const handleSelectBlock = useCallback(() => {
     if (isMobile) setInspectorOpen(true)
   }, [isMobile])
@@ -340,7 +372,7 @@ export function GridEditor({
 
   const multiIn = !isPluginShell && visibleInPorts.length > 1
   const multiOut = !isPluginShell && visibleOutPorts.length > 1
-  const cableRecomputeKey = `${blocksLayoutKey}|${blockDrag?.id ?? ''}|${blockDrag?.offset.x ?? ''},${blockDrag?.offset.y ?? ''}|${isMobile ? 1 : 0}|in:${visibleInPorts.join(',')}|out:${visibleOutPorts.join(',')}`
+  const cableRecomputeKey = `${blocksLayoutKey}|${isMobile ? 1 : 0}|in:${visibleInPorts.join(',')}|out:${visibleOutPorts.join(',')}`
 
   // A phone's one input or output jack is over the column of the block it is wired to.
   const railLane = (rail: 'from' | 'to') => {
@@ -351,6 +383,24 @@ export function GridEditor({
   }
 
   const activeDrag = blockDrag ?? paletteDrag
+  const dragged = blockDrag ? blocks.find((b) => b.id === blockDrag.id) : undefined
+  // The block a drop would swap with, which shows faded in the cell it would go to.
+  const swapWith =
+    blockDrag?.valid && blockDrag.cell
+      ? blocks.find(
+          (b) =>
+            b.id !== blockDrag.id && b.row === blockDrag.cell!.row && b.col === blockDrag.cell!.col,
+        )
+      : undefined
+  // The two are drawn in each other's cells, so with the cables the swap would give them.
+  const swapWithId = swapWith?.id
+  const draggedId = dragged?.id
+  const shownEdges = useMemo(() => {
+    const other = blocks.find((b) => b.id === swapWithId)
+    if (!draggedId || !other) return edges
+    const plan = planRelocation({ blocks, edges }, draggedId, other.row, other.col)
+    return plan.ok ? plan.edges : edges
+  }, [blocks, edges, draggedId, swapWithId])
   // A block can go while its cables are being edited (undo, another preset).
   const cabling =
     isPhone &&
@@ -381,9 +431,10 @@ export function GridEditor({
         >
           {block ? (
             <BlockCard
+              key={block.id}
               instance={block}
               rig={rig}
-              onDragChange={setBlockDrag}
+              onDragChange={handleBlockDrag}
               armedJackId={pendingJackId}
               onOpenMenu={setActionSheetBlockId}
               onSelectBlock={handleSelectBlock}
@@ -398,13 +449,11 @@ export function GridEditor({
                   : undefined
               }
               onCableTap={handleCableTap}
-              dropState={
-                isDragTarget && blockDrag?.held && blockDrag.id !== block.id
-                  ? blockDrag.valid
-                    ? 'valid'
-                    : 'invalid'
-                  : undefined
+              refusesDrop={
+                isDragTarget && !!blockDrag && blockDrag.id !== block.id && !blockDrag.valid
               }
+              yieldRow={block === swapWith ? dragged?.row : undefined}
+              yieldCol={block === swapWith ? dragged?.col : undefined}
             />
           ) : (
             <button
@@ -530,7 +579,7 @@ export function GridEditor({
       >
         <div className={styles.boardInner} {...{ [CABLE_ROOT_ATTR]: '' }}>
           <CableLayer
-            edges={edges}
+            edges={shownEdges}
             recomputeKey={cableRecomputeKey}
             dragPreview={dragPreview}
             pendingConnection={
@@ -653,6 +702,7 @@ export function GridEditor({
           </div>
 
           <div
+            ref={gridRef}
             className={styles.grid}
             data-grid-bounds
             data-tour="signal-grid"

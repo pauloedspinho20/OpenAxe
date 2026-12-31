@@ -22,6 +22,17 @@ describe('Panel', () => {
     expect(container.querySelector(`.${styles.header}`)).not.toBeInTheDocument()
   })
 
+  it('can show its icon and label as switched off', () => {
+    const { container, rerender } = render(<Panel label="Amp">content</Panel>)
+    expect(container.querySelector(`.${styles.dimmed}`)).not.toBeInTheDocument()
+    rerender(
+      <Panel label="Amp" dimmed>
+        content
+      </Panel>,
+    )
+    expect(container.querySelector(`.${styles.dimmed}`)).toContainElement(screen.getByText('Amp'))
+  })
+
   it('renders a header with the label when given', () => {
     render(
       <Panel label="Amp">

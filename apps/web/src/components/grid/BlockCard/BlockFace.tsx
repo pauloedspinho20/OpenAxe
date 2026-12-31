@@ -36,6 +36,8 @@ export interface BlockFaceProps extends Omit<ComponentPropsWithRef<'div'>, 'titl
   /** The phone grid's flat card: icon and name on the left, the on/off light on the right. */
   compact?: boolean
   dragged?: boolean
+  /** Making way for a block held over it. */
+  yielding?: boolean
   dimmed?: boolean
   /** Whether something can be dropped or connected here. */
   outline?: 'valid' | 'invalid' | undefined
@@ -64,6 +66,7 @@ export function BlockFace({
   selected = false,
   compact = false,
   dragged = false,
+  yielding = false,
   dimmed = false,
   outline,
   armedJackId,
@@ -86,6 +89,7 @@ export function BlockFace({
     outline === 'invalid' ? styles.outlineInvalid : '',
     dimmed ? styles.dimmed : '',
     dragged ? styles.dragged : '',
+    yielding ? styles.yielding : '',
     preview ? styles.preview : '',
   ]
     .filter(Boolean)

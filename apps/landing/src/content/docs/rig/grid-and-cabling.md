@@ -49,6 +49,7 @@ For bass, split the signal after **IN** into a clean compressed path and a drive
 ## Move and remove
 
 - **Move**: drag a block to an empty cell. Its cables must still run left to right. With the keyboard, the arrow keys move the focused block.
+- **Swap**: drop a block on another one and the two trade places. Hold it there a moment and it snaps to the cell and the other block shows faded where it would go. Each takes over the other's cables and keeps its own settings. Blocks with different jacks, such as a **Mixer** and an effect, may not be able to swap; the target turns red.
 - **On a touch screen**: hold a block until it lifts, then drag it. Drop it on a free cell, or on another block to swap the two. If its cables are in the way, it leaves its place in the chain and joins at the new one. On a phone, drop it on **Drop here to remove** at the bottom to remove it.
 - **Remove**: right-click the block (or press its **⋯** button; on a phone, hold it and let go) and choose **Remove block**. The blocks around it are joined back together.
 - **Change block type** in the same menu swaps a block for another kind and keeps its cables where it can.

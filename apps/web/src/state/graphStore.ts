@@ -395,6 +395,11 @@ function createBlock(
   return { block, scenes }
 }
 
+let loadingGraph = false
+
+/** To a store listener: whether this change is a whole graph coming in, not an edit to this one. */
+export const isGraphLoad = (): boolean => loadingGraph
+
 /**
  * Plain, serializable graph state: blocks placed on the grid and the cables
  * between them. Runs the same connection rules as the live GraphRig (see
@@ -752,15 +757,20 @@ export const useGraphStore = create<GraphState>()((set, get) => ({
     // repaired, so every caller (presets, scenes, undo snapshots) gets it.
     const normalized = normalizeRelays(blocks)
     const scenes = saved?.scenes ?? createScenes(normalized)
-    set({
-      blocks: normalized,
-      edges,
-      masterLevel,
-      masterMuted,
-      scenes,
-      activeScene: saved?.activeScene ?? 0,
-      hasChannels: saved?.hasChannels ?? false,
-    })
+    loadingGraph = true
+    try {
+      set({
+        blocks: normalized,
+        edges,
+        masterLevel,
+        masterMuted,
+        scenes,
+        activeScene: saved?.activeScene ?? 0,
+        hasChannels: saved?.hasChannels ?? false,
+      })
+    } finally {
+      loadingGraph = false
+    }
     // Reconcile no longer bumps on param-only passes, but a loaded graph can
     // reuse live block ids while their models/IRs changed underneath.
     useEngineVersion.getState().bump()

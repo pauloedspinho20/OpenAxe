@@ -10,6 +10,8 @@ export interface PanelProps {
   url?: string | undefined
   labelUrl?: string | undefined
   corner?: ReactNode | undefined
+  /** Grey icon and label, for a unit that is switched off. */
+  dimmed?: boolean | undefined
   children: ReactNode
   className?: string | undefined
 }
@@ -23,6 +25,7 @@ export function Panel({
   labelUrl,
   url,
   corner,
+  dimmed = false,
   children,
   className,
 }: PanelProps) {
@@ -30,7 +33,7 @@ export function Panel({
     <section className={`${styles.panel} ${className ?? ''}`}>
       {(icon || label || subtitle || sublabel || corner) && (
         <div
-          className={`${styles.header} ${icon ? styles.headerWithIcon : ''} ${subtitle || sublabel ? styles.headerWithCaptions : ''}`}
+          className={`${styles.header} ${icon ? styles.headerWithIcon : ''} ${subtitle || sublabel ? styles.headerWithCaptions : ''} ${dimmed ? styles.dimmed : ''}`}
         >
           <div className={`${styles.labelContainer} ${icon ? styles.labelContainerWithIcon : ''}`}>
             {icon && (

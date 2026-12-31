@@ -125,3 +125,65 @@
   display: flex;
   justify-content: flex-end;
 }
+
+/*
+ * The multiband compressor on a computer: every control at once, without scrolling. The
+ * plot takes the height the rest leaves, down to where it can still be used.
+ */
+.fitsScreen {
+  --spectrum-height: clamp(110px, calc(100svh - 584px), 320px);
+
+  /* The dialog is as wide as its content, which would otherwise shrink to the smaller knobs. */
+  width: min(1400px, 100vw - 82px);
+  max-width: 100%;
+  gap: var(--sp-3);
+}
+
+.fitsScreen .section {
+  gap: var(--sp-2);
+}
+
+.fitsScreen .sectionTitle {
+  padding-bottom: var(--sp-1);
+}
+
+/* The cards name themselves. */
+.fitsScreen .controlsTitle {
+  display: none;
+}
+
+/* Low, Mid and High in one row; what they share and the meters in the next. */
+.fitsScreen .groups {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--sp-2);
+}
+
+.fitsScreen .group {
+  padding: var(--sp-2);
+}
+
+.fitsScreen .group:nth-child(4) {
+  grid-column: span 2;
+}
+
+.fitsScreen .group:last-child {
+  align-items: center;
+}
+
+.fitsScreen .fields {
+  flex-wrap: nowrap;
+  justify-content: space-evenly;
+  gap: 0;
+}
+
+.fitsScreen .fieldCard {
+  min-width: 0;
+}
+
+/* A small window: the same row of knobs, drawn smaller so the labels stay apart. */
+@media (max-width: 1150px) {
+  .fitsScreen .fields {
+    zoom: 0.84;
+  }
+}
