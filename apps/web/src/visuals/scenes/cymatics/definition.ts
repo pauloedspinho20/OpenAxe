@@ -321,7 +321,7 @@ const modulations: readonly Modulation[] = [
   mod('glow-vol', 'glow', 'volume', 0.15),
   mod('bright-sustain', 'brightness', 'sustain', 0.1),
   // Attacks knock the grains loose; they resettle on the lines.
-  mod('shake-onset', 'shake', 'onset', 0.35, 'expo'),
+  mod('shake-onset', 'shake', 'onset', 0.35, 'ease'),
   // Pitch: the note picks the hue (the pattern itself follows pitch in the scene).
   mod('hue-note', 'hueShift', 'pitchClass', 1, 'linear', 0.05),
   // Timbre.
@@ -336,6 +336,8 @@ export const cymatics: SceneDefinition = {
   name: 'Cymatics',
   description:
     'Sand on a vibrating Chladni plate: grains gather on the nodal lines of the note you play.',
+  kind: 'nature',
+  audioGesture: 'sway',
   credit: {
     author: 'Sidmaz666',
     url: 'https://github.com/Sidmaz666/cymatics-labs',

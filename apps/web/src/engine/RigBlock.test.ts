@@ -192,6 +192,17 @@ describe('RigBlock synth config (#595)', () => {
     expect(worklet.setParam).toHaveBeenCalledTimes(1)
   })
 
+  it("uses the P-Synth's own fields", () => {
+    const worklet = makeWorklet()
+    const synth = new RigBlock(worklet as unknown as RigWorkletNode, 'p1', 'poly-synth')
+    synth.setParams({ source: 'midi', oscAShape: 'all', cutoff: 800 })
+    expect(worklet.setSynthConfig.mock.calls).toEqual([
+      ['p1', 12, 0],
+      ['p1', 2, 7],
+    ])
+    expect(worklet.setParam).toHaveBeenCalledWith('p1', 'cutoff', 800)
+  })
+
   it('drops an unknown config value rather than sending a wrong code', () => {
     const worklet = makeWorklet()
     const synth = new RigBlock(worklet as unknown as RigWorkletNode, 's1', 'synth')

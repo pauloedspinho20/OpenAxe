@@ -3,26 +3,26 @@ title: Synth
 description: A three-oscillator monophonic synth block you play from your guitar or bass, from a MIDI keyboard, or both.
 ---
 
-The **Synth** block is a monophonic analog-style synth on the grid: three oscillators, a mixer, a 24 dB ladder filter and two envelopes. It follows the pitch of whatever you play into it, so your guitar or bass can play synth bass, leads and pads. It can also be played from a MIDI keyboard.
+The **Synth** block is a monophonic analog-style synth on the grid: three oscillators, a mixer, a 24 dB ladder filter and two envelopes. It follows the pitch of whatever you play into it, so your guitar or bass can play synth bass, leads and pads. It can also be played from a MIDI keyboard. For chords, see the [P-Synth](/docs/p-synth) block.
 
-![The Synth block's console: pitch tracking, oscillators, mixer, ladder filter, contours and output](../../assets/screenshots/feature-synth.webp)
+![The Synth block's console: note source, voice, oscillators, ladder filter, contours, modulation and output](../../assets/screenshots/feature-synth.webp)
 
 ## Add it and open the console
 
 Add a **Synth** block to the grid like any other block, select it, and press **Effect Details** in its inspector to open the whole console.
 
-The console reads left to right like the signal:
+The console fits one screen, in three rows that read left to right like the signal:
 
-| Section            | What it does                                                                                                                                                                    |
-| ------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **Pitch Tracking** | What plays the synth (**Play From**), your **Instrument**, how **Pitch** is followed, and **Sensitivity**. Shows the note it hears, cents, Hz, confidence and a **Gate** light. |
-| **Play**           | **Octave**, **Trigger** (legato or every note), **Loudness**, **Glide** and **Velocity**. **MIDI Input** sets the channel, **Key Priority** and **Bend Range**.                 |
-| **Oscillators**    | Three oscillators, each with a range (Lo, 32' to 2') and a wave (triangle, shark, saw, square, wide and narrow pulse). Oscillator 3 can be a low-frequency oscillator.          |
-| **Mixer**          | The level of each oscillator, **External** (your dry instrument) and **Noise** (white or pink).                                                                                 |
-| **Filter**         | The 24 dB ladder: **Cutoff**, **Emphasis** (resonance), **Contour** amount, keyboard tracking and drive.                                                                        |
-| **Contours**       | Attack, decay and sustain for the filter and for loudness, and a **Release** switch.                                                                                            |
-| **Modulation**     | Oscillator 3 or noise to pitch and filter, with **LFO Rate** and **Mod Amount**.                                                                                                |
-| **Output**         | **Blend** (dry instrument to synth), **Level**, and meters.                                                                                                                     |
+| Section           | What it does                                                                                                                                                                                             |
+| ----------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Note Source**   | What plays the synth (**Play From**) and the MIDI **Channel**, your **Instrument**, how **Pitch** is followed, and **Sensitivity**. Shows the note it hears, cents, Hz, confidence and a **Gate** light. |
+| **Voice**         | **Octave**, key **Priority**, **Trigger** (legato or every note), **Glide**, **Velocity** and pitch **Bend** range.                                                                                      |
+| **Osc 1, 2, 3**   | Each has a **Range** (Lo, 32' to 2'), a **Wave** (triangle, shark, saw, square, wide and narrow pulse) and a **Level**. Oscillator 3 can be a low-frequency oscillator.                                  |
+| **Noise & Input** | **Noise** (white or pink), **Input** (your dry instrument, through the filter) and **Character** (drive and drift).                                                                                      |
+| **Filter**        | The 24 dB ladder: **Cutoff**, **Emphasis** (resonance), **Contour** amount and how far it follows the **Keys**.                                                                                          |
+| **Contours**      | Attack, decay and sustain for the filter and for the volume, and a **Release** switch.                                                                                                                   |
+| **Modulation**    | Oscillator 3 or noise to pitch and filter, with **Amount** and **LFO Rate**. **Osc 3 Keys** off holds oscillator 3 at one pitch.                                                                         |
+| **Output**        | **Volume follows** (the contour or your playing), **Blend** (dry instrument to synth), **Level**, bypass and meters.                                                                                     |
 
 ## Choose what plays it
 
@@ -44,12 +44,12 @@ The synth plays one note at a time, from the pitch it detects. Technique makes a
 6. **Pick a Pitch mode:** **Snap to notes** for keyboard-like lines, **Follow bends** to snap at the start and then follow bends and vibrato, **Free** for fretless glides.
 
 :::note[Bass and timing]
-Low notes take longer to recognise: a detector has to hear about one full wave, which is 24 ms for a bass low E. Blend in some dry bass with **Blend** (try the **Sub Octave Blend** patch), or some **External** in the mixer, so your attack is heard straight away.
+Low notes take longer to recognise: a detector has to hear about one full wave, which is 24 ms for a bass low E. Blend in some dry bass with **Blend** (try the **Sub Octave Blend** patch), or some **Input** under **Noise & Input**, so your attack is heard straight away.
 :::
 
 ### Chords through the filter
 
-To run full chords through the ladder filter, turn all three oscillators and the noise down, turn **External** up, set **Play From** to **MIDI** and **Loudness** to **Your playing**. Your guitar then goes straight through the filter with no tracking. The **Ladder Auto-Wah (EXT)** and **Ladder LFO Wah (EXT)** patches are set up this way.
+To run full chords through the ladder filter, turn all three oscillators and the noise down, turn **Input** up, set **Play From** to **MIDI** and **Volume follows** to **Your playing**. Your guitar then goes straight through the filter with no tracking. The **Ladder Auto-Wah (EXT)** and **Ladder LFO Wah (EXT)** patches are set up this way.
 
 ## Factory patches
 
@@ -70,6 +70,6 @@ Save your own with the block's preset menu: see [Presets & scenes](/docs/presets
 - **Browser and desktop app**: connect a keyboard and turn on MIDI (see [MIDI control](/docs/control/midi)). Set the device's **Routing** to **Synth only** if it should play notes without triggering mappings.
 - **Plugin**: send MIDI from your DAW to OpenAxe's track. See [Load it in your DAW](/docs/getting-started/plugin#load-it-in-your-daw).
 
-Velocity, pitch bend (up to 12 semitones, set by **Bend Range**), the mod wheel, expression (CC 11) and sustain (CC 64) are all followed. If a note hangs, press **All Notes Off** in **Settings → MIDI**.
+Velocity, pitch bend (up to 12 semitones, set by **Bend**), the mod wheel, expression (CC 11) and sustain (CC 64) are all followed. If a note hangs, press **All Notes Off** in **Settings → MIDI**.
 
 The camera can play expression too: see [Camera control](/docs/control/camera#gestures).

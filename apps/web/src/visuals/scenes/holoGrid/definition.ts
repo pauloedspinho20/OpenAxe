@@ -429,8 +429,8 @@ const modulations: readonly Modulation[] = [
   mod('rot-sustain', 'rotSpeed', 'sustain', 0.05),
   mod('holospeed-sustain', 'holoSpeed', 'sustain', 0.1),
   // Attacks: pulse wave jumps forward, glow flashes; new notes spin the grid.
-  mod('pulse-onset', 'pulseKick', 'onset', 0.4, 'expo'),
-  mod('glow-onset', 'glowStrength', 'onset', 0.25, 'expo'),
+  mod('pulse-onset', 'pulseKick', 'onset', 0.16, 'ease'),
+  mod('glow-onset', 'glowStrength', 'onset', 0.25, 'ease'),
   mod('spin-note', 'spinKick', 'noteChange', 0.2),
   // Pitch: note -> palette, register -> scale, expression -> shape/optics.
   mod('hue-note', 'hueShift', 'pitchClass', 1, 'linear', 0.05),
@@ -451,6 +451,8 @@ export const holoGrid: SceneDefinition = {
   id: 'holo-grid',
   name: 'Holographic Cube Grid',
   description: 'A grid of pulsing glass cubes with thin-film iridescence, ray-marched per pixel.',
+  kind: 'glass',
+  audioGesture: 'turn',
   credit: {
     author: 'Sabo Sugi',
     url: 'https://codepen.io/sabosugi/pen/01a120f3-c9f5-7904-9d75-ee36031762a3',

@@ -344,7 +344,8 @@ class HoloFish implements SceneInstance {
   }
 
   pointer(e: ScenePointerEvent) {
-    if (e.type !== 'up') this.hover.move(e.x, e.y)
+    if (e.type === 'leave') this.hover.leave()
+    else if (e.type !== 'up') this.hover.move(e.x, e.y)
   }
 
   dispose() {

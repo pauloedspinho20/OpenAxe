@@ -3,7 +3,7 @@
  * (Plasma) from React Three Fiber to a plain three.js scene (see
  * ./definition.ts for credit).
  *
- *   ./filaments.ts (the original CPU simulation, unchanged) lays out every
+ *   ./filaments.ts (the original CPU simulation) lays out every
  *   filament as camera-facing strips each frame  ->  drawn twice from one
  *   buffer (white-hot line + wide gas halo)  ->  splashes and end-on dots  ->
  *   electrode  ->  glass (reflections, splashes, hand flare, rim, prints,
@@ -21,7 +21,8 @@
  *   two instances never share state. Helpers are plain JS builders (no
  *   `setLayout`), since several materials read the same uniforms
  *   (docs/known-issues.md).
- * - Contacts: slot 0 is the audio "touch", slot 1 the mouse.
+ * - Contacts: slot 0 is the audio "touch" and 1 its second finger; the rest
+ *   are the mouse or up to three fingers.
  */
 import * as THREE from 'three/webgpu'
 import {
@@ -97,7 +98,8 @@ const GASES = {
 type Gas = keyof typeof GASES
 
 const AUDIO = 0
-const MOUSE = 1
+const AUDIO_SECOND = 1
+const POINTERS = [2, 3, 4] as const
 const TARGET = new THREE.Vector3(0, -0.04, 0)
 const WORLD_UP = new THREE.Vector3(0, 1, 0)
 
@@ -115,6 +117,8 @@ function makeGlow() {
     exposure: uniform(1),
     mirror: uniform(0.8),
     aura: uniform(1),
+    tint: uniform(new THREE.Color(1, 1, 1)),
+    tintAmount: uniform(0),
   }
 }
 type Glow = ReturnType<typeof makeGlow>
@@ -475,6 +479,10 @@ function buildGlass(plasma: Plasma, g: Glow) {
             haze.mul(g.gas).mul(g.power.mul(0.8).add(g.surge.mul(0.2))),
           ),
         )
+
+        // Coloured glass: tints its own light and shows most where it is seen edge-on.
+        const edgeOn = pow(float(1).sub(cosine), 2).mul(0.22).add(chord.mul(0.025))
+        light = mix(light, light.mul(g.tint).mul(1.3).add(g.tint.mul(edgeOn)), g.tintAmount)
       }
       return vec4(light, 1)
     })()
@@ -650,16 +658,13 @@ class PlasmaGlobe implements SceneInstance {
   private yaw = 0
   private dragPitch = 0
   private readonly lens = { pixel: 0.001, focus: 4, defocus: 0.03 }
-  private readonly pointerState = {
-    id: -1,
-    mode: 'none' as 'none' | 'touch' | 'orbit',
-    x: 0,
-    y: 0,
-  }
+  /** The contact each pressing finger holds, by pointer id. */
+  private readonly touches = new Map<number, number>()
+  private readonly orbit = { id: null as number | null, x: 0, y: 0 }
   private readonly ndc = new THREE.Vector2()
   private readonly raycaster = new THREE.Raycaster()
   private readonly hit = new THREE.Vector3()
-  private readonly audioAt = new THREE.Vector3(0, 0, 1)
+  private readonly audioAt = [new THREE.Vector3(0, 0, 1), new THREE.Vector3(0, 0, 1)] as const
   private readonly audioTarget = new THREE.Vector3()
   private readonly basisRight = new THREE.Vector3()
   private readonly basisUp = new THREE.Vector3()
@@ -753,42 +758,50 @@ class PlasmaGlobe implements SceneInstance {
   }
 
   pointer(ev: ScenePointerEvent) {
-    const ps = this.pointerState
-    const c = this.plasma.contacts[MOUSE]!
+    const orbit = this.orbit
+    const slot = this.touches.get(ev.id)
     if (ev.type === 'down') {
-      if (ps.mode !== 'none') return
-      ps.id = ev.id
-      ps.x = ev.x
-      ps.y = ev.y
+      if (slot !== undefined || orbit.id !== null) return
       const at = this.glassUnder(ev.x, ev.y)
       if (at) {
-        ps.mode = 'touch'
+        const used = new Set(this.touches.values())
+        const free = POINTERS.find((k) => !used.has(k))
+        if (free === undefined) return
+        this.touches.set(ev.id, free)
+        const c = this.plasma.contacts[free]!
         c.at.copy(at)
         c.pull = 1
         c.want = 1
         c.live = true
-      } else ps.mode = 'orbit'
+      } else if (this.touches.size === 0) {
+        orbit.id = ev.id
+        orbit.x = ev.x
+        orbit.y = ev.y
+      }
       return
     }
-    if (ev.id !== ps.id) return
-    if (ev.type === 'move') {
-      if (ps.mode === 'touch') {
+    if (slot !== undefined) {
+      const c = this.plasma.contacts[slot]!
+      if (ev.type === 'move') {
         const at = this.glassUnder(ev.x, ev.y)
         if (at) c.at.copy(at)
-      } else if (ps.mode === 'orbit') {
-        const h = Math.max(this.canvas.clientHeight, 1)
-        this.yaw -= ((ev.x - ps.x) / h) * Math.PI
-        this.dragPitch = THREE.MathUtils.clamp(this.dragPitch + ((ev.y - ps.y) / h) * 2, -1.2, 1.2)
-      }
-      ps.x = ev.x
-      ps.y = ev.y
-    } else {
-      if (ps.mode === 'touch') {
+      } else {
         c.want = 0
         c.live = false
+        this.touches.delete(ev.id)
       }
-      ps.mode = 'none'
-      ps.id = -1
+    } else if (ev.id === orbit.id) {
+      if (ev.type === 'move') {
+        const h = Math.max(this.canvas.clientHeight, 1)
+        this.yaw -= ((ev.x - orbit.x) / h) * Math.PI
+        this.dragPitch = THREE.MathUtils.clamp(
+          this.dragPitch + ((ev.y - orbit.y) / h) * 2,
+          -1.2,
+          1.2,
+        )
+        orbit.x = ev.x
+        orbit.y = ev.y
+      } else orbit.id = null
     }
   }
 
@@ -822,9 +835,24 @@ class PlasmaGlobe implements SceneInstance {
    * to the rim (1). Kept off dead-centre, where a bolt would be seen end-on.
    */
   private updateAudioTouch(p: Readonly<ParamValues>, dt: number) {
-    const c = this.plasma.contacts[AUDIO]!
     const touch = num(p.touch, 0)
-    const theta = num(p.touchAngle, 0) * Math.PI * 2
+    const angle = num(p.touchAngle, 0)
+    const second = num(p.secondTouch, 0)
+    this.press(AUDIO, touch, angle, p, dt)
+    // The second finger presses only along with the first.
+    this.press(AUDIO_SECOND, touch > 0.1 ? second : 0, angle + num(p.secondAngle, 0.5), p, dt)
+  }
+
+  private press(
+    slot: typeof AUDIO | typeof AUDIO_SECOND,
+    touch: number,
+    angle: number,
+    p: Readonly<ParamValues>,
+    dt: number,
+  ) {
+    const c = this.plasma.contacts[slot]!
+    const at = this.audioAt[slot]
+    const theta = angle * Math.PI * 2
     const reach = THREE.MathUtils.clamp(num(p.touchReach, 0.7), 0, 1)
     const beta = (0.15 + reach * 0.8) * (Math.PI / 2)
     const cam = this.camera
@@ -838,9 +866,9 @@ class PlasmaGlobe implements SceneInstance {
       .addScaledVector(up, Math.cos(theta) * s)
       .normalize()
     // Slides over the glass rather than jumping, so a new note swings the bolt over.
-    this.audioAt.lerp(this.audioTarget, 1 - Math.exp(-dt * 10)).normalize()
+    at.lerp(this.audioTarget, 1 - Math.exp(-dt * 10)).normalize()
     const on = touch > 0.1
-    c.at.copy(this.audioAt)
+    c.at.copy(at)
     c.pull = 1
     c.want = on ? Math.min(1, touch) : 0
     c.live = on
@@ -848,7 +876,16 @@ class PlasmaGlobe implements SceneInstance {
 
   private sync(p: Readonly<ParamValues>, dt: number, snap = false) {
     const g = this.glow
-    const gas = GASES[(String(p.gas) in GASES ? String(p.gas) : 'classic') as Gas]
+    const gas =
+      p.gas === 'custom'
+        ? {
+            inner: String(p.boltColor ?? '#38e8b0'),
+            outer: String(p.tipColor ?? '#ffe14a'),
+            core: String(p.coreColor ?? '#f4fff8'),
+          }
+        : GASES[(String(p.gas) in GASES ? String(p.gas) : 'classic') as Gas]
+    ;(g.tint.value as THREE.Color).set(String(p.glassTint ?? '#4aa8ff'))
+    g.tintAmount.value = num(p.glassTintAmount, 0)
     const hue = num(p.hueShift, 0)
     const k = snap ? 1 : 1 - Math.exp(-dt * 4)
     for (const key of ['inner', 'outer', 'core'] as const) {
@@ -876,7 +913,7 @@ class PlasmaGlobe implements SceneInstance {
     this.sync(p, frame.dt)
     if (dt > 0) {
       const storm = num(p.storm, 0.2)
-      this.plasma.step(dt, storm, this.camera.position, this.lens)
+      this.plasma.step(dt, storm, this.camera.position, this.lens, num(p.bolts, 1))
       const totals = this.plasma.totals
       const g = this.glow
       g.power.value +=

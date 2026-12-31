@@ -3,7 +3,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { BlockAssets } from '../../../engine/BlockAssets'
 import type { PresetRig } from '../../../presets/types'
 import { useGraphStore } from '../../../state/graphStore'
-import { sceneUi } from '../../../state/sceneUi'
 import { CopyToScenesDialog } from '../CopyToScenesDialog/CopyToScenesDialog'
 import { ChannelSelector } from './ChannelSelector'
 import { cardLetter, scenesText } from './channelText'
@@ -27,7 +26,6 @@ beforeEach(() => {
 })
 afterEach(() => {
   cleanup()
-  sceneUi.visible = true
 })
 
 const context = {} as AudioContext
@@ -114,15 +112,12 @@ describe('ChannelSelector', () => {
     expect(store().scenes[3]!.blocks[id]!.channel).toBe(0)
   })
 
-  it('keeps the old label on a block without channels, and is gone where there are no scenes', () => {
+  it('keeps the old label on a block without channels', () => {
     store().loadGraph([], [], 1, false)
     id = store().addBlock('amp', 0, 0)
-    const { container, unmount } = show('letters')
+    const { container } = show('letters')
     expect(container).toHaveTextContent('All scenes')
     expect(screen.queryByRole('button')).toBeNull()
-    unmount()
-    sceneUi.visible = false
-    expect(show('letters').container).toBeEmptyDOMElement()
   })
 
   it('writes scenes as a player counts them, and a letter only when there is a choice', () => {

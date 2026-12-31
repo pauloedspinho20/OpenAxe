@@ -1,28 +1,37 @@
 /**
- * Pick an OS and an artifact, get the files. Server-rendered for macOS so the
+ * Pick a system and an artifact, get the files. Android has one app and no
+ * plugin, so it skips the artifact choice. Server-rendered for macOS so the
  * links work without JS; on load it switches to the visitor's OS, or the one in
  * `?os=` (the hero's "Download for " button sets it).
  */
 import { ButtonGroup, HardwareButton } from '@openaxe/ui'
 import { useState, useSyncExternalStore } from 'react'
 import {
-  OS_LABEL,
-  OS_ORDER,
-  detectOs,
+  TARGET_LABEL,
+  TARGET_ORDER,
+  detectTarget,
   type Artifact,
+  type Download,
   type DownloadMatrix,
-  type Os,
+  type DownloadTarget,
 } from '../lib/releases'
 import { BrandIcon } from '../components/brand/BrandIcon'
 import type { BrandId } from '../data/brands'
 import styles from './DownloadPicker.module.css'
 
-const OS_BRAND: Readonly<Record<Os, BrandId>> = { mac: 'apple', win: 'windows', linux: 'linux' }
+const TARGET_BRAND: Readonly<Record<DownloadTarget, BrandId>> = {
+  mac: 'apple',
+  win: 'windows',
+  linux: 'linux',
+  android: 'android',
+}
 
 export interface DownloadPickerProps {
   version: string
   date: string
   matrix: DownloadMatrix
+  /** The Android app; null when this release has none. */
+  apk: Download | null
   checksumsUrl: string
   releaseUrl: string
   /** Where to look for builds this release doesn't have. */
@@ -34,8 +43,8 @@ const ARTIFACT_LABEL: Readonly<Record<Artifact, string>> = {
   plugin: 'Plugin',
 }
 
-function isOs(value: string | null): value is Os {
-  return value === 'mac' || value === 'win' || value === 'linux'
+function isTarget(value: string | undefined): value is DownloadTarget {
+  return TARGET_ORDER.some((target) => target === value)
 }
 
 /** Nothing here changes while the page is open. */
@@ -50,7 +59,7 @@ function browserChoice(): string {
   const params = new URLSearchParams(window.location.search)
   return [
     params.get('os') ?? '',
-    detectOs(navigator.userAgent) ?? '',
+    detectTarget(navigator.userAgent) ?? '',
     params.get('artifact') ?? '',
   ].join('|')
 }
@@ -59,6 +68,7 @@ export default function DownloadPicker({
   version,
   date,
   matrix,
+  apk,
   checksumsUrl,
   releaseUrl,
   allReleasesHref,
@@ -68,40 +78,44 @@ export default function DownloadPicker({
     browserChoice,
     () => '||',
   ).split('|')
-  const detected = isOs(agentOs) ? agentOs : null
+  const detected = isTarget(agentOs) ? agentOs : null
   // The visitor's pick wins; until then, the query, then their OS.
-  const [chosenOs, setOs] = useState<Os | null>(null)
-  const os: Os = chosenOs ?? (isOs(queryOs) ? queryOs : (detected ?? 'mac'))
+  const [chosenOs, setOs] = useState<DownloadTarget | null>(null)
+  const os: DownloadTarget = chosenOs ?? (isTarget(queryOs) ? queryOs : (detected ?? 'mac'))
   const [chosenArtifact, setArtifact] = useState<Artifact | null>(null)
   const artifact: Artifact = chosenArtifact ?? (queryArtifact === 'plugin' ? 'plugin' : 'desktop')
 
-  const files = matrix[os][artifact]
+  const files = os === 'android' ? (apk ? [apk] : []) : matrix[os][artifact]
+  const wanted = os === 'android' ? 'app' : ARTIFACT_LABEL[artifact].toLowerCase()
 
   return (
     <div className={styles.picker}>
       <div className={styles.controls}>
-        <ButtonGroup<Os>
+        <ButtonGroup<DownloadTarget>
           label="Operating system"
+          className={styles.systems}
           mode="radiogroup"
           value={os}
           onChange={setOs}
-          items={OS_ORDER.map((value) => ({
+          items={TARGET_ORDER.map((value) => ({
             value,
-            label: OS_LABEL[value],
-            icon: <BrandIcon id={OS_BRAND[value]} size={16} />,
+            label: TARGET_LABEL[value],
+            icon: <BrandIcon id={TARGET_BRAND[value]} size={16} />,
             badge: value === detected ? 'yours' : undefined,
           }))}
         />
-        <ButtonGroup<Artifact>
-          label="What to download"
-          mode="radiogroup"
-          value={artifact}
-          onChange={setArtifact}
-          items={(['desktop', 'plugin'] as const).map((value) => ({
-            value,
-            label: ARTIFACT_LABEL[value],
-          }))}
-        />
+        {os !== 'android' && (
+          <ButtonGroup<Artifact>
+            label="What to download"
+            mode="radiogroup"
+            value={artifact}
+            onChange={setArtifact}
+            items={(['desktop', 'plugin'] as const).map((value) => ({
+              value,
+              label: ARTIFACT_LABEL[value],
+            }))}
+          />
+        )}
       </div>
 
       <div className={styles.files} aria-live="polite">
@@ -111,11 +125,20 @@ export default function DownloadPicker({
               <li key={file.name} className={styles.file}>
                 <span className={styles.meta}>
                   <span className={styles.what}>
-                    <BrandIcon id={OS_BRAND[os]} size={16} /> {OS_LABEL[os]} · {file.description}
+                    <BrandIcon id={TARGET_BRAND[os]} size={16} /> {TARGET_LABEL[os]} ·{' '}
+                    {file.description}
                   </span>
                   <span className={styles.detail}>
                     {file.name} · {file.size}
                   </span>
+                  {file.mirror && (
+                    <span className={styles.detail}>
+                      Not downloading?{' '}
+                      <a href={file.mirror} download>
+                        Get it from GitHub
+                      </a>
+                    </span>
+                  )}
                 </span>
                 <HardwareButton
                   label={`Download ${file.format}`}
@@ -128,8 +151,8 @@ export default function DownloadPicker({
           </ul>
         ) : (
           <p className={styles.empty}>
-            There's no {ARTIFACT_LABEL[artifact].toLowerCase()} for {OS_LABEL[os]} in v{version}.
-            Check <a href={allReleasesHref}>older releases</a>, or use the web app in the meantime.
+            There's no {wanted} for {TARGET_LABEL[os]} in v{version}. Check{' '}
+            <a href={allReleasesHref}>older releases</a>, or use the web app in the meantime.
           </p>
         )}
       </div>

@@ -5,6 +5,10 @@
   min-width: 0;
 }
 
+.compact {
+  gap: var(--sp-2);
+}
+
 .section {
   display: flex;
   flex-direction: column;

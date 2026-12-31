@@ -20,7 +20,8 @@ const page = {
   '@context': 'https://schema.org',
   '@type': 'CollectionPage',
   name: 'OpenAxe downloads',
-  description: 'Desktop app and VST3/CLAP/AU plugin downloads for macOS, Windows and Linux.',
+  description:
+    'Desktop app and VST3/CLAP/AU plugin downloads for macOS, Windows and Linux, and the Android app.',
   url: new URL('/download', site).href,
   isPartOf: { '@type': 'WebSite', name: 'OpenAxe', url: new URL('/', site).href },
 }
@@ -38,7 +39,7 @@ const apk = LATEST ? androidApk(LATEST) : null
 
 <Base
   title="Download OpenAxe — Desktop App & VST3/CLAP/AU Plugin"
-  description="Download the free OpenAxe desktop app and VST3, CLAP and AU plugin for macOS, Windows and Linux, or play in your browser with nothing to install."
+  description="Download the free OpenAxe desktop app and VST3, CLAP and AU plugin for macOS, Windows and Linux, the Android app, or play in your browser."
   jsonLd={[page]}
   renderBlockingId="download-head"
 >
@@ -48,8 +49,8 @@ const apk = LATEST ? androidApk(LATEST) : null
         <span class="kicker">Download</span>
         <h1>Get OpenAxe</h1>
         <p>
-          The desktop app and the plugin for macOS, Windows and Linux. Nothing to install? The web
-          app runs the same engine in your browser.
+          The desktop app and the plugin for macOS, Windows and Linux, and the app for Android.
+          Nothing to install? The web app runs the same engine in your browser.
         </p>
         <div class="actions">
           <HardwareButton label="Play in your browser" href={WEB_APP_URL} variant="accent" />
@@ -62,6 +63,7 @@ const apk = LATEST ? androidApk(LATEST) : null
           version={versionOf(LATEST)}
           date={formatDate(LATEST.published_at)}
           matrix={downloadMatrix(LATEST)}
+          apk={apk}
           checksumsUrl={checksumsUrl(LATEST)}
           releaseUrl={LATEST.html_url}
           allReleasesHref="#all-releases"
@@ -104,17 +106,12 @@ const apk = LATEST ? androidApk(LATEST) : null
             </p>
           </Callout>
           {apk && (
-            <Callout title="Android">
+            <Callout title="Android: installing the app">
               <p>
-                <a href={apk.url} download>
-                  Download the Android app
-                </a>{' '}
-                ({apk.format}, {apk.size}). It is an early version for Android 10 and newer.
+                Open the <code>.apk</code> on your phone, and allow your browser to install apps
+                when Android asks. It is an early version for Android 10 and newer.
               </p>
-              <p>
-                Open the file on your phone, and allow your browser to install apps when Android
-                asks. For an update, download the new file and install it over the old one.
-              </p>
+              <p>For an update, download the new file and install it over the old one.</p>
             </Callout>
           )}
           <Callout variant="tip" title="Check a download">
@@ -157,7 +154,7 @@ const apk = LATEST ? androidApk(LATEST) : null
                   )}
                   <p class="links">
                     <a href={release.checksums}>Checksums</a> ·{' '}
-                    <a href={release.url}>Release notes</a>
+                    <a href={release.url}>Release notes and GitHub downloads</a>
                   </p>
                 </div>
               </details>

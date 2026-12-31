@@ -108,6 +108,8 @@ export const liquidInk: SceneDefinition = {
   name: 'Liquid Ink',
   description:
     'Marbled liquid paint with swelling pools, blooming cells and metallic glitter that flows with your playing.',
+  kind: 'fluid',
+  audioGesture: 'stir',
   credit: {
     author: 'Sabo Sugi',
     url: 'https://codepen.io/editor/sabosugi/pen/01a2bdb0-5f9f-7ee9-8df5-5f1b6994c6d5',
@@ -122,7 +124,7 @@ export const liquidInk: SceneDefinition = {
     route('swirl-low', 'swirl', 'bandLow', 0.3, 'ease', 0.03, 0.25),
     route('plumes-sustain', 'plumes', 'sustain', 0.3, 'ease', 0.08, 0.45),
     // Attacks flash the metallic glitter; highs speed up flake twinkling.
-    route('glitter-onset', 'glitterBrightness', 'onset', 0.35, 'expo', 0, 0.2),
+    route('glitter-onset', 'glitterBrightness', 'onset', 0.35, 'ease', 0, 0.2),
     route('twinkle-high', 'twinkle', 'bandHigh', 0.35, 'ease', 0.02, 0.2),
     // Tone shapes wet highlights and iridescent drift.
     route('gloss-bright', 'gloss', 'brightness', 0.25, 'ease', 0.05, 0.3),

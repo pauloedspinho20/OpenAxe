@@ -1,4 +1,5 @@
 import { getParamSchema } from '../effects/paramSchema'
+import { tempoDrivenKey } from '../effects/tempoSync'
 import type { BlockKind, EffectParams } from '../engine/blocks/Block'
 import { isRelayKind } from '../engine/blocks/relays'
 
@@ -71,11 +72,15 @@ export function captureBlockPresetParams(
 /**
  * Compares two parameter maps across all schema fields of `kind` with float
  * tolerance so float32 / taper rounding never triggers a false dirty state.
+ * A time or rate locked to the tempo is skipped: the BPM sets it, not the user.
  */
 export function blockParamsEqual(kind: BlockKind, a: EffectParams, b: EffectParams): boolean {
   // Each side falls back to its own defaults: a reverb's depend on its algorithm.
   const schemaB = getParamSchema(kind, b)
+  const drivenA = tempoDrivenKey(kind, a)
+  const driven = drivenA === tempoDrivenKey(kind, b) ? drivenA : null
   for (const [i, field] of getParamSchema(kind, a).entries()) {
+    if (field.key === driven) continue
     const defaultB = schemaB[i]?.defaultValue ?? field.defaultValue
     if (field.control === 'select') {
       const va = typeof a[field.key] === 'string' ? a[field.key] : field.defaultValue

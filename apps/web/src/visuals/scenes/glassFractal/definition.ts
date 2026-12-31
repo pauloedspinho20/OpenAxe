@@ -86,6 +86,8 @@ export const glassFractal: SceneDefinition = {
   id: 'glass-fractal',
   name: 'Glass Cube Fractal',
   description: 'A holographic glass cube, crossed within itself, that breathes with your playing.',
+  kind: 'fractal',
+  audioGesture: 'turn',
   credit: {
     author: 'Sabo Sugi',
     url: 'https://codepen.io/editor/sabosugi/pen/01a11cb7-5e99-7876-974d-26861eb12756',
@@ -98,7 +100,7 @@ export const glassFractal: SceneDefinition = {
     route('morph-vol', 'morphAmount', 'volume', 0.3, 'ease', 0.03, 0.25),
     route('size-vol', 'objSize', 'volume', 0.05, 'ease', 0.03, 0.25),
     // Attacks light the edges.
-    route('glow-onset', 'glowStrength', 'onset', 0.35, 'expo', 0, 0.2),
+    route('glow-onset', 'glowStrength', 'onset', 0.35, 'ease', 0, 0.2),
     // Held notes turn it; vibrato moves the bands.
     route('rot-sustain', 'rotSpeed', 'sustain', 0.1, 'ease', 0.1, 0.5),
     route('holo-vib', 'holoSpeed', 'vibrato', 0.4, 'linear', 0.05, 0.3),

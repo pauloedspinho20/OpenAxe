@@ -21,13 +21,13 @@ On a phone, the grid turns on its side so the signal runs top to bottom. The inp
 
 ## Blocks
 
-![The block palette shelf grouped by Neural Amp Modeler, Core, and Effects](../../../assets/screenshots/rig-palette.webp)
+![The block palette shelf grouped by Neural Amp Modeler, Core, Synthesizers, and Effects](../../../assets/screenshots/rig-palette.webp)
 
 The block shelf groups what you can place:
 
 - **Neural Amp Modeler**: **Pedal**, **Amp**, **Amp/Cab**, **Cab** and **Outboard**. These load captures of real gear: `.nam` models, and impulse responses for cabs. See [Amps & cabs](/docs/amps-and-cabs).
 - **Core**: **Mixer**, **Send**, **Return** and **EQ**.
-- **Effects**: **Synth**, **Looper**, **Delay**, **Reverb**, **Gate**, **Comp**, **Multi Comp**, **Chorus**, **Flanger**, **Phaser**, **Tremolo**, **Filter**, **Pitch** and **Rotary**. See [Effects](/docs/effects), [Synth](/docs/synth) and [Looper](/docs/looper).
+- **Effects**: **Synth**, **Looper**, **Delay**, **Reverb**, **Gate**, **Comp**, **M-Comp**, **Chorus**, **Flanger**, **Phaser**, **Tremolo**, **Filter**, **Pitch** and **Rotary**. See [Effects](/docs/effects), [Synth](/docs/synth) and [Looper](/docs/looper).
 
 ## A first rig
 

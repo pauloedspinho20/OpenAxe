@@ -51,6 +51,7 @@
     "test:e2e": "turbo run test:e2e",
     "ci:local": "node scripts/ci-local.mjs",
     "ci:local:linux": "bash docker/ci-linux/run-linux-ci.sh",
+    "promo": "pnpm --filter @openaxe/landing promo",
     "storybook": "storybook dev -p 6006",
     "build-storybook": "storybook build",
     "prepare": "husky"

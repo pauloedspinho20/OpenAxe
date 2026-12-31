@@ -56,15 +56,18 @@ export function SynthPanel({ active, blockId, rig }: Props) {
 
   return (
     <div className={styles.readout} role="status" aria-label="Pitch tracking">
-      <div className={styles.note} aria-label="Tracked note">
-        {note ? (
-          <>
-            {note.name}
-            <span className={styles.octave}>{note.octave}</span>
-          </>
-        ) : (
-          '—'
-        )}
+      <div className={styles.heard}>
+        <div className={styles.note} aria-label="Tracked note">
+          {note ? (
+            <>
+              {note.name}
+              <span className={styles.octave}>{note.octave}</span>
+            </>
+          ) : (
+            '—'
+          )}
+        </div>
+        <Led on={tracking?.gate ?? false} label="Gate" />
       </div>
       <dl className={styles.stats}>
         <div>
@@ -80,7 +83,6 @@ export function SynthPanel({ active, blockId, rig }: Props) {
           <dd>{note ? `${confidence}%` : '—'}</dd>
         </div>
       </dl>
-      <Led on={tracking?.gate ?? false} label="Gate" />
     </div>
   )
 }

@@ -343,7 +343,9 @@ describe('components/SettingsDialog', () => {
       connect()
       let finish: (v: Awaited<ReturnType<typeof downloadFactoryPack>>) => void = () => {}
       vi.mocked(downloadFactoryPack).mockImplementation((onProgress) => {
-        onProgress?.({ done: 2, total: 9 } as Parameters<NonNullable<typeof onProgress>>[0])
+        onProgress?.({ done: 2, total: 9, name: 'Deluxe' } as Parameters<
+          NonNullable<typeof onProgress>
+        >[0])
         return new Promise((resolve) => (finish = resolve))
       })
       const { rerender, onClose, onPowerOff, onPowerOn } = renderDialog()
@@ -365,7 +367,11 @@ describe('components/SettingsDialog', () => {
 
       rerender(<SettingsDialog {...props} open={false} />)
       rerender(<SettingsDialog {...props} open />)
-      expect(screen.getByRole('button', { name: 'Downloading 2/9' })).toBeDisabled()
+      expect(screen.getByText('Downloading Deluxe, 2 of 9 files done')).toBeInTheDocument()
+      const running = screen.getByRole('button', { name: 'Download Factory Pack' })
+      expect(running).toHaveAttribute('aria-busy', 'true')
+      fireEvent.click(running)
+      expect(downloadFactoryPack).toHaveBeenCalledTimes(1)
 
       await act(async () => {
         finish({ downloaded: 9, skipped: 0, failed: [], placedPresets: 3 })

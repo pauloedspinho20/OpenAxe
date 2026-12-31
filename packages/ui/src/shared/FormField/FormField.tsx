@@ -1,4 +1,4 @@
-import { forwardRef, useId, type InputHTMLAttributes } from 'react'
+import { forwardRef, useId, type ComponentPropsWithRef, type InputHTMLAttributes } from 'react'
 import { Select, type SelectProps } from '../Select/Select'
 import styles from './FormField.module.css'
 
@@ -32,3 +32,28 @@ export const InputField = forwardRef<HTMLInputElement, InputFieldProps>(function
     </label>
   )
 })
+
+export interface TextAreaFieldProps extends ComponentPropsWithRef<'textarea'> {
+  /** Visible label rendered above the text. Omit it only with an aria-label. */
+  label?: string | undefined
+}
+
+/** A few lines of text, resizable in height. */
+export function TextAreaField({ label, id, className, ...props }: TextAreaFieldProps) {
+  const autoId = useId()
+  const fieldId = id ?? autoId
+  const area = (
+    <textarea
+      {...props}
+      id={fieldId}
+      className={`${styles.input} ${styles.textarea} ${className ?? ''}`}
+    />
+  )
+  if (!label) return area
+  return (
+    <label className={styles.field} htmlFor={fieldId}>
+      <span className={styles.label}>{label}</span>
+      {area}
+    </label>
+  )
+}

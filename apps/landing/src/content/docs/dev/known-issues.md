@@ -635,3 +635,19 @@ remove_shared_mem`, then `Trace/breakpoint trap`) as soon as GTK draws.
   and run `openaxe_capture_analyze` (`packages/core/src/capture_align.cpp`) to
   estimate exact sub-sample latency/polarity via normalized cross-correlation
   with the built-in calibration chirps before training.
+
+## WebLLM (`@mlc-ai/web-llm` 0.2.89, AI Rig Builder)
+
+### JSON schemas fill the grammar compiler's memory
+
+- **Symptom:** `GrammarMatcherInitError: Failed to initialize the grammar matcher
+for response format json_object: Aborted()`, and then every request fails until
+  the model is loaded again.
+- **Cause:** WebLLM compiles a schema with up to 16 spaces allowed between any two
+  parts, and a rule state for each character of a `maxLength`. A rig schema took
+  about 20 s and 700 MB. The compiler keeps every schema it has seen, so the third
+  different one went past its memory. Nothing in the API clears or configures it.
+- **Workaround:** `apps/web/src/ai/jsonGrammar.ts` writes the grammar itself, for
+  compact JSON with text limited in words, and passes it as
+  `response_format: { type: 'grammar' }`. That takes about 1.5 s and 16 MB, and
+  nine in a row stay under 25 MB. Don't go back to `json_object` with a schema.

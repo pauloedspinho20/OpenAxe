@@ -462,8 +462,9 @@ export function StudyActions({
       )}
       <HardwareButton
         variant="accent"
-        label={busy ? 'Creating' : (generateLabel ?? (existing ? 'Open in tabs' : 'Study in tabs'))}
-        disabled={busy || !plan}
+        label={generateLabel ?? (existing ? 'Open in tabs' : 'Study in tabs')}
+        loading={busy}
+        disabled={!plan}
         title={
           keys
             ? 'Write this as a score, open it in the Tabs view to play, loop and practise'

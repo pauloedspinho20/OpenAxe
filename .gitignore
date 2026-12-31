@@ -41,6 +41,9 @@ playwright-report/
 blob-report/
 playwright/.cache/
 
+# AI rig benchmark results (apps/web/scripts/ai-rig-benchmark.mjs)
+apps/web/bench-results/
+
 # Test coverage
 coverage/
 
@@ -70,6 +73,9 @@ apps/desktop/packaging/openaxe.iconset
 # In CI these are GitHub Actions secrets; this file is only for running
 # scripts/release-local.sh by hand. See docs/ci-github-actions.md.
 .env
+
+# Promo videos and their recordings (pnpm promo)
+apps/landing/promo/
 
 # Manual release staging (release-local.sh)
 dist-release/

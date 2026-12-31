@@ -16,6 +16,7 @@ import {
   Loop,
   atan,
   clamp,
+  cos,
   exp,
   float,
   length,
@@ -35,13 +36,22 @@ import {
   vec4,
 } from 'three/tsl'
 
-import type { ParamValues, SceneContext, SceneFrame, SceneInstance } from '../../types'
+import { DragOffset } from '../../engine/dragOffset'
+import type {
+  ParamValues,
+  SceneContext,
+  SceneFrame,
+  SceneInstance,
+  ScenePointerEvent,
+} from '../../types'
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 // TSL node types are too dynamic for useful static typing here.
 type N = any
 
 const TAU = Math.PI * 2
+/** Radians the view turns per canvas height dragged. */
+const LOOK_PER_HEIGHT = 1.2
 
 const num = (v: unknown, fallback: number) =>
   typeof v === 'number' && Number.isFinite(v) ? v : fallback
@@ -52,6 +62,17 @@ function hexToRgb(hex: string): [number, number, number] {
   if (!m) return [0, 0, 0]
   const v = parseInt(m[1]!, 16)
   return [((v >> 16) & 255) / 255, ((v >> 8) & 255) / 255, (v & 255) / 255]
+}
+
+type Rgb = readonly [number, number, number]
+
+/** Where each channel sits in the spectral cycle, and how strong it is. */
+const PALETTES: Record<string, { phase: Rgb; tint: Rgb }> = {
+  spectral: { phase: [0.9, 2.8, 5.2], tint: [1, 1, 1] },
+  aurora: { phase: [4.6, 1.2, 2.4], tint: [0.45, 1.5, 0.8] },
+  ember: { phase: [1, 1.7, 3], tint: [2, 0.7, 0.12] },
+  neon: { phase: [0.6, 4.2, 2.4], tint: [1.7, 0.35, 1] },
+  mono: { phase: [1, 1, 1], tint: [1, 1, 1] },
 }
 
 function buildMaterial(traceSteps: number, foldSteps: number) {
@@ -74,6 +95,9 @@ function buildMaterial(traceSteps: number, foldSteps: number) {
     lightColor: uniform(new THREE.Vector3(0.567, 0.533, 1)),
     lightIntensity: uniform(3),
     outputScale: uniform(1000),
+    width: uniform(1),
+    twist: uniform(0),
+    look: uniform(new THREE.Matrix3()),
   }
   const mirrorPhase = vec3(0.063, 0.212, 1.046)
 
@@ -115,16 +139,25 @@ function buildMaterial(traceSteps: number, foldSteps: number) {
     // TSL's screenCoordinate is top-left on both backends; flip to bottom-left.
     const px = screenCoordinate.x
     const py = screenSize.y.sub(screenCoordinate.y)
-    const ray = normalize(
-      vec3(1, px.mul(2), py.mul(2)).sub(vec3(screenSize.y, screenSize.x, screenSize.y)),
-    )
+    // Forward is -x, right is +y and up is +z.
+    const ray = u.look
+      .mul(
+        normalize(
+          vec3(1, px.mul(2), py.mul(2)).sub(vec3(screenSize.y, screenSize.x, screenSize.y)),
+        ),
+      )
+      .toVar()
 
     const light = vec3(0).toVar()
     const depth = float(u.startDepth).toVar()
     Loop(traceSteps, () => {
-      const sample = transformSample(ray.mul(depth))
-      const dist = evaluateField(sample).toVar()
-      depth.addAssign(dist.mul(u.traceFactor))
+      // Twist winds y and z around the flight; width scales the space it samples.
+      const at = ray.mul(depth).div(u.width).toVar()
+      const c = cos(u.twist.mul(at.x))
+      const s = sin(u.twist.mul(at.x))
+      const wound = vec3(at.x, at.y.mul(c).sub(at.z.mul(s)), at.y.mul(s).add(at.z.mul(c)))
+      const dist = evaluateField(transformSample(wound)).toVar()
+      depth.addAssign(dist.mul(u.traceFactor).mul(u.width))
       const fade = smoothstep(u.fadeNear, u.fadeFar, depth)
       const spectral = exp(sin(depth.add(u.spectralPhase)))
       light.addAssign(
@@ -151,6 +184,7 @@ function buildMaterial(traceSteps: number, foldSteps: number) {
 
 class QuantumCore implements SceneInstance {
   private readonly renderer: THREE.WebGPURenderer
+  private readonly drag: DragOffset
   private readonly scene = new THREE.Scene()
   private readonly camera = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1)
   private readonly geometry: THREE.BufferGeometry
@@ -158,9 +192,12 @@ class QuantumCore implements SceneInstance {
   private readonly u: ReturnType<typeof buildMaterial>['u']
   private travelT = 0
   private mirrorT = 0
+  private readonly turn = new THREE.Matrix4()
+  private readonly pitch = new THREE.Matrix4()
 
   constructor(ctx: SceneContext) {
     this.renderer = ctx.renderer
+    this.drag = new DragOffset(ctx.canvas)
     const trace = Math.min(128, Math.max(1, Math.round(num(ctx.params.traceSteps, 54))))
     const fold = Math.min(8, Math.max(0, Math.round(num(ctx.params.foldSteps, 3))))
     const built = buildMaterial(trace, fold)
@@ -202,11 +239,22 @@ class QuantumCore implements SceneInstance {
     u.angularPeriod.value = num(p.angularPeriod, 0.628)
     u.lightIntensity.value = num(p.lightIntensity, 3)
     u.outputScale.value = num(p.outputScale, 1000)
+    u.width.value = num(p.tunnelWidth, 1)
+    u.twist.value = num(p.twist, 0)
 
     const h = num(p.hueShift, 0) * TAU
-    ;(u.spectralPhase.value as THREE.Vector3).set(0.9 + h, 2.8 + h, 5.2 + h)
+    const { phase, tint } = PALETTES[String(p.palette)] ?? PALETTES.spectral!
+    ;(u.spectralPhase.value as THREE.Vector3).set(phase[0] + h, phase[1] + h, phase[2] + h)
     const [r, g, b] = hexToRgb(String(p.lightColor ?? '#8188ff'))
-    ;(u.lightColor.value as THREE.Vector3).set(r, g, b)
+    ;(u.lightColor.value as THREE.Vector3).set(r * tint[0], g * tint[1], b * tint[2])
+  }
+
+  pointer(e: ScenePointerEvent) {
+    this.drag.pointer(e)
+  }
+
+  action(key: string) {
+    if (key === 'resetView') this.drag.reset()
   }
 
   update(frame: SceneFrame) {
@@ -214,6 +262,12 @@ class QuantumCore implements SceneInstance {
     const t = p.paused === true ? 0 : frame.dt * num(p.timeScale, 1)
     this.travelT += t * num(p.travelRate, 0.26)
     this.mirrorT += t * num(p.mirrorSpeed, 0.07)
+    this.drag.update(frame.dt, {
+      sensitivity: num(p.dragSensitivity, 1) * LOOK_PER_HEIGHT,
+      limitY: 1.2,
+    })
+    this.turn.makeRotationZ(this.drag.x).multiply(this.pitch.makeRotationY(-this.drag.y))
+    ;(this.u.look.value as THREE.Matrix3).setFromMatrix4(this.turn)
     this.sync(p)
     this.renderer.render(this.scene, this.camera)
   }

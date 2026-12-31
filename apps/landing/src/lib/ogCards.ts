@@ -56,8 +56,8 @@ const PAGES: Record<string, OgCard> = {
   },
   download: {
     kicker: 'Download',
-    title: 'Desktop app and plugin',
-    description: 'For macOS, Windows and Linux. VST3, CLAP and AU.',
+    title: 'Desktop app, plugin and Android',
+    description: 'For macOS, Windows, Linux and Android. VST3, CLAP and AU.',
     picture: shot('device-mac-rig'),
   },
   features: {
@@ -97,6 +97,11 @@ const PAGES: Record<string, OgCard> = {
     title: 'Writing about OpenAxe?',
     description: 'Logos, colours, screenshots and device pictures.',
     picture: shot('device-trio'),
+  },
+  404: {
+    kicker: 'Page not found',
+    title: 'No signal here',
+    description: 'This page moved or never existed.',
   },
   accessibility: {
     kicker: 'Accessibility',

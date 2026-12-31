@@ -9,7 +9,7 @@ import {
   readDataBundleFromFile,
   type DataBundle,
 } from '../../../../settings/dataBundle'
-import { HardwareButton, HardwareSwitch } from '@openaxe/ui'
+import { HardwareButton, HardwareSwitch, Spinner } from '@openaxe/ui'
 import { AI_MODEL_OPTIONS } from '../../../../ai/backend'
 import { useAiRigStore } from '../../../../ai/aiStore'
 import { PanelMessages } from './PanelMessages'
@@ -41,6 +41,8 @@ export function StoragePanel({ cacheVersion }: { cacheVersion: number }) {
   const aiCachedByTier = useAiRigStore((s) => s.cachedByTier)
   const refreshAiCacheStatus = useAiRigStore((s) => s.refreshCacheStatus)
   const deleteCachedAiModel = useAiRigStore((s) => s.deleteCachedModel)
+  const retiredAiModels = useAiRigStore((s) => s.retiredModelsCached)
+  const deleteRetiredAiModels = useAiRigStore((s) => s.deleteRetiredModels)
   const [dataStatus, setDataStatus] = useState<string | null>(null)
   const [dataError, setDataError] = useState<string | null>(null)
   const [importPreview, setImportPreview] = useState<DataBundle | null>(null)
@@ -60,6 +62,7 @@ export function StoragePanel({ cacheVersion }: { cacheVersion: number }) {
   }, [cacheVersion, refreshAiCacheStatus])
 
   const cachedAiTiers = AI_MODEL_OPTIONS.filter((opt) => aiCachedByTier[opt.tier])
+  const cachedAiModels = [...cachedAiTiers, ...retiredAiModels]
 
   const handleClearAiCache = async () => {
     setBusy('ai-cache')
@@ -69,6 +72,7 @@ export function StoragePanel({ cacheVersion }: { cacheVersion: number }) {
       for (const opt of cachedAiTiers) {
         await deleteCachedAiModel(opt.tier)
       }
+      await deleteRetiredAiModels()
       setAiCacheStatus('Local AI model cache cleared.')
     } catch (err) {
       setAiCacheError(errorText(err))
@@ -110,12 +114,15 @@ export function StoragePanel({ cacheVersion }: { cacheVersion: number }) {
   }
 
   const handlePickImportFile = async (file: File) => {
+    setBusy('import')
     setDataStatus(null)
     setDataError(null)
     try {
       setImportPreview(await readDataBundleFromFile(file))
     } catch (err) {
       setDataError(errorText(err))
+    } finally {
+      setBusy(null)
     }
   }
 
@@ -150,13 +157,16 @@ export function StoragePanel({ cacheVersion }: { cacheVersion: number }) {
         <span className={`label ${styles.sectionLabel}`}>Model/IR Cache</span>
         <div className={styles.row}>
           <p className={styles.sectionHint}>
-            {cacheStats
-              ? `${cacheStats.count} file(s), ${formatBytes(cacheStats.bytes)} cached locally.`
-              : 'Loading'}
+            {cacheStats ? (
+              `${cacheStats.count} file(s), ${formatBytes(cacheStats.bytes)} cached locally.`
+            ) : (
+              <Spinner size="small" label="Counting cached files" />
+            )}
           </p>
           <HardwareButton
             label="Clear Cache"
-            disabled={busy === 'cache' || !cacheStats?.count}
+            loading={busy === 'cache'}
+            disabled={!cacheStats?.count}
             onClick={() => void handleClearCache()}
             title="Removes downloaded model/IR files - your library list and presets are unaffected, but re-loading them will re-download"
           />
@@ -168,13 +178,14 @@ export function StoragePanel({ cacheVersion }: { cacheVersion: number }) {
         <span className={`label ${styles.sectionLabel}`}>Local AI Model Cache</span>
         <div className={styles.row}>
           <p className={styles.sectionHint}>
-            {cachedAiTiers.length > 0
-              ? `Cached: ${cachedAiTiers.map((m) => `${m.label} (${m.sizeLabel})`).join(', ')}.`
+            {cachedAiModels.length > 0
+              ? `Cached: ${cachedAiModels.map((m) => `${m.label} (${m.sizeLabel})`).join(', ')}.`
               : 'No local AI rig builder models cached.'}
           </p>
           <HardwareButton
             label="Clear AI Cache"
-            disabled={busy === 'ai-cache' || cachedAiTiers.length === 0}
+            loading={busy === 'ai-cache'}
+            disabled={cachedAiModels.length === 0}
             onClick={() => void handleClearAiCache()}
             title="Removes cached WebGPU AI model weights from browser storage"
           />
@@ -196,18 +207,17 @@ export function StoragePanel({ cacheVersion }: { cacheVersion: number }) {
             <>
               <HardwareButton
                 label="Export"
-                disabled={busy === 'export'}
+                loading={busy === 'export'}
                 onClick={() => void handleExport()}
               />
               <HardwareButton
                 label="Import"
-                disabled={busy === 'import'}
+                loading={busy === 'import'}
                 onClick={() => fileInputRef.current?.click()}
               />
               <HardwareButton
                 label="Delete"
                 variant="danger"
-                disabled={busy === 'delete'}
                 onClick={() => setDeleteConfirming(true)}
               />
               <input
@@ -239,10 +249,14 @@ export function StoragePanel({ cacheVersion }: { cacheVersion: number }) {
               <HardwareButton
                 label="Yes, Import & Replace Everything"
                 variant="danger"
-                disabled={busy === 'import'}
+                loading={busy === 'import'}
                 onClick={() => void handleConfirmImport()}
               />
-              <HardwareButton label="Cancel" onClick={() => setImportPreview(null)} />
+              <HardwareButton
+                label="Cancel"
+                disabled={busy === 'import'}
+                onClick={() => setImportPreview(null)}
+              />
             </div>
           </div>
         )}
@@ -263,10 +277,14 @@ export function StoragePanel({ cacheVersion }: { cacheVersion: number }) {
               <HardwareButton
                 label="Yes, Delete Everything"
                 variant="danger"
-                disabled={busy === 'delete'}
+                loading={busy === 'delete'}
                 onClick={() => void handleConfirmDelete()}
               />
-              <HardwareButton label="Cancel" onClick={() => setDeleteConfirming(false)} />
+              <HardwareButton
+                label="Cancel"
+                disabled={busy === 'delete'}
+                onClick={() => setDeleteConfirming(false)}
+              />
             </div>
           </div>
         )}

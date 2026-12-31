@@ -529,8 +529,8 @@ const modulations: readonly Modulation[] = [
   mod('intensity-sustain', 'intensity', 'sustain', 0.2, 'ease', 0.1, 0.5),
   mod('intensity-low', 'intensity', 'bandLow', 0.18, 'ease', 0.02, 0.25),
   // Pick attacks and new notes throw bursts of sparks and flare the flames.
-  mod('burst-onset', 'burst', 'onset', 1, 'expo', 0, 0.12),
-  mod('burst-note', 'burst', 'noteChange', 0.55, 'expo', 0, 0.12),
+  mod('burst-onset', 'burst', 'onset', 1, 'ease', 0, 0.12),
+  mod('burst-note', 'burst', 'noteChange', 0.55, 'ease', 0, 0.12),
   // Highs lift more sparks; grit whips up curl turbulence and eddies.
   mod('sparks-high', 'sparkRate', 'bandHigh', 0.3, 'ease', 0.02, 0.3),
   mod('turb-grit', 'turbulence', 'grit', 0.35, 'ease', 0.05, 0.3),
@@ -548,6 +548,8 @@ export const proceduralFire: SceneDefinition = {
   name: 'Procedural Fire',
   description:
     'Physically simulated 3D WebGPU campfire with glowing coals, volumetric blackbody flames and rising sparks driven by your playing.',
+  kind: 'nature',
+  audioGesture: 'sway',
   credit: {
     author: 'Leon Lin (Leonxlnx)',
     url: 'https://github.com/Leonxlnx/procedural-fire',

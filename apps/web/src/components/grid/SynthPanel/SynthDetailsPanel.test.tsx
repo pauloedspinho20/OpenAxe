@@ -10,7 +10,7 @@ describe('SynthDetailsPanel (#596)', () => {
     cleanup()
   })
 
-  it('renders every Synth control organized across signal-flow sections with hardware switches for 2-state params', () => {
+  it('renders every Synth control in signal-flow sections with hardware switches for 2-state params', () => {
     const schema = getParamSchema('synth')
     const values = defaultBlockParams('synth')
     const setParam = vi.fn()
@@ -31,12 +31,14 @@ describe('SynthDetailsPanel (#596)', () => {
       />,
     )
 
-    // Semantic section headings across the 3-tier signal-flow console:
+    // Semantic section headings of the console:
     for (const heading of [
-      'Pitch Tracking',
-      'Play',
-      'Oscillators',
-      'Mixer',
+      'Note Source',
+      'Voice',
+      'Osc 1',
+      'Osc 2',
+      'Osc 3',
+      'Noise & Input',
       'Filter',
       'Contours',
       'Modulation',
@@ -45,8 +47,10 @@ describe('SynthDetailsPanel (#596)', () => {
       expect(screen.getByRole('heading', { name: heading })).toBeTruthy()
     }
 
-    // All 16 config selects render as accessible comboboxes:
-    expect(screen.getAllByRole('combobox')).toHaveLength(16)
+    // 15 config selects render as comboboxes, and Osc 3 Keys (off/on) as a switch:
+    expect(screen.getAllByRole('combobox')).toHaveLength(15)
+    fireEvent.click(screen.getByRole('switch', { name: 'Osc 3 Keys' }))
+    expect(setParam).toHaveBeenLastCalledWith('osc3KeyTrack', 'off')
 
     // 28 continuous/multi-detent knobs render as sliders, and the 3 binary
     // switches (Release, To Pitch, To Filter) render as rocker switches:

@@ -119,10 +119,10 @@ export class GlslStage {
     if (this.owned.delete(resource)) resource.dispose()
   }
 
-  /** Draws a fullscreen material into a target, or the stage itself for null. */
-  pass(material: THREE.Material, target: THREE.WebGLRenderTarget | null) {
+  /** Draws a fullscreen material into a target (one `layer` of a 3D one), or the stage itself for null. */
+  pass(material: THREE.Material, target: THREE.WebGLRenderTarget | null, layer = 0) {
     this.passMesh.material = material
-    this.gl.setRenderTarget(target)
+    this.gl.setRenderTarget(target, layer)
     this.gl.render(this.passScene, this.camera)
   }
 
@@ -229,7 +229,7 @@ export class HoverPointer {
   y = 0
   inside = false
   private readonly canvas: HTMLCanvasElement
-  private readonly leave = () => {
+  readonly leave = () => {
     this.inside = false
   }
 

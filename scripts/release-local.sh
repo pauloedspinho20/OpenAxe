@@ -102,7 +102,7 @@ mac_release_leg() {
 # repo bind mount, so artifacts (deb, linux bundles) land on the host.
 linux_run() {
   local platform="${OPENAXE_CI_PLATFORM:-linux/amd64}"
-  local image="${OPENAXE_CI_IMAGE:-openaxe-ci-linux}"
+  local image="${OPENAXE_CI_IMAGE:-openaxe-ci-linux:nonroot}"
   # Image must match the run platform — rebuild when absent or wrong arch
   # (native arm64 builds silently break the amd64 runner otherwise).
   if docker image inspect "$image" >/dev/null 2>&1; then
@@ -122,13 +122,13 @@ linux_run() {
   if [ "$(uname -m)" != "${platform#linux/}" ]; then skip_tap=1; fi
   docker run --rm --platform "$platform" \
     -v "$ROOT:/work" \
-    -v openaxe-ci-ccache:/root/.cache/ccache \
-    -v openaxe-ci-nm:/work/node_modules \
-    -v openaxe-ci-nm-web:/work/apps/web/node_modules \
-    -v openaxe-ci-nm-desktop:/work/apps/desktop/node_modules \
-    -v openaxe-ci-nm-landing:/work/apps/landing/node_modules \
-    -v openaxe-ci-nm-ui:/work/packages/ui/node_modules \
-    -e CCACHE_DIR=/root/.cache/ccache \
+    -v openaxe-ci-user-ccache:/home/ubuntu/.cache/ccache \
+    -v openaxe-ci-user-nm:/work/node_modules \
+    -v openaxe-ci-user-nm-web:/work/apps/web/node_modules \
+    -v openaxe-ci-user-nm-desktop:/work/apps/desktop/node_modules \
+    -v openaxe-ci-user-nm-landing:/work/apps/landing/node_modules \
+    -v openaxe-ci-user-nm-ui:/work/packages/ui/node_modules \
+    -e CCACHE_DIR=/home/ubuntu/.cache/ccache \
     -e OPENAXE_CI_SKIP_MONITOR_TAP="$skip_tap" \
     "$image" "$@"
 }

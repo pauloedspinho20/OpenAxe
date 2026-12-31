@@ -85,3 +85,24 @@ export const MobileSheet: Story = {
     ),
   },
 }
+
+/** `loading` replaces the content, which stays mounted underneath. */
+export const Loading: Story = {
+  args: {
+    open: true,
+    onClose: () => {},
+    title: 'AI RIG BUILDER',
+    width: 'min(520px, 90vw)',
+    loading: {
+      message: 'Downloading the AI model',
+      detail: '412 MB',
+      progress: 0.4,
+      steps: [
+        { id: 'download', label: 'Download the AI model', status: 'active' },
+        { id: 'design', label: 'Design the rig', status: 'pending' },
+      ],
+      onCancel: () => {},
+    },
+    children: <div style={{ color: 'var(--ink-3)' }}>Hidden while loading.</div>,
+  },
+}

@@ -108,7 +108,7 @@ const EFFECT_SHOTS = [
   { id: 'effect-flanger', label: 'Flanger', row: 4, col: 1, alreadyPlaced: false },
   {
     id: 'effect-multiband-compressor',
-    label: 'Multi Comp',
+    label: 'M-Comp',
     row: 4,
     col: 7,
     alreadyPlaced: false,
@@ -134,6 +134,7 @@ const RIG_PHASE_IDS = [
   'workflow-grid',
   'feature-effects',
   'feature-synth',
+  'feature-p-synth',
   'workflow-presets',
   'workflow-tuner',
   'workflow-midi',
@@ -153,6 +154,7 @@ const RIG_PHASE_IDS = [
   'tuner-mini-rail',
   'doc-output-dialog',
   'doc-global-mixer',
+  'doc-ai-rig-builder',
   'doc-header-perf',
   'doc-amp-inspector',
   'doc-amp-channels',
@@ -926,6 +928,61 @@ async function captureRigShots(page) {
     )
   }
 
+  // AI rig builder, with a rig from a stand-in for the model
+  if (want('doc-ai-rig-builder')) {
+    await page.evaluate(() => {
+      globalThis.__openAxeAiTestBackend = {
+        kind: 'webllm',
+        async ensureLoaded() {},
+        async isCached() {
+          return true
+        },
+        async generate() {
+          return {
+            warnings: [],
+            blueprint: {
+              name: 'Three-Way Bass',
+              notes: 'A clean path for the low end, with two dirty paths on top.',
+              paths: [{ name: 'Clean' }, { name: 'Darkglass + Ampeg' }, { name: 'Overdrive' }],
+              blocks: [
+                { id: 'gate', kind: 'noise-gate', preset: 'bass' },
+                { id: 'eq', kind: 'eq', path: 1 },
+                { id: 'comp', kind: 'compressor', path: 1, preset: 'bass-leveler' },
+                { id: 'dg', kind: 'pedal', path: 2, assetQuery: 'Darkglass bass preamp' },
+                { id: 'ampeg', kind: 'amp-cab', path: 2, assetQuery: 'Ampeg bass amp' },
+                { id: 'mt', kind: 'pedal', path: 3, assetQuery: 'Boss SD-1' },
+              ],
+              scenes: [
+                { name: 'Full', on: ['gate', 'eq', 'comp', 'dg', 'ampeg', 'mt'] },
+                { name: 'Clean', on: ['gate', 'eq', 'comp'], paths: [1] },
+              ],
+            },
+          }
+        },
+      }
+    })
+    const aiDialog = page.getByRole('dialog', { name: 'AI RIG BUILDER' })
+    await captureModalShot(
+      page,
+      'doc-ai-rig-builder',
+      async () => {
+        await page.getByRole('button', { name: 'AI RIG', exact: true }).click()
+        await aiDialog.getByRole('button', { name: 'Bass in 3 paths' }).click()
+        await aiDialog.getByRole('button', { name: 'Generate rig' }).click()
+        await aiDialog.getByRole('group', { name: 'Generated rig' }).waitFor({ state: 'visible' })
+        // Answered no, nothing is searched. The starter rig has a match for this pedal.
+        const no = aiDialog.getByRole('button', { name: 'No, I’ll search' })
+        if (await no.isVisible()) await no.click()
+        await aiDialog.getByRole('button', { name: /^Pedal, Boss SD-1/ }).click()
+      },
+      async () => {
+        await aiDialog.getByRole('button', { name: 'Close', exact: true }).click()
+        await aiDialog.waitFor({ state: 'hidden' })
+      },
+      { settleMs: 600, cropTarget: aiDialog.locator('> div'), padding: 16 },
+    )
+  }
+
   // Cab block inspector
   if (want('doc-cab-inspector')) {
     await page
@@ -996,9 +1053,16 @@ async function captureRigShots(page) {
     await captureBlockDetails(page, 'EQ', 'feature-effects', { settleMs: 800 })
   if (want('feature-synth'))
     await captureBlockDetails(page, 'Synth', 'feature-synth', { settleMs: 800 })
+  if (want('feature-p-synth')) {
+    await addBlockAt(page, 4, 1, 'P-Synth')
+    await captureBlockDetails(page, 'P-Synth', 'feature-p-synth', { settleMs: 800 })
+  }
   if (want('synth-factory-patches')) {
     await page
-      .getByRole('button', { name: 'Synth block - click or Enter to edit, arrow keys to move' })
+      .getByRole('button', {
+        name: 'Synth block - click or Enter to edit, arrow keys to move',
+        exact: true,
+      })
       .click()
     const synthDialog = page.getByRole('dialog', { name: 'Synth Details' })
     await page.getByRole('button', { name: 'Effect Details', exact: true }).click()
@@ -1019,7 +1083,7 @@ async function captureRigShots(page) {
     await captureBlockDetails(page, eff.label, eff.id, {
       crop: true,
       prepare: eff.prepare,
-      settleMs: ['EQ', 'Multi Comp'].includes(eff.label) ? 750 : 400,
+      settleMs: ['EQ', 'M-Comp'].includes(eff.label) ? 750 : 400,
     })
   }
 
@@ -1029,8 +1093,10 @@ async function captureRigShots(page) {
     await page.getByRole('button', { name: 'PRESETS', exact: true }).click()
     const presetDialog = page.getByRole('dialog', { name: 'PRESETS' })
     await presetDialog.waitFor({ state: 'visible' })
-    await presetDialog.getByPlaceholder('Preset name').fill('Studio Twin Parallel')
     await presetDialog.getByRole('button', { name: 'Save Current', exact: true }).click()
+    const naming = page.getByRole('dialog', { name: 'Save preset' })
+    await naming.getByRole('textbox', { name: 'Preset name' }).fill('Studio Twin Parallel')
+    await naming.getByRole('button', { name: 'SAVE' }).click()
     await presetDialog.getByText('Studio Twin Parallel').waitFor({ state: 'visible' })
     await presetDialog.getByRole('button', { name: 'Close', exact: true }).click()
     await presetDialog.waitFor({ state: 'hidden' })

@@ -21,11 +21,15 @@ import { FeatureMeters } from './ui/FeatureMeters'
 import { ModulationEditor } from './ui/ModulationEditor'
 import { ParamControl } from './ui/ParamControl'
 import { PresetBar } from './ui/PresetBar'
+import { SceneList } from './ui/SceneList'
 import { VisualsEngine, type AudioTap, type EngineStatus } from './engine/VisualsEngine'
+import type { AudioPointerTrigger } from './engine/AudioPointer'
 import { downloadBlob, recordingSupported, startRecording, type Recording } from './engine/recorder'
+import { scaleReaction } from './modulation'
 import { SCENES, findScene } from './registry'
+import { NO_FILTER } from './sceneFilter'
 import type { AudioFeatures } from './audio/features'
-import type { SceneParam } from './types'
+import type { SceneParam, ScenePointerEvent } from './types'
 import { useVisualsMidi } from './useVisualsMidi'
 import { redoVisuals, undoVisuals, useVisualsHistory } from './visualsHistory'
 import {
@@ -53,6 +57,13 @@ const SOURCE_LABEL: Record<AudioSourceMode, string> = {
   hybrid: 'Hybrid: pitch from input, tone from output',
   input: 'Input: dry guitar',
   output: 'Output: what you hear',
+}
+
+const TRIGGER_LABEL: Record<AudioPointerTrigger, string> = {
+  both: 'Volume and attack',
+  volume: 'Volume',
+  attack: 'Attack',
+  off: 'Off',
 }
 
 const FPS_CAP_OPTIONS = [30, 45, 60, 90, 120, 144, 240] as const
@@ -107,6 +118,7 @@ export function VisualsView({
   } | null>(null)
   const [elapsed, setElapsed] = useState(0)
   const [features, setFeatures] = useState<Readonly<AudioFeatures> | null>(null)
+  const [sceneFilter, setSceneFilter] = useState(NO_FILTER)
   const [canRecord, setCanRecord] = useState(false)
 
   const store = useVisualsStore()
@@ -114,6 +126,7 @@ export function VisualsView({
   const sceneState = store.scenes[def.id]
   const params = useMemo(() => resolveParams(def, sceneState), [def, sceneState])
   const mods = useMemo(() => resolveModulations(def, sceneState), [def, sceneState])
+  const reaction = sceneState?.reaction ?? 1
   const rebuildKey = useMemo(
     () =>
       JSON.stringify(
@@ -215,6 +228,10 @@ export function VisualsView({
   }, [engineReady, store.analysis])
 
   useEffect(() => {
+    engineRef.current?.setAudioPointer(store.audioPointer)
+  }, [engineReady, store.audioPointer])
+
+  useEffect(() => {
     engineRef.current?.setPerformance(
       store.performance.resolution,
       recording ? store.record.fps : store.performance.fpsCap,
@@ -241,8 +258,8 @@ export function VisualsView({
   }, [engineReady, params])
 
   useEffect(() => {
-    engineRef.current?.setModulations(mods)
-  }, [engineReady, mods])
+    engineRef.current?.setModulations(scaleReaction(mods, reaction))
+  }, [engineReady, mods, reaction])
 
   const runAction = useCallback((key: string) => engineRef.current?.action(key), [])
   useVisualsMidi(runAction)
@@ -260,11 +277,10 @@ export function VisualsView({
     const sources = mods.filter((m) => m.enabled).map((m) => m.source)
     const features = sources.filter(isMotionFeatureId)
     const tasks = new Set<VisionTask>(features.length > 0 ? requiredTasksForFeatures(features) : [])
-    for (const t of def.motionTasks ?? []) tasks.add(t)
     if (gestureTriggersEnabled) tasks.add('hands')
     cameraController.requestTasks('visuals', [...tasks])
     return () => cameraController.requestTasks('visuals', null)
-  }, [active, mods, def, gestureTriggersEnabled])
+  }, [active, mods, gestureTriggersEnabled])
 
   useEffect(() => {
     if (!active || !gestureTriggersEnabled || isPlugin) return
@@ -291,7 +307,7 @@ export function VisualsView({
 
   // ——— Pointer -> scene ———
   const onPointer =
-    (type: 'down' | 'move' | 'up') => (e: React.PointerEvent<HTMLCanvasElement>) => {
+    (type: ScenePointerEvent['type']) => (e: React.PointerEvent<HTMLCanvasElement>) => {
       const rect = e.currentTarget.getBoundingClientRect()
       if (type === 'down') e.currentTarget.setPointerCapture(e.pointerId)
       engineRef.current?.pointer({
@@ -452,21 +468,19 @@ export function VisualsView({
       <header className={styles.panelHeader}>
         {!isMobile && <h2 className={styles.panelTitle}>{def.name}</h2>}
         {def.description && <p className={styles.hint}>{def.description}</p>}
-        {def.credit && (
-          <p className={styles.credit}>
-            By{' '}
-            {def.credit.url ? (
-              <a href={def.credit.url} target="_blank" rel="noreferrer noopener">
-                {def.credit.author}
-              </a>
-            ) : (
-              def.credit.author
-            )}
-            {def.credit.license ? ` · ${def.credit.license}` : ''}
-            {def.credit.note ? <span className={styles.creditNote}>{def.credit.note}</span> : null}
-          </p>
-        )}
-        <PresetBar sceneId={def.id} sceneState={sceneState} />
+        <p className={styles.credit}>
+          By{' '}
+          {def.credit.url ? (
+            <a href={def.credit.url} target="_blank" rel="noreferrer noopener">
+              {def.credit.author}
+            </a>
+          ) : (
+            def.credit.author
+          )}
+          {def.credit.license ? ` · ${def.credit.license}` : ''}
+          {def.credit.note ? <span className={styles.creditNote}>{def.credit.note}</span> : null}
+        </p>
+        <PresetBar def={def} sceneState={sceneState} />
       </header>
 
       <details className={styles.section} open data-tour="visuals-audio-source">
@@ -516,6 +530,34 @@ export function VisualsView({
             value={store.analysis.gateDb}
             onChange={(v) => store.setAnalysis({ gateDb: v })}
           />
+          {def.audioGesture && (
+            <>
+              <Select
+                label="Play as click and drag"
+                value={store.audioPointer.trigger}
+                onChange={(e) =>
+                  store.setAudioPointer({ trigger: e.target.value as AudioPointerTrigger })
+                }
+              >
+                {(Object.keys(TRIGGER_LABEL) as AudioPointerTrigger[]).map((k) => (
+                  <option key={k} value={k}>
+                    {TRIGGER_LABEL[k]}
+                  </option>
+                ))}
+              </Select>
+              {store.audioPointer.trigger !== 'off' && (
+                <SliderRow
+                  label="Drag strength"
+                  hint={`${Math.round(store.audioPointer.strength * 100)}%`}
+                  min={0}
+                  max={2}
+                  step={0.05}
+                  value={store.audioPointer.strength}
+                  onChange={(v) => store.setAudioPointer({ strength: v })}
+                />
+              )}
+            </>
+          )}
           <HardwareSwitch
             label="Feature meters"
             checked={store.showMeters}
@@ -544,10 +586,19 @@ export function VisualsView({
               />
             </div>
           )}
+          <SliderRow
+            label="Reaction"
+            hint={`${Math.round(reaction * 100)}%`}
+            min={0}
+            max={2}
+            step={0.05}
+            value={reaction}
+            onChange={(v) => store.setReaction(def.id, v)}
+          />
           <ModulationEditor
             def={def}
             mods={mods}
-            customized={sceneState?.modulations != null}
+            customized={sceneState?.modulations != null || reaction !== 1}
             onChange={(next) => store.setModulations(def.id, next)}
             onReset={() => store.resetModulations(def.id)}
           />
@@ -684,25 +735,23 @@ export function VisualsView({
     </>
   )
 
+  const sceneList = (
+    <SceneList
+      sceneId={def.id}
+      filter={sceneFilter}
+      onFilter={setSceneFilter}
+      onSelect={store.selectScene}
+    />
+  )
+
   return (
     <div
       className={`${styles.root} ${store.panelOpen ? '' : styles.panelClosed} ${store.listOpen ? '' : styles.listClosed}`}
     >
       {!isMobile && store.listOpen && (
-        <nav className={styles.sceneList} aria-label="Visuals" data-tour="visuals-scenes">
-          <span className={styles.sectionLabel}>Visuals</span>
-          {SCENES.map((s) => (
-            <div key={s.id} className={styles.sceneItem}>
-              <HardwareButton
-                label={s.name}
-                fullWidth
-                ariaCurrent={s.id === def.id ? 'page' : false}
-                title={s.description}
-                onClick={() => store.selectScene(s.id)}
-              />
-            </div>
-          ))}
-        </nav>
+        <div className={styles.sceneList} data-tour="visuals-scenes">
+          {sceneList}
+        </div>
       )}
 
       <div
@@ -718,6 +767,7 @@ export function VisualsView({
           onPointerMove={onPointer('move')}
           onPointerUp={onPointer('up')}
           onPointerCancel={onPointer('up')}
+          onPointerLeave={onPointer('leave')}
         />
         {statusOverlay}
         <div className={`${styles.stageChrome} ${chromeVisible ? '' : styles.stageChromeHidden}`}>
@@ -842,19 +892,7 @@ export function VisualsView({
             onDetentChange={setMobileVisualsDetent}
             detents={['peek', 'half', 'full']}
           >
-            <nav className={styles.mobileSceneList} aria-label="Visuals">
-              {SCENES.map((s) => (
-                <HardwareButton
-                  key={s.id}
-                  label={s.name}
-                  fullWidth
-                  active={s.id === def.id}
-                  ariaCurrent={s.id === def.id ? 'page' : false}
-                  title={s.description}
-                  onClick={() => store.selectScene(s.id)}
-                />
-              ))}
-            </nav>
+            <div className={styles.mobileSceneList}>{sceneList}</div>
           </BottomSheet>
           <BottomSheet
             open={active && mobileSheet === 'controls' && !fullscreen}

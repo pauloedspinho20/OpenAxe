@@ -1,0 +1,48 @@
+.spinner {
+  display: inline-block;
+  box-sizing: border-box;
+  flex-shrink: 0;
+  border: 2px solid color-mix(in srgb, currentColor 25%, transparent);
+  border-top-color: currentColor;
+  border-radius: 50%;
+}
+
+.small {
+  inline-size: 12px;
+  block-size: 12px;
+}
+
+.medium {
+  inline-size: 20px;
+  block-size: 20px;
+}
+
+.large {
+  inline-size: 36px;
+  block-size: 36px;
+  border-width: 3px;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .spinner {
+    animation: turn 0.8s linear infinite;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .spinner {
+    animation: fade 2s ease-in-out infinite alternate;
+  }
+}
+
+@keyframes turn {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes fade {
+  to {
+    opacity: 0.4;
+  }
+}

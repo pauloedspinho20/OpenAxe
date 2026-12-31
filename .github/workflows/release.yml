@@ -344,6 +344,12 @@ jobs:
             echo "::error::nothing under dist-release to mirror — the build legs stashed no artifacts"
             exit 1
           fi
+          # The checksums go along, for networks that can't reach R2.
+          if curl -fsSL --retry 3 -o sha256sums.txt "${R2_PUBLIC_URL}/${RELEASE_TAG}/sha256sums.txt"; then
+            assets+=(sha256sums.txt)
+          else
+            echo "::warning::sha256sums.txt was not mirrored to the GitHub Release"
+          fi
           printf 'asset: %s\n' "${assets[@]}"
           if gh release view "$RELEASE_TAG" >/dev/null 2>&1; then
             gh release upload "$RELEASE_TAG" "${assets[@]}" --clobber
@@ -366,9 +372,10 @@ jobs:
 
       - uses: ./.github/actions/setup-js
 
-      - name: Build landing against R2
+      # Files come from R2, with their GitHub copies (just mirrored) as backup links.
+      - name: Build landing against R2 and GitHub
         env:
-          RELEASES_SOURCE: r2
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: pnpm --filter @openaxe/landing build
 
       - name: Deploy to Cloudflare Pages

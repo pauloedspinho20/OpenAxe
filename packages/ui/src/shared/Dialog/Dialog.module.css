@@ -69,6 +69,23 @@
   height: 100%;
 }
 
+/* One cell for the content and what covers it while loading, so the dialog keeps its size. */
+.main {
+  display: grid;
+  grid-template: minmax(0, 1fr) / minmax(0, 1fr);
+  flex: 1 1 auto;
+  min-height: 0;
+  outline: none;
+}
+
+.main > * {
+  grid-area: 1 / 1;
+}
+
+.main[data-loading] > .body {
+  visibility: hidden;
+}
+
 .sheetHandle {
   display: none;
   width: 36px;

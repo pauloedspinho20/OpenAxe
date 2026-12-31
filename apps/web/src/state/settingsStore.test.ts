@@ -104,6 +104,7 @@ describe('settingsStore', () => {
       warnUnsavedPreset: true,
       powerOnMuted: false,
       checkForUpdates: true,
+      aiToneSearch: null,
       namQuality: 0.42,
       matchNewBlocks: false,
       oversampleCaptures: false,

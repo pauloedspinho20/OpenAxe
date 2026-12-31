@@ -1,26 +1,39 @@
+import { toast } from '@openaxe/ui'
 import { create } from 'zustand'
-import { Tone3000Library } from '../tone3000/library'
+import { Tone3000Library, type Tone3000LibraryEntry } from '../tone3000/library'
 import {
   AI_MODEL_OPTIONS,
   BUILTIN_AI_OPTION,
+  RETIRED_AI_MODELS,
   detectAiCapabilities,
   type AiCapabilities,
-  type AiLoadProgress,
   type AiModelTier,
+  type RetiredAiModel,
+  type RetryReason,
   type RigAiBackend,
 } from './backend'
-import type { RigBlueprint } from './blueprint'
+import type { BlueprintPath, ChannelLetter, RigBlueprint } from './blueprint'
+import type { DesignStep } from './designProgress'
 import { compileBlueprintToPreset, type CompileBlueprintResult } from './blueprintToPreset'
+import { changeRig } from './changeRig'
 import { BuiltinAiRigBackend } from './builtinAiBackend'
 import { AI_TIER_STORAGE_KEY } from './modelCache'
+import { fixChannels, keepOverrides, moveSceneToChannel } from './rigChannels'
 import { WebLlmRigBackend } from './webllmBackend'
+
+/** What a running generation is doing. Set only by events from the model, never by a timer. */
+export type AiActivity =
+  | { phase: 'preparing' }
+  | { phase: 'download' | 'gpu'; progress: number; detail?: string }
+  | { phase: 'designing'; refining: boolean; step?: DesignStep }
+  | { phase: 'retrying'; refining: boolean; reason: RetryReason }
 
 export type AiStatus = 'idle' | 'loading-model' | 'generating' | 'ready' | 'error'
 
 function readSavedTier(): AiModelTier {
   try {
     const raw = localStorage.getItem(AI_TIER_STORAGE_KEY)
-    if (raw === 'compact' || raw === 'quality' || raw === 'builtin') return raw
+    if (raw === 'compact' || raw === 'builtin') return raw
   } catch {
     // ignore storage errors
   }
@@ -70,14 +83,20 @@ export interface AiRigState {
   capabilities: AiCapabilities | null
   tier: AiModelTier
   cachedByTier: Partial<Record<AiModelTier, boolean>>
+  /** The `RETIRED_AI_MODELS` an earlier version downloaded that are still on this device. */
+  retiredModelsCached: readonly RetiredAiModel[]
   status: AiStatus
-  progress: AiLoadProgress | null
+  activity: AiActivity | null
+  /** This run downloaded the model, so the download stays on its list of steps. */
+  downloadedModel: boolean
   error: string | null
   prompt: string
   blueprint: RigBlueprint | null
   compiled: CompileBlueprintResult | null
   warnings: string[]
   assetOverrides: Record<string, { id: string; name: string }>
+  /** The captures on this device, as the rig was last matched with them. */
+  library: readonly Tone3000LibraryEntry[]
 
   openDialog: () => void
   closeDialog: () => void
@@ -88,9 +107,42 @@ export interface AiRigState {
   generate: (promptText: string, options?: { refine?: boolean }) => Promise<void>
   cancel: () => void
   setAssetOverride: (key: string, asset: { id: string; name: string }) => Promise<void>
+  /** Puts a block on another channel in one scene. An empty one starts as a copy. */
+  setSceneChannel: (blockId: string, channel: ChannelLetter, scene: number) => void
+  /** Matches the rig again with the captures there are now. */
+  refreshLibrary: () => Promise<void>
+  /** Change what the AI designed. A later refine starts from the changed rig. */
+  setBlockPreset: (blockId: string, slug: string, scene: number) => void
+  setPathMix: (path: number, mix: Pick<BlueprintPath, 'levelDb' | 'pan'>) => void
   clearResult: () => void
   unloadModel: () => Promise<void>
   deleteCachedModel: (tier?: AiModelTier) => Promise<void>
+  deleteRetiredModels: () => Promise<void>
+}
+
+/** The rig after a change by hand, under the id it already has. */
+function recompile({
+  blueprint,
+  compiled,
+  assetOverrides,
+  library,
+}: Pick<AiRigState, 'blueprint' | 'compiled' | 'assetOverrides' | 'library'>): Partial<AiRigState> {
+  if (!blueprint) return {}
+  return {
+    compiled: compileBlueprintToPreset(blueprint, library, {
+      ...(compiled && { id: compiled.preset.id, now: compiled.preset.createdAt }),
+      assetOverrides: new Map(Object.entries(assetOverrides)),
+    }),
+  }
+}
+
+let libraryReads = 0
+
+/** Reads the captures there are now. When two reads overlap, the later one counts. */
+async function readLibrary(): Promise<void> {
+  const read = ++libraryReads
+  const library = await Tone3000Library.listCached()
+  if (read === libraryReads) useAiRigStore.setState({ library })
 }
 
 export const useAiRigStore = create<AiRigState>((set, get) => ({
@@ -98,14 +150,17 @@ export const useAiRigStore = create<AiRigState>((set, get) => ({
   capabilities: null,
   tier: readSavedTier(),
   cachedByTier: {},
+  retiredModelsCached: [],
   status: 'idle',
-  progress: null,
+  activity: null,
+  downloadedModel: false,
   error: null,
   prompt: '',
   blueprint: null,
   compiled: null,
   warnings: [],
   assetOverrides: {},
+  library: [],
 
   openDialog() {
     set({ open: true, error: null })
@@ -132,11 +187,15 @@ export const useAiRigStore = create<AiRigState>((set, get) => ({
 
   async refreshCacheStatus() {
     const webllm = getBackendForTier('compact')
-    const [compact, quality] = await Promise.all([
-      webllm.isCached(modelIdForTier('compact')).catch(() => false),
-      webllm.isCached(modelIdForTier('quality')).catch(() => false),
-    ])
-    set({ cachedByTier: { compact, quality, builtin: true } })
+    const [compact, ...retired] = await Promise.all(
+      [modelIdForTier('compact'), ...RETIRED_AI_MODELS.map((m) => m.modelId)].map((id) =>
+        webllm.isCached(id).catch(() => false),
+      ),
+    )
+    set({
+      cachedByTier: { compact: compact!, builtin: true },
+      retiredModelsCached: RETIRED_AI_MODELS.filter((_, i) => retired[i]),
+    })
   },
 
   setTier(tier) {
@@ -164,61 +223,98 @@ export const useAiRigStore = create<AiRigState>((set, get) => ({
     set({
       status: 'loading-model',
       error: null,
-      progress: { progress: 0, text: 'Preparing local AI model' },
-      ...(!isRefine && { prompt: trimmed, assetOverrides: {} }),
+      activity: { phase: 'preparing' },
+      downloadedModel: false,
+      // The rig there is now stays until this one is done, and so do the captures chosen for it.
+      ...(!isRefine && { prompt: trimmed }),
     })
 
     try {
-      const library = await Tone3000Library.list()
-      await backend.ensureLoaded(
-        modelId,
-        (p) => {
-          if (!controller.signal.aborted) {
-            set({ status: 'loading-model', progress: p })
-          }
-        },
-        controller.signal,
-      )
+      // A plain change needs no model, not even a loaded one.
+      const changed = isRefine && prevBlueprint ? changeRig(prevBlueprint, trimmed) : null
+      const askModel = async () => {
+        const library = await Tone3000Library.listCached()
+        await backend.ensureLoaded(
+          modelId,
+          (p) => {
+            if (!controller.signal.aborted) {
+              set({
+                status: 'loading-model',
+                activity: p,
+                ...(p.phase === 'download' && { downloadedModel: true }),
+              })
+            }
+          },
+          controller.signal,
+        )
+
+        controller.signal.throwIfAborted()
+        set({
+          status: 'generating',
+          activity: { phase: 'designing', refining: isRefine },
+        })
+
+        return backend.generate(modelId, {
+          prompt: trimmed,
+          library,
+          previousBlueprint: isRefine ? prevBlueprint : null,
+          signal: controller.signal,
+          onDesignStep: (step) => {
+            if (!controller.signal.aborted) {
+              set({ activity: { phase: 'designing', refining: isRefine, step } })
+            }
+          },
+          onRetry: (reason) => {
+            if (!controller.signal.aborted) {
+              set({ activity: { phase: 'retrying', refining: isRefine, reason } })
+            }
+          },
+        })
+      }
+      const res = changed ? { blueprint: changed, warnings: [] } : await askModel()
 
       if (controller.signal.aborted) return
-      set({
-        status: 'generating',
-        progress: { progress: 1, text: isRefine ? 'Refining rig' : 'Designing rig & scenes' },
-      })
-
-      const res = await backend.generate(modelId, {
-        prompt: trimmed,
-        library,
-        previousBlueprint: isRefine ? prevBlueprint : null,
-        signal: controller.signal,
-      })
-
+      // Read again: captures can be downloaded, or deleted, while the model works.
+      await readLibrary()
       if (controller.signal.aborted) return
-      const overrideMap = new Map(Object.entries(isRefine ? get().assetOverrides : {}))
-      const compiled = compileBlueprintToPreset(res.blueprint, library, {
-        assetOverrides: overrideMap,
+      // A capture chosen by hand gives way when the change asks for other gear.
+      const assetOverrides =
+        isRefine && prevBlueprint
+          ? keepOverrides(get().assetOverrides, prevBlueprint, res.blueprint)
+          : {}
+      const compiled = compileBlueprintToPreset(res.blueprint, get().library, {
+        assetOverrides: new Map(Object.entries(assetOverrides)),
       })
 
       set({
         status: 'ready',
-        progress: null,
+        activity: null,
         blueprint: res.blueprint,
+        assetOverrides,
         compiled,
         warnings: [...res.warnings, ...compiled.warnings],
-        cachedByTier: { ...get().cachedByTier, [tier]: true },
+        ...(!changed && { cachedByTier: { ...get().cachedByTier, [tier]: true } }),
       })
+      if (!get().open) {
+        toast.success(`"${compiled.preset.name}" is ready`, {
+          description: 'The AI rig builder finished your rig.',
+          action: { label: 'View', onClick: () => get().openDialog() },
+        })
+      }
     } catch (err) {
       // cancel(), or the generation that replaced this one, has already set the state.
       if (controller.signal.aborted) return
       if (err instanceof DOMException && err.name === 'AbortError') {
-        set({ status: get().blueprint ? 'ready' : 'idle', progress: null })
+        set({ status: get().blueprint ? 'ready' : 'idle', activity: null })
         return
       }
+      const message = err instanceof Error ? err.message : String(err)
       set({
         status: 'error',
-        progress: null,
-        error: err instanceof Error ? err.message : String(err),
+        activity: null,
+        error: message,
       })
+      if (!get().open) toast.error('The AI rig builder could not finish', { description: message })
     } finally {
       if (activeAbort === controller) activeAbort = null
     }
@@ -227,23 +323,90 @@ export const useAiRigStore = create<AiRigState>((set, get) => ({
   cancel() {
     activeAbort?.abort()
     activeAbort = null
-    set({ status: get().blueprint ? 'ready' : 'idle', progress: null })
+    set({ status: get().blueprint ? 'ready' : 'idle', activity: null })
   },
 
   async setAssetOverride(key, asset) {
-    const nextOverrides = { ...get().assetOverrides, [key]: asset }
-    const blueprint = get().blueprint
+    const { blueprint, compiled, assetOverrides } = get()
     if (!blueprint) {
-      set({ assetOverrides: nextOverrides })
+      set({ assetOverrides: { ...assetOverrides, [key]: asset } })
       return
     }
-    const library = await Tone3000Library.list()
-    const existingId = get().compiled?.preset.id
-    const compiled = compileBlueprintToPreset(blueprint, library, {
-      ...(existingId && { id: existingId }),
-      assetOverrides: new Map(Object.entries(nextOverrides)),
-    })
-    set({ assetOverrides: nextOverrides, compiled })
+    const resolutions = compiled?.resolutions ?? []
+    const shared = resolutions.find((r) => r.copyOf && `${r.blockId}:${r.channel}` === key)
+    const edit = shared
+      ? fixChannels({ blueprint, assetOverrides }, resolutions, shared.blockId)
+      : { blueprint, assetOverrides }
+    // Before the wait, so that a second choice made during it builds on this one.
+    set({ ...edit, assetOverrides: { ...edit.assetOverrides, [key]: asset } })
+    await readLibrary()
+    set(recompile(get()))
+  },
+
+  setSceneChannel(blockId, channel, scene) {
+    const { blueprint, compiled, assetOverrides } = get()
+    if (!blueprint || !compiled) return
+    const edit = moveSceneToChannel(
+      { blueprint, assetOverrides },
+      compiled.resolutions,
+      blockId,
+      scene,
+      channel,
+    )
+    set({ ...edit, ...recompile({ ...get(), ...edit }) })
+  },
+
+  async refreshLibrary() {
+    const before = Object.entries(get().assetOverrides)
+    await readLibrary()
+    const { library, assetOverrides } = get()
+    const cached = new Set(library.map((entry) => entry.id))
+    // Only choices made before the read: a later one is of a file the read may have missed.
+    const gone = before.filter(([key, { id }]) => !cached.has(id) && assetOverrides[key]?.id === id)
+    if (gone.length > 0) {
+      const lost = new Set(gone.map(([key]) => key))
+      set({
+        assetOverrides: Object.fromEntries(
+          Object.entries(assetOverrides).filter(([key]) => !lost.has(key)),
+        ),
+      })
+    }
+    set(recompile(get()))
+  },
+
+  setBlockPreset(blockId, slug, scene) {
+    const blueprint = get().blueprint
+    if (!blueprint) return
+    const inScene = blueprint.scenes[scene]?.presets?.[blockId] !== undefined
+    const next: RigBlueprint = {
+      ...blueprint,
+      // Settings the AI put on top of the old preset would change the sound of the new one.
+      blocks: blueprint.blocks.map((block) => {
+        if (block.id !== blockId || inScene) return block
+        const { params: _, ...rest } = block
+        return { ...rest, preset: slug }
+      }),
+      scenes: blueprint.scenes.map((s, i) => {
+        if (i !== scene) return s
+        const { [blockId]: _, ...params } = s.params ?? {}
+        return {
+          ...s,
+          ...(s.params && { params }),
+          ...(inScene && { presets: { ...s.presets, [blockId]: slug } }),
+        }
+      }),
+    }
+    set({ blueprint: next, ...recompile({ ...get(), blueprint: next }) })
+  },
+
+  setPathMix(path, mix) {
+    const blueprint = get().blueprint
+    if (!blueprint?.paths) return
+    const next: RigBlueprint = {
+      ...blueprint,
+      paths: blueprint.paths.map((p, i) => (i === path ? { ...p, ...mix } : p)),
+    }
+    set({ blueprint: next, ...recompile({ ...get(), blueprint: next }) })
   },
 
   clearResult() {
@@ -271,4 +434,54 @@ export const useAiRigStore = create<AiRigState>((set, get) => ({
     await backend.clearCache(modelIdForTier(tier))
     await get().refreshCacheStatus()
   },
+
+  async deleteRetiredModels() {
+    const webllm = getBackendForTier('compact')
+    for (const { modelId } of get().retiredModelsCached) await webllm.clearCache(modelId)
+    await get().refreshCacheStatus()
+  },
 }))
+
+const STASH_KEY = 'openaxe:ai-rig-stash'
+
+/**
+ * Connecting TONE3000 can leave the page (the desktop app, or a blocked popup), which would lose
+ * the rig. Keeps it for this window until `restoreStashedRig`.
+ */
+export function stashRig(): void {
+  const { prompt, blueprint, assetOverrides } = useAiRigStore.getState()
+  if (!blueprint) return
+  try {
+    sessionStorage.setItem(STASH_KEY, JSON.stringify({ prompt, blueprint, assetOverrides }))
+  } catch {
+    // Without storage, connecting still works.
+  }
+}
+
+export function dropStashedRig(): void {
+  try {
+    sessionStorage.removeItem(STASH_KEY)
+  } catch {
+    // Nothing was stored.
+  }
+}
+
+/** Reopens the builder on the rig it had before connecting left the page. */
+export async function restoreStashedRig(): Promise<void> {
+  try {
+    const raw = sessionStorage.getItem(STASH_KEY)
+    if (!raw) return
+    dropStashedRig()
+    const stash = JSON.parse(raw) as Pick<AiRigState, 'prompt' | 'blueprint' | 'assetOverrides'>
+    await readLibrary()
+    const { library } = useAiRigStore.getState()
+    useAiRigStore.setState({
+      ...stash,
+      ...recompile({ ...stash, compiled: null, library }),
+      status: 'ready',
+    })
+    useAiRigStore.getState().openDialog()
+  } catch {
+    // A rig that can't be read back is generated again.
+  }
+}

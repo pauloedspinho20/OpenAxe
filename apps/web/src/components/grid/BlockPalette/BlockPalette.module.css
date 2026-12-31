@@ -107,7 +107,7 @@
   box-shadow: var(--shadow-control);
 }
 
-@container block-chip (max-width: 36px) {
+@container block-chip (max-width: 34px) {
   .chipLabel {
     display: none;
   }

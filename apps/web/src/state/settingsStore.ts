@@ -49,6 +49,8 @@ export interface SettingsState {
   powerOnMuted: boolean
   /** Look for a newer release on start and once a day. Off means no update request at all. */
   checkForUpdates: boolean
+  /** The AI rig builder searches TONE3000 for missing captures by itself. Null until asked. */
+  aiToneSearch: boolean | null
   /** Slim-size fraction in [0.01, 1] - 1 is full quality/fidelity. */
   namQuality: number
   /** A capture block added to the rig starts with its loudness Match on (#723). */
@@ -69,6 +71,7 @@ export interface SettingsState {
   setWarnUnsavedPreset: (warn: boolean) => void
   setPowerOnMuted: (muted: boolean) => void
   setCheckForUpdates: (check: boolean) => void
+  setAiToneSearch: (search: boolean) => void
   setNamQuality: (quality: number) => void
   setMatchNewBlocks: (match: boolean) => void
   setOversampleCaptures: (oversample: boolean) => void
@@ -91,6 +94,7 @@ export const useSettingsStore = create<SettingsState>()(
       warnUnsavedPreset: true,
       powerOnMuted: false,
       checkForUpdates: true,
+      aiToneSearch: null,
       namQuality: 1,
       matchNewBlocks: false,
       oversampleCaptures: false,
@@ -107,6 +111,7 @@ export const useSettingsStore = create<SettingsState>()(
       setWarnUnsavedPreset: (warnUnsavedPreset) => set({ warnUnsavedPreset }),
       setPowerOnMuted: (powerOnMuted) => set({ powerOnMuted }),
       setCheckForUpdates: (checkForUpdates) => set({ checkForUpdates }),
+      setAiToneSearch: (aiToneSearch) => set({ aiToneSearch }),
       setNamQuality: (quality) => set({ namQuality: Math.min(1, Math.max(0.01, quality)) }),
       setMatchNewBlocks: (matchNewBlocks) => set({ matchNewBlocks }),
       setOversampleCaptures: (oversampleCaptures) => set({ oversampleCaptures }),
@@ -140,6 +145,7 @@ export const useSettingsStore = create<SettingsState>()(
         warnUnsavedPreset: state.warnUnsavedPreset,
         powerOnMuted: state.powerOnMuted,
         checkForUpdates: state.checkForUpdates,
+        aiToneSearch: state.aiToneSearch,
         namQuality: state.namQuality,
         matchNewBlocks: state.matchNewBlocks,
         oversampleCaptures: state.oversampleCaptures,
@@ -165,6 +171,7 @@ export const useSettingsStore = create<SettingsState>()(
             typeof p?.powerOnMuted === 'boolean' ? p.powerOnMuted : current.powerOnMuted,
           checkForUpdates:
             typeof p?.checkForUpdates === 'boolean' ? p.checkForUpdates : current.checkForUpdates,
+          aiToneSearch: typeof p?.aiToneSearch === 'boolean' ? p.aiToneSearch : null,
           matchNewBlocks:
             typeof p?.matchNewBlocks === 'boolean' ? p.matchNewBlocks : current.matchNewBlocks,
           oversampleCaptures:

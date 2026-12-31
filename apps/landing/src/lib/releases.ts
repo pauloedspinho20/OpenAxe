@@ -7,11 +7,15 @@
 
 export type Os = 'mac' | 'win' | 'linux'
 export type Artifact = 'desktop' | 'plugin'
+/** What the download picker offers: the desktop systems, and Android (one app, no plugin). */
+export type DownloadTarget = Os | 'android'
 
 export interface ReleaseAsset {
   name: string
   size: number
   browser_download_url: string
+  /** The same file on the GitHub release, when the main link is on another host. */
+  mirror_url?: string
 }
 
 export interface ReleaseRecord {
@@ -36,6 +40,13 @@ export const OS_LABEL: Readonly<Record<Os, string>> = {
 }
 
 export const OS_ORDER: readonly Os[] = ['mac', 'win', 'linux']
+
+export const TARGET_LABEL: Readonly<Record<DownloadTarget, string>> = {
+  ...OS_LABEL,
+  android: 'Android',
+}
+
+export const TARGET_ORDER: readonly DownloadTarget[] = [...OS_ORDER, 'android']
 
 function parseSemver(tag: string): [number, number, number] | null {
   const m = tag.match(/(\d+)\.(\d+)\.(\d+)/)
@@ -113,18 +124,21 @@ export function formatDate(iso: string): string {
   })
 }
 
-/** The release's `sha256sums.txt`, next to its files on R2; else the release page. */
+const onGitHub = (url: string) => new URL(url).hostname === 'github.com'
+
+/** The release's `sha256sums.txt`, next to its files on our download host; else the release page. */
 export function checksumsUrl(release: ReleaseRecord): string {
-  const onR2 = release.assets.find((a) => a.browser_download_url.includes('.r2.dev/'))
-  if (onR2) return `${onR2.browser_download_url.replace(/\/[^/]+$/, '')}/sha256sums.txt`
-  if (release.html_url.includes('.r2.dev/'))
-    return `${release.html_url.replace(/\/$/, '')}/sha256sums.txt`
+  const hosted = release.assets.find((a) => !onGitHub(a.browser_download_url))
+  if (hosted) return `${hosted.browser_download_url.replace(/\/[^/]+$/, '')}/sha256sums.txt`
+  if (!onGitHub(release.html_url)) return `${release.html_url.replace(/\/$/, '')}/sha256sums.txt`
   return release.html_url
 }
 
 export interface Download {
   name: string
   url: string
+  /** The same file on GitHub, for networks that can't reach `url`. */
+  mirror?: string
   size: string
   format: string
   description: string
@@ -134,6 +148,7 @@ function toDownload(asset: ReleaseAsset): Download {
   return {
     name: asset.name,
     url: asset.browser_download_url,
+    mirror: asset.mirror_url,
     size: formatBytes(asset.size),
     format: assetFormat(asset.name),
     description: assetDescription(asset.name),
@@ -170,4 +185,9 @@ export function detectOs(userAgent: string): Os | null {
   if (ua.includes('mac os') || ua.includes('macintosh')) return 'mac'
   if (ua.includes('linux') || ua.includes('x11')) return 'linux'
   return null
+}
+
+/** Like `detectOs`, but knows Android too; `null` for iPhones, iPads and the unknown. */
+export function detectTarget(userAgent: string): DownloadTarget | null {
+  return /android/i.test(userAgent) ? 'android' : detectOs(userAgent)
 }

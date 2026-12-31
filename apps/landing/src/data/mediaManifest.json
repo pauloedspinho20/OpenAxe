@@ -139,7 +139,7 @@
       "view": "rig",
       "group": "rig",
       "selector": "[role=\"dialog\"][aria-label=\"Synth Details\"]",
-      "alt": "The Synth block's console: pitch tracking, oscillators, mixer, ladder filter, contours and output",
+      "alt": "The Synth block's console: note source, voice, oscillators, ladder filter, contours, modulation and output",
       "spots": [
         {
           "file": "apps/landing/src/content/docs/synth.md",
@@ -148,6 +148,22 @@
         {
           "file": "apps/landing/src/content/features/synth.md",
           "kind": "frontmatter"
+        }
+      ]
+    },
+    {
+      "id": "feature-p-synth",
+      "file": "apps/landing/src/assets/screenshots/feature-p-synth.webp",
+      "mediaType": "image",
+      "scope": "modal",
+      "view": "rig",
+      "group": "rig",
+      "selector": "[role=\"dialog\"][aria-label=\"P-Synth Details\"]",
+      "alt": "The P-Synth block's console: note source, voices, two oscillators, mix, filter, envelopes, LFO and Poly Mod",
+      "spots": [
+        {
+          "file": "apps/landing/src/content/docs/p-synth.md",
+          "kind": "markdown"
         }
       ]
     },
@@ -283,7 +299,7 @@
       "group": "docs",
       "selector": "[data-tour=\"block-inspector\"]",
       "padding": 16,
-      "alt": "The block inspector with knobs, input/output meters, bypass and preset menu",
+      "alt": "The block inspector with knobs, input/output meters and bypass",
       "spots": [
         {
           "file": "apps/landing/src/content/docs/rig/block-details.md",
@@ -317,7 +333,7 @@
       "group": "docs",
       "selector": "[data-tour=\"block-palette\"]",
       "padding": 12,
-      "alt": "The block palette shelf grouped by Neural Amp Modeler, Core, and Effects",
+      "alt": "The block palette shelf grouped by Neural Amp Modeler, Core, Synthesizers, and Effects",
       "spots": [
         {
           "file": "apps/landing/src/content/docs/rig/index.md",
@@ -416,6 +432,24 @@
         {
           "file": "apps/landing/src/content/docs/rig/global-mixer.md",
           "kind": "markdown"
+        }
+      ]
+    },
+    {
+      "id": "doc-ai-rig-builder",
+      "file": "apps/landing/src/assets/screenshots/doc-ai-rig-builder.webp",
+      "mediaType": "image",
+      "scope": "modal",
+      "view": "rig",
+      "group": "docs",
+      "selector": "[role=\"dialog\"][aria-label=\"AI RIG BUILDER\"]",
+      "padding": 16,
+      "alt": "The AI rig builder with a bass rig split into three paths, and the captures for its overdrive pedal at the side",
+      "spots": [
+        {
+          "file": "apps/landing/src/content/docs/presets-and-scenes.md",
+          "kind": "markdown",
+          "section": "## Build a rig with local AI"
         }
       ]
     },
@@ -916,9 +950,9 @@
       "scope": "modal",
       "view": "rig",
       "group": "effects",
-      "selector": "[role=\"dialog\"][aria-label=\"Multi Comp Details\"]",
+      "selector": "[role=\"dialog\"][aria-label=\"M-Comp Details\"]",
       "padding": 16,
-      "alt": "Multi Comp Details console with three bands drawn over the live spectrum",
+      "alt": "M-Comp Details console with three bands drawn over the live spectrum",
       "spots": [
         {
           "file": "apps/landing/src/content/docs/effects/multiband-compressor.mdx",
@@ -1105,7 +1139,7 @@
       "group": "docs",
       "selector": "[data-tour=\"block-inspector\"]",
       "padding": 16,
-      "alt": "The per-block preset menu inside the inspector for saving, renaming and resetting block settings",
+      "alt": "The per-block preset menu in the Details console for saving, renaming and resetting block settings",
       "spots": [
         {
           "file": "apps/landing/src/content/docs/rig/block-details.md",

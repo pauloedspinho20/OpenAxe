@@ -2,9 +2,9 @@ import { test, expect, type Page } from '@playwright/test'
 
 /**
  * The Synth block's UI (issues #595, #596): it is in the palette as "Synth",
- * its main panel keeps the playing controls + compact block preset selector,
- * and its details dialog organizes all 47 controls into a signal-flow console
- * with per-block factory and user presets.
+ * its main panel keeps the playing controls, and its details dialog organizes
+ * all 47 controls into a signal-flow console with per-block factory and user
+ * presets.
  */
 
 const POWER_ON_TIMEOUT = 30000
@@ -32,6 +32,7 @@ test.beforeEach(async ({ page }) => {
 
 test('Synth is in the palette as Synth, with block presets and the structured signal-flow details dialog', async ({
   page,
+  isMobile,
 }) => {
   await powerOn(page)
   await page.getByRole('button', { name: 'Add a block at row 1, column 6' }).click()
@@ -42,12 +43,24 @@ test('Synth is in the palette as Synth, with block presets and the structured si
   await expect(card).toBeVisible()
   await card.click()
 
-  // Main panel: the playing controls + compact block preset selector only.
+  // Main panel: the playing controls only; block presets live in Effect Details.
   for (const label of ['Cutoff', 'Emphasis', 'Contour', 'Glide', 'Blend', 'Level']) {
     await expect(page.getByRole('slider', { name: label, exact: true }).first()).toBeVisible()
   }
   await expect(page.getByRole('combobox', { name: 'Play From' }).first()).toBeVisible()
-  await expect(page.getByRole('combobox', { name: 'Block preset' }).first()).toBeVisible()
+  await expect(page.getByRole('combobox', { name: 'Block preset' })).toHaveCount(0)
+  // Play From comes after the knobs, its label level with theirs (phones wrap them in a sheet).
+  if (!isMobile) {
+    const labelBox = async (text: string) =>
+      (await page
+        .locator('[data-tour="block-inspector"]')
+        .getByText(text, { exact: true })
+        .boundingBox())!
+    const playFrom = await labelBox('Play From')
+    const level = await labelBox('Level')
+    expect(playFrom.x).toBeGreaterThan(level.x + level.width)
+    expect(Math.abs(playFrom.y + playFrom.height - (level.y + level.height))).toBeLessThanOrEqual(2)
+  }
   await expect(page.getByRole('slider', { name: 'Filter Attack' })).toHaveCount(0)
   await expect(page.getByRole('combobox', { name: 'Osc 1 Wave' })).toHaveCount(0)
 
@@ -56,10 +69,12 @@ test('Synth is in the palette as Synth, with block presets and the structured si
   const dialog = page.getByRole('dialog', { name: 'Synth Details' })
   await expect(dialog).toBeVisible()
   for (const section of [
-    'Pitch Tracking',
-    'Play',
-    'Oscillators',
-    'Mixer',
+    'Note Source',
+    'Voice',
+    'Osc 1',
+    'Osc 2',
+    'Osc 3',
+    'Noise & Input',
     'Filter',
     'Contours',
     'Modulation',
@@ -67,7 +82,9 @@ test('Synth is in the palette as Synth, with block presets and the structured si
   ]) {
     await expect(dialog.getByRole('heading', { name: section, exact: true })).toBeVisible()
   }
-  await expect(dialog.getByRole('slider', { name: 'Filter Attack' })).toBeVisible()
+  await expect(
+    dialog.getByRole('group', { name: 'Filter contour' }).getByRole('slider', { name: 'Attack' }),
+  ).toBeVisible()
   await expect(dialog.getByRole('switch', { name: 'Release' })).toBeVisible()
   await expect(dialog.getByRole('switch', { name: 'To Filter' })).toBeVisible()
   await expect(dialog.getByRole('status', { name: 'Pitch tracking' })).toBeVisible()
@@ -100,3 +117,23 @@ test('Synth is in the palette as Synth, with block presets and the structured si
   await page.waitForTimeout(300)
   expect(errors.filter((e) => /setSynthConfig|synthTracking/.test(e))).toEqual([])
 })
+
+for (const kind of ['Synth', 'P-Synth']) {
+  test(`every ${kind} control fits a 1280 x 720 screen without scrolling`, async ({
+    page,
+    isMobile,
+  }) => {
+    test.skip(isMobile, 'phones scroll the sheet')
+    await page.setViewportSize({ width: 1280, height: 720 })
+    await powerOn(page)
+    await page.getByRole('button', { name: 'Add a block at row 1, column 6' }).click()
+    await page.getByRole('menuitem', { name: kind, exact: true }).click()
+    await page.getByRole('button', { name: new RegExp(`^${kind} block - click`) }).click()
+    await page.getByRole('button', { name: 'Effect Details' }).first().click()
+    const dialog = page.getByRole('dialog', { name: `${kind} Details` })
+    await expect(dialog.getByRole('heading', { name: 'Output', exact: true })).toBeVisible()
+    const controls = dialog.locator('[role=slider], [role=switch], [role=combobox], button')
+    expect(await controls.count()).toBeGreaterThan(45)
+    for (const control of await controls.all()) await expect(control).toBeInViewport({ ratio: 1 })
+  })
+}

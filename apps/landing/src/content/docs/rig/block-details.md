@@ -3,9 +3,9 @@ title: Block details
 description: The inspector, the full Details console, per-block presets, the EQ curve and the Mixer.
 ---
 
-![The block inspector with knobs, input/output meters, bypass and preset menu](../../../assets/screenshots/rig-inspector.webp)
+![The block inspector with knobs, input/output meters and bypass](../../../assets/screenshots/rig-inspector.webp)
 
-Select a block on the grid to edit it in the **inspector**: its knobs, its **IN** and **OUT** meters, a bypass button, and a preset menu. Compressor and Gate also show how much they're turning down. On a phone, tap the block: the inspector opens from the bottom, with the meters after the last control.
+Select a block on the grid to edit it in the **inspector**: its knobs, its **IN** and **OUT** meters, and a bypass button. Compressor and Gate also show how much they're turning down. On a phone, tap the block: the inspector opens from the bottom, with the meters after the last control.
 
 Right-click any knob for [MIDI Learn](/docs/control/midi#map-a-knob-or-pedal-to-a-parameter) or [camera control](/docs/control/camera#map-a-movement-to-a-knob).
 
@@ -28,9 +28,9 @@ Amp, pedal, outboard and cab blocks open **Model Details** instead, with their 4
 
 ## Block presets
 
-![The per-block preset menu inside the inspector for saving, renaming and resetting block settings](../../../assets/screenshots/rig-block-preset-menu.webp)
+![The per-block preset menu in the Details console for saving, renaming and resetting block settings](../../../assets/screenshots/rig-block-preset-menu.webp)
 
-Every block with settings, except the Mixer and Send/Return, has its own preset menu, in the inspector and in Details. Block presets are separate from rig presets: save a delay you like once and use it in any rig.
+Every block with settings, except the Mixer and Send/Return, has its own preset menu at the top of its Details. Block presets are separate from rig presets: save a delay you like once and use it in any rig.
 
 - Loading one on an amp or cab sets the knobs of the current [channel](/docs/amps-and-cabs#channels-a-to-d), not its model.
 - **Save as** saves the block's settings as a new preset.
@@ -38,4 +38,4 @@ Every block with settings, except the Mixer and Send/Return, has its own preset 
 - **Rename** and **Delete** manage your own.
 - **Reset** puts every control back to its default.
 
-The [Synth](/docs/synth#factory-patches) comes with 14 factory patches. On the desktop app and the plugin, your block presets are shared between the two.
+Every [effect](/docs/effects) comes with factory presets, as starting points to adjust by ear, and the [Synth](/docs/synth#factory-patches) with 14 patches. Factory presets can't be changed: use **Save as** to keep your own version. On the desktop app and the plugin, your block presets are shared between the two.

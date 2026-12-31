@@ -69,6 +69,7 @@ See [Camera control](/docs/control/camera).
 
 - **Tone3000 Account**: **Connect Tone3000** or **Disconnect**. Connect once to search the catalog and download models; models you've already downloaded load without it.
 - **Factory Pack**: **Download Factory Pack** fetches the starter rig's captures.
+- **AI Rig Builder → Search for captures automatically**: lets the [AI rig builder](/docs/presets-and-scenes#captures-for-an-ai-rig) look in your own TONE3000 lists, then search the catalog, by itself for the captures a rig needs. Only the names of the gear are sent. Off until you turn it on here or in the builder.
 - **Import Account Tones**: bring your TONE3000 models into your library: **All**, **Downloaded**, **Favorited** or **My models**.
 
 See [TONE3000](/docs/amps-and-cabs/tone3000).

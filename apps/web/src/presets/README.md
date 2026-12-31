@@ -65,7 +65,7 @@ is wrong, not a generic parse error) for the portable format, plus thin browser-
 ## Starter presets
 
 The app's starters are in `src/factory/factoryRigs.ts`: two effects-only presets that work offline, and three
-that use the curated Tone3000 pack. `factoryPresets.ts` only builds the rig embedded in the landing page.
+that use the curated Tone3000 pack.
 
 ## Presets with eight scenes
 

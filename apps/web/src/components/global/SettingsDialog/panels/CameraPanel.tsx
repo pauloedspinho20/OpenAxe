@@ -230,10 +230,9 @@ export function CameraPanel() {
           />
           <HardwareButton
             size="small"
-            label={calibrating ? 'Learning' : 'Learn my range'}
-            active={calibrating}
-            tone="on"
-            disabled={!running || calibrating}
+            label="Learn my range"
+            loading={calibrating}
+            disabled={!running}
             title="Ten seconds: sit still, then move as far as is comfortable"
             onClick={() => setCalibrating(true)}
           />

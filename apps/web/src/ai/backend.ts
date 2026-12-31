@@ -1,7 +1,8 @@
 import type { Tone3000LibraryEntry } from '../tone3000/library'
 import type { RigBlueprint } from './blueprint'
+import type { DesignStep } from './designProgress'
 
-export type AiModelTier = 'compact' | 'quality' | 'builtin'
+export type AiModelTier = 'compact' | 'builtin'
 
 export interface AiModelOption {
   tier: AiModelTier
@@ -17,23 +18,35 @@ export interface AiModelOption {
 export const AI_MODEL_OPTIONS: readonly AiModelOption[] = [
   {
     tier: 'compact',
-    modelId: 'Qwen2.5-1.5B-Instruct-q4f16_1-MLC',
-    label: 'Compact (Qwen 2.5 1.5B)',
+    modelId: 'Qwen3-1.7B-q4f16_1-MLC',
+    label: 'Compact (Qwen3 1.7B)',
     sizeLabel: '~1.0 GB',
     vramHint: '4 GB+ GPU',
     license: 'Apache-2.0',
     description: 'Fast download and quick generation on integrated GPUs and laptops.',
   },
-  {
-    tier: 'quality',
-    modelId: 'Qwen2.5-3B-Instruct-q4f16_1-MLC',
-    label: 'Quality (Qwen 2.5 3B)',
-    sizeLabel: '~1.9 GB',
-    vramHint: '6 GB+ GPU',
-    license: 'Apache-2.0',
-    description: 'Better multi-scene reasoning and broader amp/pedal knowledge.',
-  },
 ]
+
+/**
+ * Models the builder no longer offers, kept so that a copy downloaded by an
+ * earlier version can still be found and deleted from Settings. Qwen3 1.7B did
+ * better than Qwen 2.5 1.5B on the benchmark. Qwen 2.5 3B is under the Qwen
+ * Research License, which only allows non-commercial use.
+ */
+export const RETIRED_AI_MODELS = [
+  {
+    modelId: 'Qwen2.5-1.5B-Instruct-q4f16_1-MLC',
+    label: 'Qwen 2.5 1.5B, no longer used',
+    sizeLabel: '~1.0 GB',
+  },
+  {
+    modelId: 'Qwen2.5-3B-Instruct-q4f16_1-MLC',
+    label: 'Qwen 2.5 3B, no longer used',
+    sizeLabel: '~1.9 GB',
+  },
+] as const
+
+export type RetiredAiModel = (typeof RETIRED_AI_MODELS)[number]
 
 export const BUILTIN_AI_OPTION: AiModelOption = {
   tier: 'builtin',
@@ -51,10 +64,16 @@ export interface AiCapabilities {
   reason?: string
 }
 
+/** Getting the model ready: its weights come from the network, or it moves onto the GPU. */
 export interface AiLoadProgress {
+  phase: 'download' | 'gpu'
+  /** 0 to 1 within the phase. */
   progress: number
-  text: string
+  /** How much has arrived, e.g. "412 MB". */
+  detail?: string
 }
+
+export type RetryReason = 'unreadable' | 'misfit' | 'incomplete'
 
 export interface GenerateRigParams {
   prompt: string
@@ -62,6 +81,10 @@ export interface GenerateRigParams {
   previousBlueprint?: RigBlueprint | null
   signal?: AbortSignal
   onProgress?: (p: AiLoadProgress) => void
+  /** The model finished writing another block or scene. */
+  onDesignStep?: (step: DesignStep) => void
+  /** The first reply was unusable, did not fit the grid or left something out, and the model is asked again. */
+  onRetry?: (reason: RetryReason) => void
 }
 
 export interface GenerateRigResult {

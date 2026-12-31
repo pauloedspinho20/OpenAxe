@@ -1,13 +1,5 @@
 import { memo, useEffect, useRef, useState } from 'react'
-import {
-  BlockIcon,
-  ContextMenu,
-  Led,
-  toast,
-  type ContextMenuAnchor,
-  type ContextMenuItem,
-} from '@openaxe/ui'
-import { sceneUi } from '../../../state/sceneUi'
+import { ContextMenu, toast, type ContextMenuAnchor, type ContextMenuItem } from '@openaxe/ui'
 import { planRelocation, useGraphStore, type BlockInstance } from '../../../state/graphStore'
 import { useEngineVersion } from '../../../state/engineVersion'
 import { useSelection } from '../../../state/selection'
@@ -17,16 +9,10 @@ import { canMoveTo } from '../../../engine/graphValidation'
 import type { GraphRig } from '../../../engine/GraphRig'
 import { GRID_ROWS, GRID_COLS, jack } from '../../../engine/gridConfig'
 import { isPointOverGrid, resolveGridCell } from '../gridGeometry'
-import type { BlockKind } from '../../../engine/blocks/Block'
-import { MIXER_INPUT_COUNT } from '@/engine/blocks/MixerBlock'
 import { blockInstanceLabel } from '../blockOptions'
-import { DotsHorizontalIcon } from '@openaxe/ui'
-import { blockColorVar } from '../blockColors'
 import { useLooperDescription } from '../../looper/LooperReadout'
-import { JackDisconnect } from '../JackDisconnect/JackDisconnect'
-import { jackElementId } from '../jackId'
 import { cardLetter } from '../ChannelSelector/channelText'
-import styles from './BlockCard.module.css'
+import { BlockFace, blockHasBypass } from './BlockFace'
 
 export interface BlockCardProps {
   instance: BlockInstance
@@ -74,20 +60,6 @@ const EDGE_PX = 36
 /** A click barely moves the pointer; anything past this is a drag, not a select. */
 const CLICK_VS_DRAG_THRESHOLD_PX = 4
 
-/** Input jacks to draw. Send/Return relays (issue #274) show a single side: Send has an input jack (its output is the implicit hop to its Returns), Return has an output jack only. */
-function portCount(kind: BlockKind): number {
-  if (kind === 'return') return 0
-  return kind === 'mixer' ? MIXER_INPUT_COUNT : 1
-}
-
-function outputPortCount(kind: BlockKind): number {
-  // A send routes implicitly into its returns, so it draws no output jack.
-  // Every other kind has exactly one - the splitter was the only multi-output
-  // kind and it is gone.
-  if (kind === 'send') return 0
-  return 1
-}
-
 /** Anything with an optional bypass toggle - the 11 effect kinds and the 5 NAM model kinds have one. */
 interface MaybeBypassable {
   setBypass?(bypassed: boolean): void
@@ -134,7 +106,7 @@ function BlockCardImpl({
   // nothing else would trigger this component to look again.
   useEngineVersion((s) => s.version)
   const block = rig?.getBlock(instance.id) ?? null
-  const hasBypass = !['mixer', 'send', 'return'].includes(instance.kind)
+  const hasBypass = blockHasBypass(instance.kind)
   // A string selector: the card re-renders only when its own name changes
   // (a second Send placed elsewhere turns this one into "Send 1"), never on
   // another block's knob drag.
@@ -376,7 +348,7 @@ function BlockCardImpl({
   }
 
   const bypassed = instance.bypass ?? false
-  const channel = sceneUi.visible ? cardLetter(instance) : null
+  const channel = cardLetter(instance)
 
   /**
    * Right-click (Ctrl-click on macOS trackpads) opens the block's context
@@ -408,15 +380,11 @@ function BlockCardImpl({
           } satisfies ContextMenuItem,
         ]
       : []),
-    ...(sceneUi.visible
-      ? [
-          {
-            id: 'copy-to-scenes',
-            label: copyToScenesLabel(instance),
-            onSelect: () => useCopyToScenes.setState({ blockId: instance.id }),
-          } satisfies ContextMenuItem,
-        ]
-      : []),
+    {
+      id: 'copy-to-scenes',
+      label: copyToScenesLabel(instance),
+      onSelect: () => useCopyToScenes.setState({ blockId: instance.id }),
+    },
     {
       id: 'disconnect',
       label: 'Disconnect all cables',
@@ -491,20 +459,6 @@ function BlockCardImpl({
     ;(block as MaybeBypassable | null)?.setBypass?.(!bypassed)
   }
 
-  const cardClass = [
-    styles.card,
-    compact ? styles.compact : '',
-    (cableRole ? cableRole === 'source' : isSelected) ? styles.cardSelected : '',
-    bypassed ? styles.bypassed : '',
-    cableRole === 'target' ? styles.cableTarget : '',
-    cableRole === 'blocked' ? styles.cableBlocked : '',
-    dropState === 'valid' ? styles.dropValid : '',
-    dropState === 'invalid' ? styles.dropInvalid : '',
-    dragOffset ? styles.dragged : '',
-  ]
-    .filter(Boolean)
-    .join(' ')
-
   const action = cableRole
     ? cableRole === 'source'
       ? 'tap to finish its cables'
@@ -512,25 +466,36 @@ function BlockCardImpl({
     : 'click or Enter to edit, arrow keys to move'
 
   return (
-    <div
+    <BlockFace
       ref={cardRef}
       data-tour="block-card"
-      data-block-id={instance.id}
-      className={cardClass}
-      style={
-        {
-          ...(dragOffset
-            ? { transform: `translate(${dragOffset.x}px, ${dragOffset.y}px)`, zIndex: 10 }
-            : {}),
-          ...(dragState.current === null
-            ? {}
-            : { boxShadow: 'var(--shadow-panel)', transition: 'box-shadow 0.3s ease-in-out' }),
-          '--block-color': blockColorVar(instance.kind),
-        } as React.CSSProperties
+      blockId={instance.id}
+      kind={instance.kind}
+      label={label}
+      channel={channel}
+      bypassed={bypassed}
+      selected={cableRole ? cableRole === 'source' : isSelected}
+      compact={compact}
+      dragged={dragOffset !== null}
+      outline={
+        cableRole === 'target' || dropState === 'valid'
+          ? 'valid'
+          : dropState === 'invalid'
+            ? 'invalid'
+            : undefined
       }
+      dimmed={cableRole === 'blocked'}
+      armedJackId={armedJackId}
+      style={{
+        ...(dragOffset
+          ? { transform: `translate(${dragOffset.x}px, ${dragOffset.y}px)`, zIndex: 10 }
+          : {}),
+        ...(dragState.current === null
+          ? {}
+          : { boxShadow: 'var(--shadow-panel)', transition: 'box-shadow 0.3s ease-in-out' }),
+      }}
       tabIndex={0}
       role="button"
-      title={label}
       aria-pressed={isSelected}
       aria-label={`${label} block${channel ? `, channel ${channel}` : ''}${looperState && `, ${looperState}`} - ${action}`}
       onPointerDown={handleCardPointerDown}
@@ -539,136 +504,18 @@ function BlockCardImpl({
       onPointerCancel={handleCardPointerCancel}
       onContextMenu={handleCardContextMenu}
       onKeyDown={handleKeyDown}
+      onToggleBypass={compact && cableRole ? undefined : toggleBypass}
+      onOpenMenu={() => {
+        if (onOpenMenu) onOpenMenu(instance.id)
+        else useSelection.getState().select(instance.id)
+      }}
+      isInputOccupied={(port) =>
+        edges.some((e) => e.to.blockId === instance.id && e.to.port === port)
+      }
+      onDisconnectInput={(port) =>
+        useGraphStore.getState().disconnectConnections(jack(instance.id, port), 'in')
+      }
     >
-      {compact ? (
-        <>
-          <span className={styles.compactName}>
-            <BlockIcon kind={instance.kind} size={20} className={styles.blockIcon} />
-            <span className={styles.blockLabel}>{label}</span>
-          </span>
-          {/* Phone browsers snap a tap to the nearest thing with a click handler, which
-              without this one is the on/off button, even from well outside it. */}
-          <span className={styles.compactOpen} onClick={() => {}} aria-hidden="true" />
-          {channel && (
-            <span className={styles.compactChannel} title={`Channel ${channel}`} aria-hidden="true">
-              {channel}
-            </span>
-          )}
-          {hasBypass && !cableRole && (
-            <button
-              type="button"
-              className={styles.compactPower}
-              onClick={toggleBypass}
-              aria-pressed={!bypassed}
-              aria-label={bypassed ? `Enable ${label}` : `Bypass ${label}`}
-            >
-              <span className={styles.compactLight}>
-                <Led on={!bypassed} />
-              </span>
-            </button>
-          )}
-        </>
-      ) : (
-        <>
-          <div className={styles.header}>
-            <div className={styles.headerActions}>
-              {hasBypass ? (
-                <button
-                  type="button"
-                  className={`${styles.bypassBtn} ${bypassed ? '' : styles.bypassBtnOn}`}
-                  onClick={toggleBypass}
-                  title={bypassed ? 'Bypassed - click to enable' : 'Click to bypass'}
-                  aria-label={bypassed ? `Enable ${label}` : `Bypass ${label}`}
-                >
-                  ●
-                </button>
-              ) : (
-                <div />
-              )}
-
-              {channel && (
-                <span className={styles.channel} title={`Channel ${channel}`} aria-hidden="true">
-                  {channel}
-                </span>
-              )}
-
-              <button
-                type="button"
-                className={styles.menuBtn}
-                onClick={(e) => {
-                  e.stopPropagation()
-                  if (onOpenMenu) onOpenMenu(instance.id)
-                  else useSelection.getState().select(instance.id)
-                }}
-                aria-label={`Actions for ${label}`}
-                title="More actions — move, remove, disconnect"
-              >
-                <DotsHorizontalIcon />
-              </button>
-            </div>
-          </div>
-
-          {!bypassed ? (
-            <div className={styles.blockIconWrapper}>
-              <BlockIcon kind={instance.kind} size={32} className={styles.blockIcon} />
-            </div>
-          ) : (
-            <div className={styles.blockBypassedLine} />
-          )}
-
-          <span className={styles.blockLabel}>{label}</span>
-        </>
-      )}
-
-      <div className={styles.jacks}>
-        <div className={styles.jacksIn}>
-          {Array.from({ length: portCount(instance.kind) }, (_, port) => {
-            const occupied = edges.some((e) => e.to.blockId === instance.id && e.to.port === port)
-            const jackId = jackElementId(instance.id, 'in', port)
-            const armed = armedJackId === jackId
-            return (
-              <span key={port} className={styles.jackWrap}>
-                <div
-                  className={`${styles.jack} ${armed ? styles.jackArmed : ''}`}
-                  data-jack-id={jackId}
-                  data-jack-side="in"
-                  title={
-                    occupied
-                      ? 'Tap to rewire (or drag) — or click badge to disconnect'
-                      : instance.kind === 'mixer'
-                        ? `Input ${port + 1}`
-                        : 'Input'
-                  }
-                />
-                {occupied && !compact && (
-                  <JackDisconnect
-                    label={`Disconnect input ${port + 1}`}
-                    onDisconnect={() =>
-                      useGraphStore.getState().disconnectConnections(jack(instance.id, port), 'in')
-                    }
-                  />
-                )}
-              </span>
-            )
-          })}
-        </div>
-        <div className={styles.jacksOut}>
-          {Array.from({ length: outputPortCount(instance.kind) }, (_, port) => {
-            const jackId = jackElementId(instance.id, 'out', port)
-            const armed = armedJackId === jackId
-            return (
-              <span key={port} className={styles.jackWrap}>
-                <div
-                  className={`${styles.jack} ${armed ? styles.jackArmed : ''}`}
-                  data-jack-id={jackId}
-                  data-jack-side="out"
-                  title="Output — tap then tap input, or drag"
-                />
-              </span>
-            )
-          })}
-        </div>
-      </div>
       <ContextMenu
         open={menuAnchor !== null}
         anchor={menuAnchor}
@@ -676,7 +523,7 @@ function BlockCardImpl({
         onClose={() => setMenuAnchor(null)}
         label={`${label} actions`}
       />
-    </div>
+    </BlockFace>
   )
 }
 

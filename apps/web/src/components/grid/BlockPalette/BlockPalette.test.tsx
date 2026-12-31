@@ -47,6 +47,12 @@ describe('BlockPalette', () => {
     expect(screen.getByRole('button', { name: 'Drag Cab onto the grid' })).toBeInTheDocument()
   })
 
+  it('groups the chips, with the synths in a group of their own', () => {
+    const { container } = render(<BlockPalette tunerAnalyser={null} />)
+    const groups = [...container.querySelectorAll('.label')].map((label) => label.textContent)
+    expect(groups).toEqual(['Neural Amp Modeler', 'Core', 'Synthesizers', 'Effects'])
+  })
+
   it('labels disabled options as unavailable', () => {
     render(<BlockPalette tunerAnalyser={null} />)
     // Currently no options are disabled, so the "not yet available" copy is absent.

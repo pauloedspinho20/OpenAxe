@@ -19,7 +19,6 @@ import {
 import type { PresetRig } from '../../../presets/types'
 import { useEngineVersion } from '../../../state/engineVersion'
 import { useGraphStore } from '../../../state/graphStore'
-import { sceneUi } from '../../../state/sceneUi'
 import { AllScenesLabel } from '../../scenes/AllScenesLabel/AllScenesLabel'
 import { useCopyToScenes } from '../CopyToScenesDialog/CopyToScenesDialog'
 import { channelLetter, channelTexts } from './channelText'
@@ -53,7 +52,6 @@ export function ChannelSelector({ blockId, rig, context, variant }: ChannelSelec
   const copied = useCopiedChannel((s) => s.copied)
   const [menu, setMenu] = useState<{ channel: number; anchor: ContextMenuAnchor } | null>(null)
 
-  if (!sceneUi.visible) return null
   if (!shown) return variant !== 'list' ? <AllScenesLabel /> : null
 
   const [current, ...texts] = shown

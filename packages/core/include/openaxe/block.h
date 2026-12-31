@@ -50,9 +50,16 @@ enum class BlockKind {
   kLooper,
   // Three-band compressor (issue #796).
   kMultibandCompressor,
+  // Poly Synth: eight two-oscillator voices, played as the Mono Synth is.
+  kPolySynth,
 };
 
 inline constexpr int kMixerInputCount = 4;
+
+// The kinds that play notes: they get MIDI, a pitch tracker and a synth config.
+constexpr bool IsSynthKind(BlockKind kind) {
+  return kind == BlockKind::kSynth || kind == BlockKind::kPolySynth;
+}
 
 // The two relay kinds (issue #566). Shared by graph validation (a Send has no
 // output jack, a Return no input jack) and the engine's routing.

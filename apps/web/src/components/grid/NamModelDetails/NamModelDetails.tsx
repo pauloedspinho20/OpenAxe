@@ -1,7 +1,14 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { Tone3000LibraryEntry } from '../../../tone3000/library'
 import { Tone3000Library, useTone3000Library } from '../../../tone3000/library'
-import { apiFindSimilarModels, apiListModels } from '../../../tone3000/client'
+import { apiFindSimilarModels } from '../../../tone3000/client'
+import {
+  ensureToneModel,
+  importToneModel,
+  listToneModels,
+  toneAssetId,
+  toneSnapshot,
+} from '../../../tone3000/importTone'
 import { formatSimilarityPercent } from '../../../tone3000/audioPrep'
 import { bulkDownloadToneModels } from '../../../tone3000/bulkDownload'
 import { useTone3000Browser } from '../../../tone3000/browserStore'
@@ -12,7 +19,14 @@ import type {
   Tone3000Model,
   Tone3000Slot,
 } from '../../../tone3000/types'
-import { Dialog, HardwareButton, HelpIcon, OutlineButton } from '@openaxe/ui'
+import {
+  ChevronLeftIcon,
+  Dialog,
+  HardwareButton,
+  HelpIcon,
+  OutlineButton,
+  Spinner,
+} from '@openaxe/ui'
 import { startTour } from '../../../onboarding/tourRunner'
 import { EffectParamsPanel } from '../../global/EffectParamsPanel/EffectParamsPanel'
 import type { PresetBlock } from '../../../presets/types'
@@ -20,6 +34,7 @@ import type { GraphRig } from '../../../engine/GraphRig'
 import { BlockMonitorControls } from '../BlockMonitorControls/BlockMonitorControls'
 import { LiveBlockPresetBar } from '../BlockPresetBar/BlockPresetBar'
 import { ChannelSelector } from '../ChannelSelector/ChannelSelector'
+import { RelatedThumb } from './RelatedThumb'
 import styles from './NamModelDetails.module.css'
 
 export interface NamModelDetailsProps {
@@ -46,8 +61,13 @@ export interface NamModelDetailsProps {
    * than on the catalog behind the dialog.
    */
   onLoaded?: (() => void) | undefined
-  /** Called when the user clicks a Tone2Vec Related Tone card to inspect it. */
+  /**
+   * Called when the user clicks a Tone2Vec Related Tone card, for a host that shows
+   * the tone itself. Without it, the tone opens in this same dialog.
+   */
   onSelectTone?: ((tone: Tone) => void) | undefined
+  /** Choosing a file hands it over here, downloaded, instead of loading it into a block. */
+  onUse?: ((entry: Tone3000LibraryEntry) => void) | undefined
   zIndex?: number | undefined
 }
 
@@ -73,7 +93,7 @@ export function NamModelDetails({
   onClose,
   kindLabel,
   loadedName,
-  entry,
+  entry: ownEntry,
   slot,
   blockId,
   block,
@@ -82,14 +102,33 @@ export function NamModelDetails({
   audioContext,
   onLoaded,
   onSelectTone,
+  onUse,
   zIndex = 320,
 }: NamModelDetailsProps) {
+  /** A related tone opened over the dialog's own one. Its files still load into the same block. */
+  const [relatedTone, setRelatedTone] = useState<Tone | null>(null)
+  const resolvedSlot: Tone3000Slot = slot ?? ownEntry?.kind ?? 'model'
+  const entry = useMemo<Tone3000LibraryEntry | null>(() => {
+    if (!relatedTone) return ownEntry
+    return {
+      id: `tone3000:${resolvedSlot}:${relatedTone.id}`,
+      kind: resolvedSlot,
+      name: relatedTone.title,
+      creator: relatedTone.user.username,
+      sourceUrl: relatedTone.url,
+      toneTitle: relatedTone.title,
+      imageUrl: relatedTone.images?.[0] ?? null,
+      importedAt: 0,
+      tone: toneSnapshot(relatedTone),
+      model: null,
+    }
+  }, [relatedTone, ownEntry, resolvedSlot])
+
   const tone = entry?.tone ?? null
   const model = entry?.model ?? null
   const heroImage = tone?.images?.[0] ?? entry?.imageUrl ?? null
   const title = tone?.title ?? entry?.toneTitle ?? entry?.name ?? loadedName ?? kindLabel
   const uploadedOn = formatDate(tone?.created_at ?? null)
-  const resolvedSlot: Tone3000Slot = slot ?? entry?.kind ?? 'model'
 
   const openBrowser = useTone3000Browser((s) => s.openBrowser)
   const catalogOpen = useTone3000Browser((s) => s.open)
@@ -104,23 +143,38 @@ export function NamModelDetails({
 
   const toneId = tone?.id ?? null
 
+  // Reopening, or moving to another block, starts from the dialog's own tone.
+  useLayoutEffect(() => {
+    if (open) setRelatedTone(null)
+  }, [open, blockId])
+
+  // Related Tones sit at the bottom: show the tone they open from its top.
+  const titleRef = useRef<HTMLDivElement>(null)
+  const shownToneId = useRef(toneId)
   useEffect(() => {
-    if (!open || !toneId) {
-      setLiveModels(null)
-      setModelsError(null)
-      return
-    }
+    if (shownToneId.current === toneId) return
+    shownToneId.current = toneId
+    titleRef.current?.parentElement?.firstElementChild?.scrollIntoView?.({ block: 'start' })
+  }, [toneId])
+
+  const selectRelatedTone = (next: Tone) => {
+    if (onSelectTone) onSelectTone(next)
+    else setRelatedTone(next.id === ownEntry?.tone?.id ? null : next)
+  }
+
+  useEffect(() => {
+    // The previous tone's files must not be offered under this one while its own load.
+    setLiveModels(null)
+    setModelsError(null)
+    setBulkSummary(null)
+    if (!open || !toneId) return
     let cancelled = false
     setModelsLoading(true)
-    setModelsError(null)
     void (async () => {
       try {
-        let res = await apiListModels(toneId, { pageSize: 50, architecture: 2 })
-        if (res.data.length === 0) {
-          res = await apiListModels(toneId, { pageSize: 50 })
-        }
+        const models = await listToneModels(toneId)
         if (cancelled) return
-        setLiveModels(res.data)
+        setLiveModels(models)
       } catch (err: unknown) {
         if (cancelled) return
         setModelsError(err instanceof Error ? err.message : String(err))
@@ -218,49 +272,28 @@ export function NamModelDetails({
   }, [open, tone, referenceA2ModelId])
 
   const isCached = (modelId: number) => {
-    const id = `tone3000:${resolvedSlot}:${modelId}`
+    const id = toneAssetId(resolvedSlot, modelId)
     return libraryEntries.some((e) => e.id === id)
   }
 
   const handleDownloadOne = async (m: Tone3000Model) => {
     if (!tone) return
-    const id = `tone3000:${resolvedSlot}:${m.id}`
     setDownloadingId(String(m.id))
     try {
-      await Tone3000Library.importAsset({
-        id,
-        kind: resolvedSlot,
-        name: m.name,
-        creator: tone.user.username,
-        sourceUrl: tone.url,
-        toneTitle: tone.title,
-        imageUrl: tone.images?.[0] ?? null,
-        modelUrl: m.model_url,
-        tone: {
-          id: tone.id,
-          title: tone.title,
-          description: tone.description,
-          gear: tone.gear,
-          format: tone.format,
-          license: tone.license,
-          images: tone.images ?? null,
-          sizes: tone.sizes ?? [],
-          makes: tone.makes ?? [],
-          tags: tone.tags ?? [],
-          downloads_count: tone.downloads_count,
-          favorites_count: tone.favorites_count,
-          models_count: tone.models_count,
-          user: tone.user,
-          created_at: tone.created_at ?? null,
-          url: tone.url,
-        },
-        model: {
-          id: m.id,
-          name: m.name,
-          size: m.size,
-          architecture_version: m.architecture_version,
-        },
-      })
+      await importToneModel(tone, m, resolvedSlot)
+    } catch (err) {
+      setModelsError(err instanceof Error ? err.message : String(err))
+    } finally {
+      setDownloadingId(null)
+    }
+  }
+
+  const handleUse = async (m: Tone3000Model) => {
+    if (!tone || !onUse) return
+    setDownloadingId(String(m.id))
+    setModelsError(null)
+    try {
+      onUse(await ensureToneModel(tone, m, resolvedSlot))
     } catch (err) {
       setModelsError(err instanceof Error ? err.message : String(err))
     } finally {
@@ -275,19 +308,28 @@ export function NamModelDetails({
     setBulkDownloading(true)
     setBulkSummary(null)
     try {
-      const result = await bulkDownloadToneModels({ tone, models: missing, slot: resolvedSlot })
+      const result = await bulkDownloadToneModels({
+        tone,
+        models: missing,
+        slot: resolvedSlot,
+        onProgress: (p) => {
+          setDownloadingId(p.status === 'downloading' ? String(p.modelId) : null)
+          setBulkSummary(`Downloading ${p.modelName}, ${p.current} of ${p.total}`)
+        },
+      })
       setBulkSummary(`${result.ok} downloaded, ${result.skipped} skipped, ${result.failed} failed`)
       if (result.failed > 0 && result.errors.length > 0) setModelsError(result.errors.join('; '))
     } catch (err) {
       setModelsError(err instanceof Error ? err.message : String(err))
     } finally {
       setBulkDownloading(false)
+      setDownloadingId(null)
     }
   }
 
   const handleLoad = async (m: Tone3000Model) => {
     if (!blockId || !loadTarget) return
-    const id = `tone3000:${resolvedSlot}:${m.id}`
+    const id = toneAssetId(resolvedSlot, m.id)
     setModelsError(null)
     try {
       const blob = await Tone3000Library.getBlob(id)
@@ -366,7 +408,18 @@ export function NamModelDetails({
         </div>
       }
     >
-      {open && block && blockId && (
+      {relatedTone && (
+        <div>
+          <HardwareButton
+            size="small"
+            icon={<ChevronLeftIcon size={14} />}
+            label="Back"
+            title="Back to this block's tone"
+            onClick={() => setRelatedTone(null)}
+          />
+        </div>
+      )}
+      {open && block && blockId && !relatedTone && (
         <>
           <ChannelSelector
             blockId={blockId}
@@ -375,11 +428,11 @@ export function NamModelDetails({
             variant="list"
           />
           <div data-tour="block-preset-bar">
-            <LiveBlockPresetBar kind={block.kind} blockId={blockId} block={block} variant="full" />
+            <LiveBlockPresetBar kind={block.kind} blockId={blockId} block={block} />
           </div>
           <div className={styles.controlsRow}>
             <div className={styles.controls}>
-              <EffectParamsPanel key={blockId} blockId={blockId} block={block} />
+              <EffectParamsPanel inDetails key={blockId} blockId={blockId} block={block} />
             </div>
             <div className={styles.group} data-tour="block-monitor">
               <BlockMonitorControls
@@ -404,15 +457,21 @@ export function NamModelDetails({
                   {displayModels ? `Tone Variants (${displayModels.length})` : 'Tone Variants'}
                 </span>
                 {missingCount > 0 && (
-                  <OutlineButton
-                    disabled={bulkDownloading}
+                  <HardwareButton
+                    size="small"
+                    label={`Download all (${missingCount})`}
+                    loading={bulkDownloading}
+                    disabled={downloadingId !== null}
                     onClick={() => void handleDownloadMissing()}
-                  >
-                    {bulkDownloading ? 'Downloading' : `Download all (${missingCount})`}
-                  </OutlineButton>
+                  />
                 )}
               </div>
-              {bulkSummary && <p className={`label ${styles.bulkSummary}`}>{bulkSummary}</p>}
+              {bulkSummary && (
+                <p className={`label ${styles.bulkSummary}`} role="status">
+                  {bulkSummary}
+                </p>
+              )}
+              {modelsLoading && !displayModels?.length && <Spinner label="Loading the file list" />}
 
               {modelsError && <p className={styles.error}>{modelsError}</p>}
               {visibleModels && visibleModels.length > 0 && (
@@ -428,13 +487,24 @@ export function NamModelDetails({
                           </span>
                         </span>
                         <span className={styles.variantActions}>
-                          {!cached ? (
+                          {onUse ? (
                             <HardwareButton
                               size="small"
-                              label={downloadingId === String(m.id) ? 'Downloading' : 'Download'}
-                              disabled={downloadingId === String(m.id) || !m.model_url}
+                              label="Use"
+                              ariaLabel={`Use ${m.name}`}
+                              loading={downloadingId === String(m.id)}
+                              disabled={downloadingId !== null || (!cached && !m.model_url)}
+                              onClick={() => void handleUse(m)}
+                            />
+                          ) : !cached ? (
+                            <HardwareButton
+                              size="small"
+                              label="Download"
+                              ariaLabel={`Download ${m.name}`}
+                              loading={downloadingId === String(m.id)}
+                              disabled={bulkDownloading || !m.model_url}
                               onClick={() => void handleDownloadOne(m)}
-                            ></HardwareButton>
+                            />
                           ) : (
                             <HardwareButton
                               size="small"
@@ -463,7 +533,7 @@ export function NamModelDetails({
         </div>
       )}
 
-      <div>
+      <div ref={titleRef}>
         <div className={styles.toneTitle}>{title}</div>
         <div className={styles.badgeRow}>
           <span className={styles.badge}>
@@ -581,50 +651,23 @@ export function NamModelDetails({
         <div className={styles.section}>
           <span className={`label ${styles.sectionLabel}`}>Related Tones · Tone2Vec</span>
           <ul className={styles.relatedGrid}>
-            {relatedMatches.map((match) => {
-              const content = (
-                <>
-                  {match.tone.images?.[0] ? (
-                    <img
-                      src={match.tone.images[0]}
-                      alt=""
-                      className={styles.relatedThumb}
-                      loading="lazy"
-                    />
-                  ) : (
-                    <div className={styles.relatedThumb} aria-hidden="true" />
-                  )}
+            {relatedMatches.map((match) => (
+              <li key={match.tone.id}>
+                <button
+                  type="button"
+                  className={styles.relatedCard}
+                  onClick={() => selectRelatedTone(match.tone)}
+                >
+                  <RelatedThumb gear={match.tone.gear} imageUrl={match.tone.images?.[0] ?? null} />
                   <span className={styles.relatedInfo}>
                     <span className={styles.relatedTitle}>{match.tone.title}</span>
                     <span className={styles.relatedMeta}>
                       {formatSimilarityPercent(match.similarity)} match · {match.tone.user.username}
                     </span>
                   </span>
-                </>
-              )
-              return (
-                <li key={match.tone.id}>
-                  {onSelectTone ? (
-                    <button
-                      type="button"
-                      className={styles.relatedCard}
-                      onClick={() => onSelectTone(match.tone)}
-                    >
-                      {content}
-                    </button>
-                  ) : (
-                    <a
-                      href={match.tone.url}
-                      target="_blank"
-                      rel="noreferrer"
-                      className={styles.relatedCard}
-                    >
-                      {content}
-                    </a>
-                  )}
-                </li>
-              )
-            })}
+                </button>
+              </li>
+            ))}
           </ul>
         </div>
       )}

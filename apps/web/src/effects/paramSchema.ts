@@ -8,7 +8,7 @@ import type { BlockInstance, EdgeInstance } from '../state/graphStore'
 import { blockInstanceLabel } from '../components/grid/blockOptions'
 import { isReturnKind, relayLinkOf, sendForBus } from '../engine/blocks/relays'
 import type { KnobTaper } from './knobTaper'
-import { SYNTH_CONFIG_FIELDS } from './synthConfig'
+import { synthConfigFields, type SynthKind } from './synthConfig'
 
 interface KnobField {
   key: string
@@ -99,13 +99,14 @@ export type ParamFieldSchema = KnobField | SelectField | ToggleField
 export const DEFAULT_KNOB_SIZE = 54
 
 /**
- * Per-kind knob diameter (px). Kinds listed here are also laid out tighter
- * and kept on a single row (see EffectParamsPanel) - use it for blocks with
- * so many controls that the default size wraps onto a second line.
+ * Per-kind knob diameter (px). Kinds listed here are also laid out tighter (see
+ * EffectParamsPanel). A block that is only sometimes short of room doesn't need
+ * it: the inspector shrinks its knobs to keep them on one row (see useRowFit).
  */
 export const KNOB_SIZE_BY_KIND: Partial<Record<BlockKind, number>> = {
   eq: 40,
   mixer: 36,
+  'multiband-compressor': 40,
 }
 
 /** Kinds whose main panel puts each group of controls in its own titled inner panel. */
@@ -1933,6 +1934,7 @@ const AMP_CONTROLS: ParamFieldSchema[] = [
     small: true,
     ...range('amp', 'match_level'),
     defaultValue: 0,
+    detailsOnly: true,
     description:
       'Plays every capture about equally loud, so you compare their tone and not their volume. Output still works on top.',
   },
@@ -1959,16 +1961,21 @@ const modMixFmt = (v: number) =>
   v <= 0.01 ? 'Osc 3' : v >= 0.99 ? 'Noise' : `${Math.round((1 - v) * 100)}/${Math.round(v * 100)}`
 
 type SynthKnob = Omit<KnobField, 'control' | 'min' | 'max'> & { key: string }
-const synthKnob = (f: SynthKnob, main = false): KnobField => ({
+const synthKnob = (f: SynthKnob, main = false, kind: SynthKind = 'synth'): KnobField => ({
   control: 'knob',
-  ...range('synth', f.key),
+  ...range(kind, f.key),
   ...f,
   ...(main ? {} : { detailsOnly: true }),
 })
 
-function synthSelect(key: string, group: string, main = false): SelectField {
-  const def = SYNTH_CONFIG_FIELDS[key]
-  if (!def) throw new Error(`paramSchema: no synth config field ${key}`)
+function synthSelect(
+  key: string,
+  group: string,
+  main = false,
+  kind: SynthKind = 'synth',
+): SelectField {
+  const def = synthConfigFields(kind)[key]
+  if (!def) throw new Error(`paramSchema: no ${kind} config field ${key}`)
   return {
     key,
     label: def.label,
@@ -2321,8 +2328,359 @@ const SYNTH_FIELDS: ParamFieldSchema[] = [
   ),
 ]
 
+// ── P-Synth ────────────────────────────────────────────────────────────
+// Laid out like the Mono Synth's: a few knobs in the inspector, the rest in
+// PolySynthDetailsPanel. Defaults mirror kDefaults in poly_synth_block.cpp.
+
+const polyKnob = (f: SynthKnob, main = false) => synthKnob(f, main, 'poly-synth')
+const polySelect = (key: string, group: string, main = false) =>
+  synthSelect(key, group, main, 'poly-synth')
+const polyKbdFmt = (v: number) =>
+  v <= 0.005 ? 'Off' : v >= 0.995 ? 'Full' : Math.abs(v - 0.5) < 0.005 ? 'Half' : percent(v)
+
+const POLY_SYNTH_FIELDS: ParamFieldSchema[] = [
+  // Play
+  polySelect('source', 'Play', true),
+  polySelect('midiChannel', 'Play'),
+  polySelect('trackProfile', 'Play'),
+  polySelect('pitchMode', 'Play'),
+  polySelect('octave', 'Play'),
+  polyKnob({
+    key: 'tracking_sens',
+    label: 'Sensitivity',
+    group: 'Play',
+    step: 0.01,
+    defaultValue: 0.5,
+    formatValue: percent,
+    description:
+      'How quiet a note the pitch tracker still follows. Higher picks up softer playing, and more noise.',
+  }),
+  polyKnob({
+    key: 'velocity',
+    label: 'Velocity',
+    group: 'Play',
+    step: 0.01,
+    defaultValue: 0.5,
+    formatValue: percent,
+    description: 'How much MIDI velocity, or picking strength, changes each note.',
+  }),
+  polyKnob({
+    key: 'bend_range',
+    label: 'Bend Range',
+    group: 'Play',
+    step: 1,
+    defaultValue: 2,
+    formatValue: semisWhole,
+    description: 'Semitones a full MIDI pitch-bend moves the notes.',
+  }),
+  polyKnob({
+    key: 'glide',
+    label: 'Glide',
+    group: 'Play',
+    step: 0.001,
+    defaultValue: 0,
+    taper: 'cubic',
+    formatValue: seconds,
+    description: 'Time each voice takes to slide from its last note to the next.',
+  }),
+  polySelect('unison', 'Play'),
+  polyKnob({
+    key: 'unison_detune',
+    label: 'Unison Detune',
+    group: 'Play',
+    step: 0.1,
+    defaultValue: 8,
+    formatValue: (v) => `${v.toFixed(1)}¢`,
+    description: 'How far apart the eight voices spread with Unison on.',
+  }),
+  polyKnob({
+    key: 'tune',
+    label: 'Tune',
+    group: 'Play',
+    step: 1,
+    defaultValue: 0,
+    formatValue: cents,
+    description: 'Fine tuning of the whole synth, in cents.',
+  }),
+  // Oscillators
+  polySelect('oscARange', 'Oscillators'),
+  polySelect('oscAShape', 'Oscillators'),
+  polyKnob({
+    key: 'pw_a',
+    label: 'PW A',
+    group: 'Oscillators',
+    step: 0.01,
+    defaultValue: 0.5,
+    detents: [0.5],
+    formatValue: percent,
+    description: 'Pulse width of oscillator A. 50% is a square; needs its pulse wave.',
+  }),
+  polySelect('oscBRange', 'Oscillators'),
+  polySelect('oscBShape', 'Oscillators'),
+  polyKnob({
+    key: 'pw_b',
+    label: 'PW B',
+    group: 'Oscillators',
+    step: 0.01,
+    defaultValue: 0.5,
+    detents: [0.5],
+    formatValue: percent,
+    description: 'Pulse width of oscillator B. 50% is a square; needs its pulse wave.',
+  }),
+  polyKnob({
+    key: 'osc_b_detune',
+    label: 'Osc B Detune',
+    group: 'Oscillators',
+    step: 0.01,
+    defaultValue: 0.07,
+    taper: 'cubic-bipolar',
+    formatValue: semis,
+    description:
+      'Oscillator B against oscillator A. A few hundredths of a semitone thicken the sound; whole semitones make intervals.',
+  }),
+  polySelect('sync', 'Oscillators'),
+  // Mixer
+  polyKnob({
+    key: 'osc_a_level',
+    label: 'Osc A',
+    group: 'Mixer',
+    step: 0.01,
+    defaultValue: 0.8,
+    formatValue: percent,
+    description: 'Level of oscillator A into the filter.',
+  }),
+  polyKnob({
+    key: 'osc_b_level',
+    label: 'Osc B',
+    group: 'Mixer',
+    step: 0.01,
+    defaultValue: 0.8,
+    formatValue: percent,
+    description:
+      'Level of oscillator B into the filter. At zero it can still drive Sync and Poly Mod.',
+  }),
+  polyKnob({
+    key: 'noise_level',
+    label: 'Noise',
+    group: 'Mixer',
+    step: 0.01,
+    defaultValue: 0,
+    formatValue: percent,
+    description: 'White noise into the filter.',
+  }),
+  // Filter
+  polyKnob(
+    {
+      key: 'cutoff',
+      label: 'Cutoff',
+      group: 'Filter',
+      step: 1,
+      defaultValue: 1400,
+      taper: 'log',
+      formatValue: hz,
+      description: 'Where the 24 dB filter starts closing.',
+    },
+    true,
+  ),
+  polyKnob(
+    {
+      key: 'resonance',
+      label: 'Resonance',
+      group: 'Filter',
+      step: 0.01,
+      defaultValue: 0.2,
+      formatValue: percent,
+      description: 'Emphasis at the cutoff. Near the top the filter sings on its own.',
+    },
+    true,
+  ),
+  polyKnob(
+    {
+      key: 'env_amount',
+      label: 'Env Amount',
+      group: 'Filter',
+      step: 0.01,
+      defaultValue: 0.4,
+      formatValue: percent,
+      description: 'How far the filter envelope opens the cutoff, up to six octaves.',
+    },
+    true,
+  ),
+  polyKnob({
+    key: 'kbd_track',
+    label: 'Kbd Track',
+    group: 'Filter',
+    step: 0.01,
+    defaultValue: 0.5,
+    detents: [0, 0.5, 1],
+    formatValue: polyKbdFmt,
+    description: 'How far the cutoff follows the notes up the keyboard.',
+  }),
+  polyKnob({
+    key: 'character',
+    label: 'Character',
+    group: 'Filter',
+    step: 0.01,
+    defaultValue: 0.2,
+    formatValue: percent,
+    description: 'Mixer drive, oscillator drift and small differences from voice to voice.',
+  }),
+  // Envelopes
+  polyKnob({
+    key: 'f_attack',
+    label: 'Filter Attack',
+    group: 'Envelopes',
+    step: 1,
+    defaultValue: 5,
+    taper: 'log',
+    formatValue: msOrS,
+    description: 'Time the filter envelope takes to rise.',
+  }),
+  polyKnob({
+    key: 'f_decay',
+    label: 'Filter Decay',
+    group: 'Envelopes',
+    step: 1,
+    defaultValue: 600,
+    taper: 'log',
+    formatValue: msOrS,
+    description: 'Time the filter envelope takes to fall to its sustain level.',
+  }),
+  polyKnob({
+    key: 'f_sustain',
+    label: 'Filter Sustain',
+    group: 'Envelopes',
+    step: 0.01,
+    defaultValue: 0.4,
+    formatValue: percent,
+    description: 'Level the filter envelope holds while a note is down.',
+  }),
+  polyKnob({
+    key: 'f_release',
+    label: 'Filter Release',
+    group: 'Envelopes',
+    step: 1,
+    defaultValue: 500,
+    taper: 'log',
+    formatValue: msOrS,
+    description: 'Time the filter envelope takes to fade after a note ends.',
+  }),
+  polyKnob({
+    key: 'a_attack',
+    label: 'Attack',
+    group: 'Envelopes',
+    step: 1,
+    defaultValue: 5,
+    taper: 'log',
+    formatValue: msOrS,
+    description: 'Time the loudness envelope takes to rise.',
+  }),
+  polyKnob({
+    key: 'a_decay',
+    label: 'Decay',
+    group: 'Envelopes',
+    step: 1,
+    defaultValue: 600,
+    taper: 'log',
+    formatValue: msOrS,
+    description: 'Time the loudness envelope takes to fall to its sustain level.',
+  }),
+  polyKnob({
+    key: 'a_sustain',
+    label: 'Sustain',
+    group: 'Envelopes',
+    step: 0.01,
+    defaultValue: 0.8,
+    formatValue: percent,
+    description: 'Level the loudness envelope holds while a note is down.',
+  }),
+  polyKnob(
+    {
+      key: 'a_release',
+      label: 'Release',
+      group: 'Envelopes',
+      step: 1,
+      defaultValue: 400,
+      taper: 'log',
+      formatValue: msOrS,
+      description: 'Time the loudness envelope takes to fade after a note ends.',
+    },
+    true,
+  ),
+  // Modulation
+  polySelect('lfoShape', 'Modulation'),
+  polyKnob({
+    key: 'lfo_rate',
+    label: 'LFO Rate',
+    group: 'Modulation',
+    step: 0.01,
+    defaultValue: 4,
+    taper: 'log',
+    formatValue: hzPrecise,
+    description: 'Speed of the LFO, shared by every voice.',
+  }),
+  polyKnob({
+    key: 'lfo_amount',
+    label: 'LFO Amount',
+    group: 'Modulation',
+    step: 0.01,
+    defaultValue: 0,
+    formatValue: percent,
+    description: 'Depth of the LFO. A MIDI mod wheel takes over from this knob once you move it.',
+  }),
+  polySelect('lfoPitch', 'Modulation'),
+  polySelect('lfoPw', 'Modulation'),
+  polySelect('lfoFilter', 'Modulation'),
+  polyKnob({
+    key: 'pmod_env',
+    label: 'Filter Env',
+    group: 'Modulation',
+    step: 0.01,
+    defaultValue: 0,
+    formatValue: percent,
+    description: 'How much of the filter envelope goes into Poly Mod.',
+  }),
+  polyKnob({
+    key: 'pmod_osc_b',
+    label: 'Osc B',
+    group: 'Modulation',
+    step: 0.01,
+    defaultValue: 0,
+    formatValue: percent,
+    description: 'How much of oscillator B goes into Poly Mod, for bell and metal tones.',
+  }),
+  polySelect('pmodPitch', 'Modulation'),
+  polySelect('pmodFilter', 'Modulation'),
+  // Output
+  polyKnob(
+    {
+      key: 'blend',
+      label: 'Blend',
+      group: 'Output',
+      step: 0.01,
+      defaultValue: 1,
+      formatValue: percent,
+      description: 'Synth against your dry signal. 100% is synth only.',
+    },
+    true,
+  ),
+  polyKnob(
+    {
+      key: 'level',
+      label: 'Level',
+      group: 'Output',
+      step: 0.1,
+      defaultValue: 0,
+      formatValue: dbFmt,
+      description: 'Output level of the synth.',
+    },
+    true,
+  ),
+]
+
 export const BLOCK_PARAM_SCHEMAS: Partial<Record<BlockKind, ParamFieldSchema[]>> = {
   synth: SYNTH_FIELDS,
+  'poly-synth': POLY_SYNTH_FIELDS,
   looper: [
     {
       key: 'level',

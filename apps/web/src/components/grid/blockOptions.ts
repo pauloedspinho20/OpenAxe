@@ -5,7 +5,7 @@ import { relayLabel, type RelayBlock } from '../../engine/blocks/relays'
 export interface BlockOption {
   kind: BlockKind
   label: string
-  group: 'Core' | 'Effects' | 'Neural Amp Modeler'
+  group: 'Neural Amp Modeler' | 'Core' | 'Synthesizers' | 'Effects'
   /**
    * The real DSP/routing this block kind runs on today, shown in
    * BlockInspector so it's always clear which blocks run the new
@@ -33,8 +33,9 @@ export interface BlockOption {
  * exactly (see engine/blocks/Block.ts) so each one browses Tone3000
  * pre-filtered to its own gear type; Cab is grouped there too (it is the
  * amplifier's speaker, even though it loads an IR rather than a NAM capture).
- * "Core" holds the pure-routing blocks - the Mixer and the Send/Return
- * relay pairs (issue #274).
+ * "Core" holds the routing blocks - the Mixer and the Send/Return relay pairs
+ * (issue #274) - with the EQ and the Looper. The groups show in the order they
+ * first appear here.
  */
 const ALL_BLOCK_OPTIONS: BlockOption[] = [
   {
@@ -77,13 +78,13 @@ const ALL_BLOCK_OPTIONS: BlockOption[] = [
   {
     kind: 'synth',
     label: 'Synth',
-    group: 'Effects',
+    group: 'Synthesizers',
     vendor: 'packages/core (C++ WASM)',
   },
   {
-    kind: 'looper',
-    label: 'Looper',
-    group: 'Effects',
+    kind: 'poly-synth',
+    label: 'P-Synth',
+    group: 'Synthesizers',
     vendor: 'packages/core (C++ WASM)',
   },
   { kind: 'send', label: 'Send', group: 'Core', vendor: 'Native routing (no DSP)' },
@@ -114,7 +115,7 @@ const ALL_BLOCK_OPTIONS: BlockOption[] = [
   },
   {
     kind: 'multiband-compressor',
-    label: 'Multi Comp',
+    label: 'M-Comp',
     group: 'Effects',
     vendor: 'DSPark',
   },
@@ -123,6 +124,12 @@ const ALL_BLOCK_OPTIONS: BlockOption[] = [
     label: 'EQ',
     group: 'Core',
     vendor: 'DSPark',
+  },
+  {
+    kind: 'looper',
+    label: 'Looper',
+    group: 'Core',
+    vendor: 'packages/core (C++ WASM)',
   },
   {
     kind: 'chorus',

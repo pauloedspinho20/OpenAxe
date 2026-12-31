@@ -22,7 +22,6 @@ import {
   keypointsToNeckCalibration,
 } from './guitarModel'
 import { capturePostureBaseline, evaluatePosture } from './postureObserver'
-import { findScene } from '../visuals/registry'
 import type { Point3D } from './types'
 
 const RECT_NECK: NeckCalibration = {
@@ -213,7 +212,7 @@ describe('Phase 6: Guitar keypoint model & auto-calibration (G1–G3)', () => {
   })
 })
 
-describe('Phase 7: Posture observer & Player Outline scene (T8, V6)', () => {
+describe('Phase 7: Posture observer (T8)', () => {
   it('emits non-medical observations only when deviating from personal baseline', () => {
     const restingLandmarks = {
       frettingHand: null,
@@ -238,11 +237,5 @@ describe('Phase 7: Posture observer & Player Outline scene (T8, V6)', () => {
     const obs = evaluatePosture(hunched, baseline)
     expect(obs).toHaveLength(1)
     expect(obs[0]!.id).toBe('shoulders')
-  })
-
-  it('registers the Player Outline visual scene in the registry (V6)', () => {
-    const scene = findScene('player-outline')
-    expect(scene.id).toBe('player-outline')
-    expect(scene.params.length).toBeGreaterThan(0)
   })
 })

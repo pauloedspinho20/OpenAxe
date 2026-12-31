@@ -1,26 +1,28 @@
 import { useEffect, useState } from 'react'
 import { useTone3000Auth } from '../../tone3000/authStore'
-import { useTone3000Browser } from '../../tone3000/browserStore'
+import { useTone3000Browser, type BrowserPick } from '../../tone3000/browserStore'
 import { Tone3000Library, useTone3000Library } from '../../tone3000/library'
 import type { Tone3000LibraryEntry } from '../../tone3000/library'
-import {
-  apiListCreatedTones,
-  apiListFavoritedTones,
-  apiListModels,
-  apiSearchTones,
-} from '../../tone3000/client'
+import { apiListCreatedTones, apiListFavoritedTones, apiSearchTones } from '../../tone3000/client'
 import type { BlockLoadTarget } from '../../tone3000/importService'
 import type { SimilarModelMatch, Tone } from '../../tone3000/types'
 import { formatSimilarityPercent } from '../../tone3000/audioPrep'
 import { AudioSearchPanel, type AudioSearchResult } from './AudioSearchPanel'
 import type { Tone3000ToneSnapshot } from '../../tone3000/library'
 import type { GraphRig } from '../../engine/GraphRig'
+import {
+  ensureToneModel,
+  listToneModels,
+  pickToneModel,
+  toneSnapshot,
+} from '../../tone3000/importTone'
 import { bulkDownloadToneModels } from '../../tone3000/bulkDownload'
 import {
   importAccountTones,
   type AccountImportProgress,
   type AccountImportScope,
 } from '../../tone3000/accountImport'
+import { accountImportLoading } from '../../tone3000/importLoading'
 import { NamModelDetails } from '../grid/NamModelDetails/NamModelDetails'
 import { useIsMobile } from '../../hooks/useViewport'
 import {
@@ -34,6 +36,7 @@ import {
   OutlineButton,
   Pagination,
   Select,
+  Spinner,
 } from '@openaxe/ui'
 import { startTour } from '../../onboarding/tourRunner'
 import tone3000Logo from '../../assets/tone3000/tone3000-logo.svg'
@@ -105,11 +108,26 @@ export function Tone3000Browser({ target, context, rig = null }: Props) {
   const [detailTone, setDetailTone] = useState<Tone | Tone3000ToneSnapshot | null>(null)
   const [quickDownloadingToneId, setQuickDownloadingToneId] = useState<number | null>(null)
   const [accountScope, setAccountScope] = useState<AccountImportScope>('all')
-  const [accountBusy, setAccountBusy] = useState(false)
+  /** The account import that is running, and whether Cancel was pressed. */
+  const [accountImport, setAccountImport] = useState<{
+    abort: AbortController
+    stopping: boolean
+  } | null>(null)
   const [accountProgress, setAccountProgress] = useState<AccountImportProgress | null>(null)
   const [confirmDeleteGroup, setConfirmDeleteGroup] = useState<LibraryGroup | null>(null)
   const [audioSearchOpen, setAudioSearchOpen] = useState(false)
   const [audioResult, setAudioResult] = useState<AudioSearchResult | null>(null)
+
+  // Asked for a capture by something else: start on its search. Set while rendering, so the
+  // picks of an empty search are never fetched first.
+  const [seededPick, setSeededPick] = useState<BrowserPick | null>(null)
+  if (browser.pick !== seededPick) {
+    setSeededPick(browser.pick)
+    if (browser.pick) {
+      setSearch({ query: browser.pick.query, sort: 'best-match' })
+      setDebouncedQuery(browser.pick.query)
+    }
+  }
 
   useEffect(() => {
     void Tone3000Library.refresh()
@@ -159,7 +177,7 @@ export function Tone3000Browser({ target, context, rig = null }: Props) {
   // from different endpoints, and Favorites/Created skip the free-text and
   // sort filters, which only the search endpoint supports.
   useEffect(() => {
-    const activeGear = browser.target?.gear ?? browser.previewGear
+    const activeGear = (browser.target ?? browser.pick)?.gear ?? browser.previewGear
     if (scope === 'library' || !browser.open || !activeGear) return
     // The picks view loads its own shelves; audio search supplies its own ranked matches.
     if (isPicksView || isAudioSearchActive) return
@@ -222,6 +240,7 @@ export function Tone3000Browser({ target, context, rig = null }: Props) {
     page,
     browser.open,
     browser.target,
+    browser.pick,
     browser.previewGear,
     search.sort,
     creatorFilter,
@@ -231,7 +250,15 @@ export function Tone3000Browser({ target, context, rig = null }: Props) {
     auth.status,
   ])
 
+  const handBack = (entry: Tone3000LibraryEntry) => {
+    // Closed while the file was downloading, and maybe opened again for something else.
+    if (useTone3000Browser.getState().pick !== browser.pick) return
+    browser.pick?.onPick(entry)
+    close()
+  }
+
   const reloadFromLibrary = async (entry: Tone3000LibraryEntry) => {
+    if (browser.pick) return handBack(entry)
     if (!target || !context) return
     const blob = await Tone3000Library.getBlob(entry.id)
     if (!blob) return
@@ -256,18 +283,16 @@ export function Tone3000Browser({ target, context, rig = null }: Props) {
   const detailIsLoaded = detailTone !== null && loadedSourceUrl === detailTone.url
 
   const handleQuickDownloadAll = async (tone: Tone) => {
-    const activeGear = browser.target?.gear ?? browser.previewGear
+    const activeGear = (browser.target ?? browser.pick)?.gear ?? browser.previewGear
     if (!activeGear) return
-    const slot: 'model' | 'ir' = browser.target?.slot ?? (activeGear === 'cab' ? 'ir' : 'model')
+    const slot: 'model' | 'ir' =
+      (browser.target ?? browser.pick)?.slot ?? (activeGear === 'cab' ? 'ir' : 'model')
     setQuickDownloadingToneId(tone.id)
     setImportError(null)
     setImportNotice(null)
     try {
-      let res = await apiListModels(tone.id, { pageSize: 50, architecture: 2 })
-      if (res.data.length === 0) {
-        res = await apiListModels(tone.id, { pageSize: 50 })
-      }
-      const result = await bulkDownloadToneModels({ tone, models: res.data, slot })
+      const models = await listToneModels(tone.id)
+      const result = await bulkDownloadToneModels({ tone, models, slot })
       if (result.failed > 0) {
         setImportError(
           `Download: ${result.ok} ok, ${result.skipped} skipped, ${result.failed} failed. ${result.errors.join('; ')}`,
@@ -292,6 +317,22 @@ export function Tone3000Browser({ target, context, rig = null }: Props) {
     }
   }
 
+  const handleQuickUse = async (tone: Tone) => {
+    setQuickDownloadingToneId(tone.id)
+    setImportError(null)
+    try {
+      const model = pickToneModel(await listToneModels(tone.id))
+      if (!model) throw new Error('this tone has no files')
+      handBack(await ensureToneModel(tone, model, slot))
+    } catch (err) {
+      const message = err instanceof Error ? err.message : String(err)
+      if (message === NOT_AUTHENTICATED) setNeedsConnect(true)
+      else setImportError(`Download failed: ${message}`)
+    } finally {
+      setQuickDownloadingToneId(null)
+    }
+  }
+
   const handleQuickLoadFirst = async (tone: Tone) => {
     const cached = library
       .filter((e) => e.sourceUrl === tone.url)
@@ -302,18 +343,22 @@ export function Tone3000Browser({ target, context, rig = null }: Props) {
   }
 
   const handleAccountImport = async () => {
-    setAccountBusy(true)
     setImportError(null)
     setImportNotice(null)
-    setAccountProgress(null)
+    const abort = new AbortController()
+    setAccountImport({ abort, stopping: false })
     try {
       const result = await importAccountTones({
         scope: accountScope,
-        onProgress: (p) => setAccountProgress(p),
+        onProgress: setAccountProgress,
+        signal: abort.signal,
       })
-      setAccountProgress(null)
       await Tone3000Library.refresh()
-      if (result.tones === 0) {
+      if (abort.signal.aborted) {
+        setImportNotice(
+          `Import stopped: ${result.ok} downloaded, ${result.skipped} already cached.`,
+        )
+      } else if (result.tones === 0) {
         setImportError('No tones found for that scope in your Tone3000 account.')
       } else if (result.failed > 0) {
         setImportError(
@@ -334,9 +379,9 @@ export function Tone3000Browser({ target, context, rig = null }: Props) {
       } else {
         setImportError(`Account import failed: ${message}`)
       }
-      setAccountProgress(null)
     } finally {
-      setAccountBusy(false)
+      setAccountProgress(null)
+      setAccountImport(null)
     }
   }
 
@@ -357,21 +402,21 @@ export function Tone3000Browser({ target, context, rig = null }: Props) {
     setImportNotice(null)
     setDetailTone(null)
     setQuickDownloadingToneId(null)
-    setAccountProgress(null)
     setAudioSearchOpen(false)
     setAudioResult(null)
   }
 
-  if (!browser.open || (!browser.target && !browser.previewGear)) return null
+  if (!browser.open || (!browser.target && !browser.pick && !browser.previewGear)) return null
 
-  const gear: Tone['gear'] = browser.target?.gear ?? browser.previewGear ?? 'amp'
-  const slot: 'model' | 'ir' = browser.target?.slot ?? (gear === 'cab' ? 'ir' : 'model')
-  const isBrowseOnly = browser.target === null
+  const gear: Tone['gear'] = (browser.target ?? browser.pick)?.gear ?? browser.previewGear ?? 'amp'
+  const slot: 'model' | 'ir' =
+    (browser.target ?? browser.pick)?.slot ?? (gear === 'cab' ? 'ir' : 'model')
+  const isBrowseOnly = browser.target === null && browser.pick === null
   const totalPages = Math.ceil(total / SEARCH_PAGE_SIZE)
   const listClass = viewMode === 'cards' ? styles.cardsGrid : styles.list
   const cardClass = `${styles.card} ${viewMode === 'cards' ? styles.cardVertical : ''}`
   // One card per tone, like the ALL tab; the details dialog lists its files.
-  const libraryGroups = groupLibraryByTone(library.filter((e) => e.kind === 'model'))
+  const libraryGroups = groupLibraryByTone(library.filter((e) => e.kind === slot))
   const filteredLibrary = libraryGroups.filter(
     (g) =>
       matchesQuery(g.title, search.query) ||
@@ -469,23 +514,25 @@ export function Tone3000Browser({ target, context, rig = null }: Props) {
           ></HardwareButton>
           <HardwareButton
             variant={isLoaded ? 'accent' : 'default'}
-            disabled={isDownloading || (hasCached && isBrowseOnly)}
+            loading={isDownloading}
+            disabled={hasCached && isBrowseOnly}
             onClick={(e) => {
               e.stopPropagation()
               if (hasCached) void handleQuickLoadFirst(tone)
+              else if (browser.pick) void handleQuickUse(tone)
               else void handleQuickDownloadAll(tone)
             }}
-            label={
-              isDownloading ? 'DOWNLOADING' : isLoaded ? 'LOADED' : hasCached ? 'LOAD' : 'DOWNLOAD'
-            }
+            label={browser.pick ? 'USE' : isLoaded ? 'LOADED' : hasCached ? 'LOAD' : 'DOWNLOAD'}
             title={
-              isLoaded
-                ? 'Loaded in the active block'
-                : hasCached
-                  ? isBrowseOnly
-                    ? 'Place an Amp or Cab block to load models'
-                    : 'Load first cached file into active block'
-                  : 'Download all files'
+              browser.pick
+                ? 'Use this capture'
+                : isLoaded
+                  ? 'Loaded in the active block'
+                  : hasCached
+                    ? isBrowseOnly
+                      ? 'Place an Amp or Cab block to load models'
+                      : 'Load first cached file into active block'
+                    : 'Download all files'
             }
           ></HardwareButton>
         </div>
@@ -499,7 +546,18 @@ export function Tone3000Browser({ target, context, rig = null }: Props) {
       onClose={close}
       title={`TONE3000 CATALOG · ${GEAR_LABELS[gear]}`}
       width="min(1040px, 96vw)"
-      zIndex={300}
+      // Above the dialog that asked for the capture.
+      zIndex={browser.pick ? 360 : 300}
+      loading={
+        accountImport &&
+        accountImportLoading(accountProgress, {
+          stopping: accountImport.stopping,
+          onCancel: () => {
+            accountImport.abort.abort()
+            setAccountImport({ ...accountImport, stopping: true })
+          },
+        })
+      }
       mobilePresentation="fullscreen"
       className={styles.dialog}
       headerContent={
@@ -731,7 +789,7 @@ export function Tone3000Browser({ target, context, rig = null }: Props) {
             </>
           ) : loading ? (
             <div className={styles.loadingWrapper} aria-busy="true" aria-live="polite">
-              <div className={styles.spinner} role="status" aria-label="Loading" />
+              <Spinner size="large" label="Loading tones" />
             </div>
           ) : (
             <>
@@ -783,7 +841,6 @@ export function Tone3000Browser({ target, context, rig = null }: Props) {
               value={accountScope}
               onChange={(e) => setAccountScope(e.target.value as AccountImportScope)}
               aria-label="Account tones scope"
-              disabled={accountBusy}
             >
               <option value="all">All</option>
               <option value="downloaded">Downloaded</option>
@@ -791,28 +848,14 @@ export function Tone3000Browser({ target, context, rig = null }: Props) {
               <option value="created">My models</option>
             </Select>
             <HardwareButton
-              label={
-                accountProgress
-                  ? `Importing ${accountProgress.currentTone}/${accountProgress.totalTones}`
-                  : 'IMPORT FROM TONE3000'
-              }
-              disabled={accountBusy || auth.status !== 'connected'}
+              label="IMPORT FROM TONE3000"
+              disabled={auth.status !== 'connected'}
               onClick={() => void handleAccountImport()}
             />
-            {auth.status !== 'connected' && !accountBusy && (
+            {auth.status !== 'connected' && (
               <OutlineButton onClick={() => void auth.connect()}>Connect Tone3000</OutlineButton>
             )}
           </div>
-          {accountProgress && (
-            <p className={styles.hint}>
-              {accountProgress.status === 'fetching_models'
-                ? `Fetching models for ${accountProgress.toneTitle}`
-                : accountProgress.status === 'downloading'
-                  ? `Downloading ${accountProgress.toneTitle}`
-                  : `${accountProgress.toneTitle} — ${accountProgress.status}`}{' '}
-              {accountProgress.currentTone}/{accountProgress.totalTones} tones
-            </p>
-          )}
           <div className={styles.filters}>
             <InputField
               type="text"
@@ -890,7 +933,7 @@ export function Tone3000Browser({ target, context, rig = null }: Props) {
                       <MixerIcon size={16} />
                     </OutlineButton>
                     <OutlineButton
-                      disabled={!target}
+                      disabled={!target && !browser.pick}
                       onClick={() => void reloadFromLibrary(latest)}
                       title={
                         fileCount > 1
@@ -898,7 +941,7 @@ export function Tone3000Browser({ target, context, rig = null }: Props) {
                           : `Load ${latest.name}`
                       }
                     >
-                      LOAD
+                      {browser.pick ? 'USE' : 'LOAD'}
                     </OutlineButton>
                     <OutlineButton
                       variant="danger"
@@ -922,7 +965,7 @@ export function Tone3000Browser({ target, context, rig = null }: Props) {
           onClose={() => setConfirmDeleteGroup(null)}
           title="Remove from library"
           width="min(420px, 90vw)"
-          zIndex={350}
+          zIndex={browser.pick ? 390 : 350}
           mobilePresentation="sheet"
         >
           <p className={styles.hint}>
@@ -961,7 +1004,8 @@ export function Tone3000Browser({ target, context, rig = null }: Props) {
           onClose={() => setDetailTone(null)}
           onLoaded={close}
           onSelectTone={(nextTone) => setDetailTone(nextTone)}
-          zIndex={340}
+          zIndex={browser.pick ? 380 : 340}
+          onUse={browser.pick ? handBack : undefined}
           kindLabel={GEAR_LABELS[gear] ?? gear}
           loadedName={detailIsLoaded ? (loadedInTarget?.name ?? null) : null}
           entry={
@@ -976,38 +1020,7 @@ export function Tone3000Browser({ target, context, rig = null }: Props) {
                   toneTitle: detailTone.title,
                   imageUrl: detailTone.images?.[0] ?? null,
                   importedAt: Date.now(),
-                  tone: {
-                    id: detailTone.id,
-                    title: detailTone.title,
-                    description: detailTone.description,
-                    gear: detailTone.gear,
-                    format: detailTone.format,
-                    license: detailTone.license,
-                    images: detailTone.images ?? null,
-                    sizes: detailTone.sizes ?? [],
-                    makes:
-                      Array.isArray(detailTone.makes) &&
-                      detailTone.makes.length > 0 &&
-                      typeof (detailTone.makes[0] as unknown) === 'string'
-                        ? (detailTone.makes as unknown as string[])
-                        : ((
-                            (detailTone.makes as unknown as { name: string }[] | undefined) ?? []
-                          ).map((m) => m.name) as string[]),
-                    tags:
-                      Array.isArray(detailTone.tags) &&
-                      detailTone.tags.length > 0 &&
-                      typeof (detailTone.tags[0] as unknown) === 'string'
-                        ? (detailTone.tags as unknown as string[])
-                        : ((
-                            (detailTone.tags as unknown as { name: string }[] | undefined) ?? []
-                          ).map((t) => t.name) as string[]),
-                    downloads_count: detailTone.downloads_count,
-                    favorites_count: detailTone.favorites_count,
-                    models_count: detailTone.models_count,
-                    user: detailTone.user,
-                    created_at: detailTone.created_at ?? null,
-                    url: detailTone.url,
-                  },
+                  tone: toneSnapshot(detailTone),
                   model: null,
                 } as Tone3000LibraryEntry)
           }

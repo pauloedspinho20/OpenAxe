@@ -1,4 +1,5 @@
 import type { CSSProperties, MouseEvent, ReactNode, Ref } from 'react'
+import { Spinner } from '../Spinner/Spinner'
 import styles from './HardwareButton.module.css'
 
 export interface HardwareButtonProps {
@@ -16,6 +17,11 @@ export interface HardwareButtonProps {
    */
   tone?: 'selected' | 'on' | 'led-on' | undefined
   disabled?: boolean | undefined
+  /**
+   * Its action is running: shows a spinner at the same width and ignores clicks. It keeps
+   * focus and its name, so keyboard users don't lose their place. Buttons only, not links.
+   */
+  loading?: boolean | undefined
   /** Keep the button in roving-toolbar arrow navigation with `aria-disabled` instead of `disabled`. */
   focusableWhenDisabled?: boolean | undefined
   title?: string | undefined
@@ -66,6 +72,7 @@ export function HardwareButton({
   variant = 'default',
   tone = 'selected',
   disabled = false,
+  loading = false,
   focusableWhenDisabled = false,
   title,
   fullWidth = false,
@@ -92,8 +99,8 @@ export function HardwareButton({
   rel,
   download,
 }: HardwareButtonProps) {
-  const isAriaDisabled = Boolean(disabled && focusableWhenDisabled)
-  const nativeDisabled = Boolean(disabled && !focusableWhenDisabled)
+  const isAriaDisabled = Boolean(loading || (disabled && focusableWhenDisabled))
+  const nativeDisabled = Boolean(disabled && !focusableWhenDisabled && !loading)
   const isActive = Boolean(active) || (ariaCurrent !== undefined && ariaCurrent !== false)
   const hasVisibleContent = Boolean(icon || trailingIcon || (badge !== undefined && badge !== ''))
   const accessibleLabel = ariaLabel ?? (iconOnly || hideLabelBelow !== 'never' ? label : undefined)
@@ -122,6 +129,7 @@ export function HardwareButton({
     collapseClass,
     uppercase ? styles.uppercase : '',
     round ? styles.round : '',
+    loading ? styles.loading : '',
     className ?? '',
   ]
     .filter(Boolean)
@@ -140,7 +148,7 @@ export function HardwareButton({
             : {}
 
   const handleClick = (e: MouseEvent<HTMLButtonElement>) => {
-    if (disabled) {
+    if (disabled || loading) {
       e.preventDefault()
       return
     }
@@ -209,9 +217,10 @@ export function HardwareButton({
       onContextMenu={onContextMenu}
       disabled={nativeDisabled}
       aria-disabled={isAriaDisabled ? 'true' : undefined}
+      aria-busy={loading || undefined}
       data-variant={variant}
       data-tone={tone}
-      data-disabled={disabled ? 'true' : undefined}
+      data-disabled={disabled || loading ? 'true' : undefined}
       {...roleProp}
       {...ariaStateProps}
       aria-expanded={ariaExpanded}
@@ -223,6 +232,11 @@ export function HardwareButton({
       title={tooltip}
     >
       {content}
+      {loading && (
+        <span className={styles.spinner}>
+          <Spinner size="small" />
+        </span>
+      )}
     </button>
   )
 }

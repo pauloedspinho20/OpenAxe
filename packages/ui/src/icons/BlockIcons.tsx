@@ -34,6 +34,7 @@ export type BlockKind =
   | 'granular-delay'
   | 'rotary'
   | 'synth'
+  | 'poly-synth'
   | 'looper'
 
 const GLYPHS: Record<BlockKind, ReactNode> = {
@@ -121,12 +122,12 @@ const GLYPHS: Record<BlockKind, ReactNode> = {
       <path d="M19 8v8l-7-4z" />
     </>
   ),
+  // The compressor's arrows, with a line for each of the two splits.
   'multiband-compressor': (
     <>
-      <path d="M8.5 4v16M15.5 4v16" />
-      <path d="M2.5 8.5l1.8 2 1.8-2M2.5 15.5l1.8-2 1.8 2" />
-      <path d="M10.2 6l1.8 2 1.8-2M10.2 18l1.8-2 1.8 2" />
-      <path d="M17.9 9.5l1.8 2 1.8-2M17.9 14.5l1.8-2 1.8 2" />
+      <path d="M9 1v22M15 1v22" strokeWidth="2" />
+      <path d="M1 4v16l8-8z" strokeWidth="2" />
+      <path d="M23 4v16l-8-8z" strokeWidth="2" />
     </>
   ),
   eq: (
@@ -209,6 +210,16 @@ const GLYPHS: Record<BlockKind, ReactNode> = {
       <rect x="0.7" y="0.7" width="22.5" height="22.5" rx="1" />
       <path strokeWidth="5" d="M8 0v13M16 0v13" />
       <path d="M8 0v23M16 0v23" />
+    </>
+  ),
+  'poly-synth': (
+    <>
+      <rect x="0.7" y="9" width="22.5" height="14.2" rx="1" />
+      <path strokeWidth="4" d="M8 9v7M16 9v7" />
+      <path d="M8 9v14M16 9v14" />
+      <Dot cx="4" cy="4.5" />
+      <Dot cx="12" cy="4.5" />
+      <Dot cx="20" cy="4.5" />
     </>
   ),
   looper: (

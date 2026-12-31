@@ -19,16 +19,9 @@ export interface BlockPresetBarProps {
   kind: BlockKind
   blockId: string | null
   values: EffectParams
-  /**
-   * `full` renders the complete preset management toolbar (Select, Save, Revert,
-   * Save as, Rename, Delete, Reset) inside details dialogs.
-   * `compact` renders a space-saving preset Select for the main BlockInspector
-   * strip whenever at least one preset exists for `kind`.
-   */
-  variant?: 'full' | 'compact'
 }
 
-export function BlockPresetBar({ kind, blockId, values, variant = 'full' }: BlockPresetBarProps) {
+export function BlockPresetBar({ kind, blockId, values }: BlockPresetBarProps) {
   const hydrated = useBlockPresetStore((s) => s.hydrated)
   const hydrate = useBlockPresetStore((s) => s.hydrate)
   const allUserPresets = useBlockPresetStore((s) => s.userPresets)
@@ -92,7 +85,6 @@ export function BlockPresetBar({ kind, blockId, values, variant = 'full' }: Bloc
   }, [blockId, kind])
 
   if (!blockId || !supportsBlockPresets(kind)) return null
-  if (variant === 'compact' && allPresets.length === 0) return null
 
   const { applyPreset, resetToDefaults, createPreset, updatePreset, renamePreset, deletePreset } =
     useBlockPresetStore.getState()
@@ -116,7 +108,6 @@ export function BlockPresetBar({ kind, blockId, values, variant = 'full' }: Bloc
       label="Block preset"
       title={activePreset?.description ?? 'Load a preset for this block'}
       onChange={(e) => handleSelectChange(e.target.value)}
-      className={variant === 'compact' ? styles.selectCompact : undefined}
     >
       <option value={NONE_VALUE}>{placeholderLabel}</option>
       {factoryGroups.map(([groupLabel, items]) => (
@@ -139,10 +130,6 @@ export function BlockPresetBar({ kind, blockId, values, variant = 'full' }: Bloc
       )}
     </Select>
   )
-
-  if (variant === 'compact') {
-    return <div className={styles.barCompact}>{selectControl}</div>
-  }
 
   const commitEdit = async () => {
     if (!editing) return
@@ -303,20 +290,18 @@ export function BlockPresetBar({ kind, blockId, values, variant = 'full' }: Bloc
 }
 
 /**
- * Self-subscribing wrapper for `BlockInspector` and `NamModelDetails`, keeping
- * parameter subscriptions isolated from the parent inspector layout.
+ * Self-subscribing wrapper for `NamModelDetails`, keeping parameter
+ * subscriptions isolated from the parent layout.
  */
 export function LiveBlockPresetBar({
   kind,
   blockId,
   block,
-  variant = 'compact',
 }: {
   kind: BlockKind
   blockId: string
   block: PresetBlock | null
-  variant?: 'full' | 'compact'
 }) {
   const { values } = useBlockParamValues(blockId, block)
-  return <BlockPresetBar kind={kind} blockId={blockId} values={values} variant={variant} />
+  return <BlockPresetBar kind={kind} blockId={blockId} values={values} />
 }

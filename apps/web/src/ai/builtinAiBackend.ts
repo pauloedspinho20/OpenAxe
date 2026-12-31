@@ -1,9 +1,4 @@
-import { parseRigBlueprint, RIG_BLUEPRINT_JSON_SCHEMA } from './blueprint'
-import {
-  buildGenerateUserPrompt,
-  buildRefineUserPrompt,
-  buildRigSystemPrompt,
-} from './catalogPrompt'
+import { designRig } from './designRig'
 import {
   getChromeLanguageModel,
   type AiLoadProgress,
@@ -28,7 +23,7 @@ export class BuiltinAiRigBackend implements RigAiBackend {
     if (!lm?.create) {
       throw new Error('Browser Built-in AI (LanguageModel API) is not available.')
     }
-    onProgress?.({ progress: 1, text: 'Browser Built-in AI ready' })
+    onProgress?.({ phase: 'gpu', progress: 1 })
   }
 
   async generate(_modelId: string, params: GenerateRigParams): Promise<GenerateRigResult> {
@@ -38,25 +33,20 @@ export class BuiltinAiRigBackend implements RigAiBackend {
       throw new Error('Browser Built-in AI (LanguageModel API) is not available.')
     }
 
-    const systemPrompt = buildRigSystemPrompt(params.library)
-    const userPrompt = params.previousBlueprint
-      ? buildRefineUserPrompt(params.previousBlueprint, params.prompt)
-      : buildGenerateUserPrompt(params.prompt)
-
-    const session = await lm.create({
-      initialPrompts: [{ role: 'system', content: systemPrompt }],
-      signal: params.signal,
-    })
-
-    try {
-      const raw = await session.prompt(userPrompt, {
-        responseConstraint: RIG_BLUEPRINT_JSON_SCHEMA,
+    return designRig(params, async ({ system, user, schema }) => {
+      const session = await lm.create!({
+        initialPrompts: [{ role: 'system', content: system }],
         signal: params.signal,
       })
-      return parseRigBlueprint(raw)
-    } finally {
-      session.destroy?.()
-    }
+      try {
+        return await session.prompt(user, {
+          responseConstraint: schema,
+          signal: params.signal,
+        })
+      } finally {
+        session.destroy?.()
+      }
+    })
   }
 
   async unload(): Promise<void> {

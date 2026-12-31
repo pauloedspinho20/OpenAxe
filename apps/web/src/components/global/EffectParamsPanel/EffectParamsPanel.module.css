@@ -56,6 +56,11 @@
   }
 }
 
+/* A select is shorter than a knob: its label sits level with the knobs' labels. */
+.selectGroup {
+  align-self: flex-end;
+}
+
 /* What follows the controls takes the rest of their row, or a whole one. */
 .groupFull {
   flex: 1 1 100%;
@@ -127,6 +132,18 @@
   gap: var(--sp-3);
 }
 
+/* "Threshold" is wider than its knob: keep it off its neighbour and the panel's edge. */
+.wideLabels .groupPanel .fields {
+  gap: var(--sp-5);
+  padding-inline: var(--sp-1);
+}
+
+@media (max-width: 1200px) {
+  .wideLabels .groupPanel .fields {
+    gap: var(--sp-4);
+  }
+}
+
 /* A graphic-EQ band fader, as tall as its group. */
 .faderCell {
   position: relative;
@@ -172,4 +189,50 @@
   .groupPanel {
     flex: 1 1 40%;
   }
+
+  /* One to a row, so that a band's three knobs stay together. */
+  .wideLabels .groupPanel {
+    flex-basis: 100%;
+  }
+
+  .wideLabels .groupPanel .fields {
+    gap: var(--sp-6);
+    justify-content: center;
+  }
+}
+
+/* The block inspector's panel: never a second row. useRowFit sets --row-gap and the knobs'
+   size so that everything fits. Last, to win over the layouts above at every width. */
+.panel.singleRow {
+  flex-wrap: nowrap;
+  gap: max(var(--sp-2), var(--row-gap));
+}
+
+.singleRow > * {
+  flex-shrink: 0;
+}
+
+.panel.singleRow .fields {
+  flex-wrap: nowrap;
+  gap: var(--row-gap);
+  padding-inline: 0;
+}
+
+/* As wide as its name, so that two long names never touch. */
+.singleRow .fields > :not(.faderCell) {
+  flex-shrink: 0;
+  min-width: max-content;
+}
+
+.panel.singleRow .fieldsWithFaders {
+  gap: min(var(--sp-2), var(--row-gap));
+}
+
+.singleRow .selectField {
+  min-width: 72px;
+}
+
+.narrowSelects .selectField {
+  min-width: 56px;
+  max-width: 84px;
 }

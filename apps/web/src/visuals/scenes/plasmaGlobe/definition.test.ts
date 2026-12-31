@@ -10,7 +10,7 @@ describe('plasmaGlobe definition', () => {
   it('offers every gas the scene knows', () => {
     const gas = plasmaGlobe.params.find((p) => p.key === 'gas')
     const values = gas?.type === 'select' ? gas.options.map((o) => o.value) : []
-    expect(values).toEqual(['classic', 'neon', 'argon', 'xenon'])
+    expect(values).toEqual(['classic', 'neon', 'argon', 'xenon', 'custom'])
   })
 
   it('lets audio place the touch', () => {

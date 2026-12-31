@@ -40,6 +40,14 @@ export function isTempoSynced(params: EffectParams): boolean {
   return isDivision(params[TEMPO_SYNC_KEY])
 }
 
+/**
+ * The param a block's tempo sync writes, or null when it is not synced. Its
+ * stored value then follows the BPM and is not a setting of its own.
+ */
+export function tempoDrivenKey(kind: string, params: EffectParams): string | null {
+  return supportsTempoSync(kind) && isTempoSynced(params) ? SYNC_TARGETS[kind]!.key : null
+}
+
 function isDivision(v: unknown): v is NoteDivision {
   return typeof v === 'string' && NOTE_DIVISIONS.some((d) => d.value === v)
 }

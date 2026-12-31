@@ -98,8 +98,8 @@ export class RigBlock implements PresetBlock {
       }
       // The synth's selectors (oscillator ranges/waves, note source, ...) are
       // its structured config, not core params (#595, effects/synthConfig.ts).
-      if (this.kind === 'synth' && isSynthConfigKey(key)) {
-        const mapped = synthConfigCode(key, value)
+      if (isSynthConfigKey(this.kind, key)) {
+        const mapped = synthConfigCode(this.kind, key, value)
         if (mapped) this.worklet.setSynthConfig(this.id, mapped.field, mapped.code)
         continue
       }

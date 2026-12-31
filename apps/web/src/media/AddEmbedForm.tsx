@@ -89,12 +89,7 @@ export function AddEmbedForm({ onDone }: { onDone: (created?: boolean) => void }
         supported by YouTube or Spotify iframes (Spotify embeds also lock playback speed).
       </p>
       <div className={tabStyles.paletteGroup}>
-        <HardwareButton
-          type="submit"
-          variant="accent"
-          label={busy ? 'Adding' : 'Add to library'}
-          disabled={busy}
-        />
+        <HardwareButton type="submit" variant="accent" label="Add to library" loading={busy} />
         <HardwareButton label="Cancel" onClick={() => onDone(false)} />
       </div>
     </form>

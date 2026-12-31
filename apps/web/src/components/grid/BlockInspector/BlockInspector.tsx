@@ -29,12 +29,12 @@ import { NAM_MODEL_KINDS } from '../../../engine/blocks/blockRegistry'
 import { EffectParamsPanel } from '@/components/global/EffectParamsPanel/EffectParamsPanel'
 import { LiveMeter } from '@/components/global/LiveMeter/LiveMeter'
 import { onDemand } from '../../global/OnDemand/onDemand'
-import { LiveBlockPresetBar } from '../BlockPresetBar/BlockPresetBar'
 import {
   EFFECT_PARAM_SCHEMAS,
   GROUP_PANEL_KINDS,
   getParamSchema,
 } from '../../../effects/paramSchema'
+import { isSynthKind } from '../../../effects/synthConfig'
 import { AddBlockMenu } from '../AddBlockMenu/AddBlockMenu'
 import { openCatalogForNewBlock } from '../openCatalogForNewBlock'
 import type { BlockKind } from '../../../engine/blocks/Block'
@@ -124,6 +124,7 @@ export function BlockInspector({
     onMobileDetentChange?.(next)
   }
 
+  const [inspector, setInspector] = useState<HTMLDivElement | null>(null)
   const fileInputRef = useRef<HTMLInputElement>(null)
   const [loadError, setLoadError] = useState<string | null>(null)
 
@@ -167,7 +168,7 @@ export function BlockInspector({
     if (isMobile) return null
     return (
       <div data-tour="block-inspector">
-        <Panel>
+        <Panel className={styles.panel}>
           {!!selectedBlockId ? (
             <p className={styles.empty}>
               Select a block in the grid to see its parameters and options.
@@ -202,13 +203,13 @@ export function BlockInspector({
   // call: rig mocks in tests may only stub the output tap.
   const inputAnalyser = rig?.getBlockInputAnalyser?.(instance.id) ?? null
   const isNamCore = NAM_MODEL_KINDS.has(instance.kind)
-  // The Synth's schema lives with the block kinds, but it has a details
+  // The synths' schemas live with the block kinds, but they have a details
   // dialog like any effect (#595): most of its controls live only there.
   // The Mixer's channel strips live there too (#644), and the Looper's saved loops (#717).
   const isMixer = instance.kind === 'mixer'
   const isEffectBlock =
     instance.kind in EFFECT_PARAM_SCHEMAS ||
-    instance.kind === 'synth' ||
+    isSynthKind(instance.kind) ||
     instance.kind === 'looper' ||
     isMixer
   const effectDetailsLabel = isMixer
@@ -451,14 +452,6 @@ export function BlockInspector({
             </div>
           )}
 
-          {block && schema.length > 0 && (
-            <LiveBlockPresetBar
-              kind={instance.kind}
-              blockId={instance.id}
-              block={block}
-              variant="compact"
-            />
-          )}
           {block &&
             (schema.length > 0 ? (
               <EffectParamsPanel
@@ -499,7 +492,7 @@ export function BlockInspector({
   )
 
   return (
-    <div data-tour="block-inspector">
+    <div ref={setInspector} data-tour="block-inspector">
       <Panel
         className={styles.panel}
         icon={<BlockIcon kind={instance.kind} size={32} />}
@@ -543,18 +536,18 @@ export function BlockInspector({
                 <div
                   className={
                     GROUP_PANEL_KINDS.has(instance.kind)
-                      ? undefined
-                      : `${styles.params} ${instance.kind === 'looper' ? styles.looperParams : isAssetKind && !isIr ? styles.modelParams : ''}`
+                      ? styles.groupedParams
+                      : `${styles.params} ${instance.kind === 'looper' || isRelay ? styles.fixedParams : isAssetKind && !isIr ? styles.modelParams : ''}`
                   }
                 >
-                  <EffectParamsPanel key={instance.id} blockId={instance.id} block={block} />
+                  <EffectParamsPanel
+                    key={instance.id}
+                    blockId={instance.id}
+                    block={block}
+                    fitWithin={inspector}
+                    fitKey={loaded?.id ?? ''}
+                  />
                 </div>
-                <LiveBlockPresetBar
-                  kind={instance.kind}
-                  blockId={instance.id}
-                  block={block}
-                  variant="compact"
-                />
                 {isAssetKind && channelLetters}
                 {desktopAssetButtons}
                 <div className={styles.buttons}>

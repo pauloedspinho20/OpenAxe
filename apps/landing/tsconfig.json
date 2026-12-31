@@ -17,8 +17,8 @@
     "noUnusedParameters": false,
     "noFallthroughCasesInSwitch": true,
     "paths": {
-      // The landing itself never uses `@/`. The app's modules it embeds (the
-      // playable rig, the hero) do, and mean apps/web/src by it.
+      // The landing itself never uses `@/`. The app's modules it uses
+      // (the hero) do, and mean apps/web/src by it.
       "@/*": ["../web/src/*"]
     },
     "jsxImportSource": "react"

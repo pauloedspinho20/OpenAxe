@@ -272,7 +272,7 @@ const modulations: readonly Modulation[] = [
   mod('radius-low', 'splatRadius', 'bandLow', 0.1, 'ease', 0.02, 0.25),
   mod('curl-high', 'curl', 'bandHigh', 0.3, 'ease'),
   // Attacks shove the fluid harder; grit makes it turbulent.
-  mod('force-onset', 'splatForce', 'onset', 0.25, 'expo'),
+  mod('force-onset', 'splatForce', 'onset', 0.25, 'ease'),
   mod('curl-grit', 'curl', 'grit', 0.2, 'ease'),
   // Sustain slows the fade so held notes bloom.
   mod('fade-sustain', 'densityDissipation', 'sustain', -0.25, 'ease', 0.05, 0.5),
@@ -286,6 +286,7 @@ export const fluidSim: SceneDefinition = {
   name: 'Fluid Simulation',
   description:
     'Coloured ink swirling through a real-time fluid, stirred by your playing and your mouse.',
+  kind: 'fluid',
   credit: {
     author: 'Pavel Dobryakov',
     url: 'https://github.com/PavelDoGreat/WebGL-Fluid-Simulation',

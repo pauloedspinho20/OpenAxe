@@ -1,7 +1,7 @@
 ---
 name: Visuals
 title: Visuals that react to your guitar
-description: 26 audio-reactive scenes driven by what you play, from volume and pitch to bends and vibrato. Record them with your sound as MP4 or WebM.
+description: 27 audio-reactive scenes driven by what you play, from volume and pitch to bends and vibrato. Record them with your sound as MP4 or WebM.
 view: visuals
 order: 9
 screenshot: ../../assets/screenshots/feature-visuals-cube.webp
@@ -10,8 +10,8 @@ mockup: ../../assets/screenshots/device-ipad-visuals.webp
 mockupAlt: 'The VISUALS view in a tablet browser: a glowing cube with the scene list and audio meters'
 mockupCaption: Visuals on an iPad, in the browser.
 highlights:
-  - title: 26 scenes
-    text: Cymatics, Plasma Globe, Fluid Simulation, Procedural Fire, Ferrofluid, Singularity and more.
+  - title: 27 scenes
+    text: Cymatics, Plasma Globe, Fluid Simulation, Procedural Fire, Ferrofluid, Event Horizon and more.
   - title: Driven by your playing
     text: Volume, note onsets, pitch, vibrato, bends, brightness, grit and four frequency bands can each drive any scene setting.
   - title: Listen to the right signal

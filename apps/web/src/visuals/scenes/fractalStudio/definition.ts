@@ -172,6 +172,18 @@ const params: readonly SceneParam[] = [
     description: 'Mandelbulb camera distance.',
   },
   {
+    key: 'dragSensitivity',
+    label: 'Drag sensitivity',
+    group: 'Camera',
+    type: 'number',
+    min: 0.1,
+    max: 3,
+    step: 0.05,
+    default: 1,
+    description: 'How far dragging, or playing, moves the flat fractals and turns the bulb.',
+  },
+  { key: 'resetView', label: 'Reset view', group: 'Camera', type: 'action' },
+  {
     key: 'timeScale',
     label: 'Time scale',
     group: 'Animation',
@@ -300,8 +312,8 @@ const modulations: readonly Modulation[] = [
   mod('woby-high', 'wobbleY', 'bandHigh', 0.5, 'ease'),
   mod('power-high', 'power', 'bandHigh', 0.08, 'ease'),
   // Attacks kick the bulb's power and flash the glow.
-  mod('kick-onset', 'powerKick', 'onset', 0.3, 'expo'),
-  mod('glow-onset', 'glow', 'onset', 0.2, 'expo'),
+  mod('kick-onset', 'powerKick', 'onset', 0.3, 'ease'),
+  mod('glow-onset', 'glow', 'onset', 0.2, 'ease'),
   // Sustain and volume: motion and brightness.
   mod('rot-sustain', 'rotSpeed', 'sustain', 0.05),
   mod('bright-vol', 'brightness', 'volume', 0.1, 'ease'),
@@ -314,6 +326,8 @@ export const fractalStudio: SceneDefinition = {
   id: 'fractal-studio',
   name: 'Fractal Studio',
   description: 'Julia set, Mandelbrot set and a ray-marched Mandelbulb that follow your playing.',
+  kind: 'fractal',
+  audioGesture: 'sway',
   credit: {
     author: 'Bianca Dogareci (Synesthesia Web App)',
     url: 'https://github.com/BiancaDogareci/Synesthesia-Web-App',

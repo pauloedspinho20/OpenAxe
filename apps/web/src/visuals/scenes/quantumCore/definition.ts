@@ -54,7 +54,7 @@ const params: readonly SceneParam[] = [
     max: 2,
     step: 0.001,
     default: 0.26,
-    description: 'Speed of the flight through the tunnel.',
+    description: 'Speed of the flight through the tunnel. Below 0 flies backwards.',
   },
   {
     key: 'mirrorSpeed',
@@ -98,7 +98,40 @@ const params: readonly SceneParam[] = [
     step: 0.01,
     default: 2.1,
   },
+  {
+    key: 'dragSensitivity',
+    label: 'Drag sensitivity',
+    group: 'Camera',
+    type: 'number',
+    min: 0.1,
+    max: 3,
+    step: 0.05,
+    default: 1,
+    description: 'How far dragging, or playing, turns the view.',
+  },
+  { key: 'resetView', label: 'Reset view', group: 'Camera', type: 'action' },
 
+  {
+    key: 'tunnelWidth',
+    label: 'Tunnel width',
+    group: 'Geometry',
+    type: 'number',
+    min: 0.4,
+    max: 2.5,
+    step: 0.01,
+    default: 1,
+  },
+  {
+    key: 'twist',
+    label: 'Twist',
+    group: 'Geometry',
+    type: 'number',
+    min: -1.5,
+    max: 1.5,
+    step: 0.01,
+    default: 0,
+    description: 'Winds the tunnel around the direction of flight.',
+  },
   {
     key: 'primaryPeriod',
     label: 'Primary period',
@@ -193,6 +226,21 @@ const params: readonly SceneParam[] = [
     description: 'How far each step advances along the ray.',
   },
 
+  {
+    key: 'palette',
+    label: 'Palette',
+    group: 'Light',
+    type: 'select',
+    default: 'spectral',
+    options: [
+      { value: 'spectral', label: 'Spectral' },
+      { value: 'aurora', label: 'Aurora' },
+      { value: 'ember', label: 'Ember' },
+      { value: 'neon', label: 'Neon' },
+      { value: 'mono', label: 'One colour' },
+    ],
+    description: 'The light colour tints it.',
+  },
   { key: 'lightColor', label: 'Light colour', group: 'Light', type: 'color', default: '#8188ff' },
   {
     key: 'hueShift',
@@ -242,7 +290,7 @@ const mod = (
 const modulations: readonly Modulation[] = [
   // Level: louder playing lights the core up.
   mod('light-vol', 'lightIntensity', 'volume', 0.15, 'ease'),
-  mod('light-onset', 'lightIntensity', 'onset', 0.2, 'expo'),
+  mod('light-onset', 'lightIntensity', 'onset', 0.2, 'ease'),
   // Held notes speed up the flight.
   mod('travel-sustain', 'travelRate', 'sustain', 0.1, 'ease', 0.1, 0.4),
   // Bass turns the mirror; grit warps the space.
@@ -258,6 +306,8 @@ export const quantumCore: SceneDefinition = {
   name: 'Inside Quantum Core',
   description:
     'Fly through a mirrored, folded tunnel of spectral light that responds to your playing.',
+  kind: 'fractal',
+  audioGesture: 'sway',
   credit: {
     author: 'Sabo Sugi',
     url: 'https://codepen.io/sabosugi/pen/01a02fca-0d14-7e50-a9b8-283d419ccaea',

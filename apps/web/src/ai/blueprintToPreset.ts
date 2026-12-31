@@ -1,3 +1,4 @@
+import { getFactoryBlockPresets } from '../blockPresets/factoryBlockPresets'
 import type { BlockKind, EffectParams } from '../engine/blocks/Block'
 import { NAM_MODEL_KINDS } from '../engine/blocks/blockRegistry'
 import { canConnect, type ValidatableBlock, type ValidatableEdge } from '../engine/graphValidation'
@@ -10,7 +11,13 @@ import type { Tone3000LibraryEntry } from '../tone3000/library'
 import { resolveBlueprintAsset, type ResolvedAssetMatch } from './assetResolver'
 import {
   CHANNEL_LETTERS,
+  channelQueriesOf,
+  columnsNeeded,
+  groupBlocks,
+  MAX_PATHS,
   type BlueprintBlock,
+  type BlueprintLayout,
+  type BlueprintScene,
   type ChannelLetter,
   type RigBlueprint,
 } from './blueprint'
@@ -48,10 +55,28 @@ export interface CompiledBlockResolution {
   kind: BlockKind
   channel: ChannelLetter
   match: ResolvedAssetMatch
+  /** The blueprint's scenes on this channel, from 0. */
+  scenes: number[]
+  /** The channel whose capture this one shares, with settings of its own. */
+  copyOf?: ChannelLetter
+}
+
+/** Whether a scene plays a capture that is still to be found. */
+export const isMissing = ({ match, scenes, copyOf }: CompiledBlockResolution): boolean =>
+  match.source !== 'local' && scenes.length > 0 && !copyOf
+
+/** Where the rig splits, for drawing it by path. */
+export interface CompiledPaths {
+  mixerId: string
+  before: string[]
+  paths: { name: string; blocks: string[] }[]
+  after: string[]
 }
 
 export interface CompileBlueprintResult {
   preset: Preset
+  /** Left out for a plain chain. */
+  paths?: CompiledPaths
   resolutions: CompiledBlockResolution[]
   warnings: string[]
 }
@@ -89,6 +114,7 @@ export function sanitizeBlockParams(
   kind: BlockKind,
   overrides: Record<string, number | string | boolean> | undefined,
   warnings: string[],
+  base?: EffectParams,
 ): EffectParams {
   const schema = getParamSchema(kind)
   const params: EffectParams = {}
@@ -99,6 +125,7 @@ export function sanitizeBlockParams(
     byKey.set(field.key, field)
   }
 
+  Object.assign(params, base)
   if (!overrides) return params
 
   for (const [key, value] of Object.entries(overrides)) {
@@ -118,6 +145,78 @@ export function sanitizeBlockParams(
   return params
 }
 
+/** A factory block preset, by the slug or name a blueprint has for it. */
+export function findFactoryPreset(kind: BlockKind, slug: string | undefined) {
+  const wanted = slug?.toLowerCase()
+  return getFactoryBlockPresets(kind).find(
+    (p) => p.id === `factory:${kind}:${wanted}` || p.name.toLowerCase() === wanted,
+  )
+}
+
+/** The settings of a factory block preset. Falls back to defaults. */
+function presetParams(
+  kind: BlockKind,
+  slug: string | undefined,
+  warnings: string[],
+): EffectParams | undefined {
+  if (!slug) return undefined
+  const preset = findFactoryPreset(kind, slug)
+  if (!preset) warnings.push(`No "${slug}" preset for ${kind}, so it uses other settings`)
+  return preset?.params
+}
+
+const isGear = (block: BlueprintBlock) => isAssetKind(block.kind)
+
+/** Drops blocks until the rig fits: effects first, and amps, cabs and pedals only after them. */
+function fitToGrid(layout: BlueprintLayout, warnings: string[]): BlueprintLayout {
+  const { before, after } = layout
+  const paths = layout.paths.slice(0, MAX_PATHS)
+  const dropped = layout.paths.slice(MAX_PATHS).flat()
+  while (columnsNeeded({ before, paths, after }) > GRID_COLS) {
+    const longest = Math.max(0, ...paths.map((p) => p.length))
+    // Shortening one of several equally long paths frees no column, so shared blocks go first.
+    const long = paths.filter((p) => p.length === longest && longest > 0)
+    const groups = long.length === 1 ? [after, long[0]!, before] : [after, before, ...long]
+    const group = groups.find((g) => g.some((b) => !isGear(b))) ?? groups.find((g) => g.length > 0)!
+    const effect = group.findLastIndex((b) => !isGear(b))
+    dropped.push(...group.splice(effect >= 0 ? effect : group.length - 1, 1))
+  }
+  if (dropped.length > 0) {
+    warnings.push(
+      `Left out to fit the grid: ${dropped.map((b) => b.assetQuery ?? b.id).join(', ')}`,
+    )
+  }
+  return { before, paths, after }
+}
+
+/** Keeps the order asked for, except that a cab cannot come before its amp. */
+function cabsAfterAmps(blocks: BlueprintBlock[]): BlueprintBlock[] {
+  const lastAmp = blocks.findLastIndex((b) => b.kind === 'amp')
+  const early = blocks.slice(0, Math.max(0, lastAmp)).filter((b) => b.kind === 'cab')
+  // With several amps, a cab between them already follows one.
+  if (early.length === 0 || blocks.findIndex((b) => b.kind === 'amp') < blocks.indexOf(early[0]!)) {
+    return blocks
+  }
+  const rest = blocks.filter((b) => !early.includes(b))
+  rest.splice(rest.findIndex((b) => b.kind === 'amp') + 1, 0, ...early)
+  return rest
+}
+
+/**
+ * The paths heard in a scene. A path whose blocks are all off would still pass the
+ * dry signal, so unless the scene lists its paths, such a path is muted.
+ */
+function audiblePaths(scene: BlueprintScene, paths: BlueprintBlock[][]): Set<number> {
+  const all = paths.map((_, i) => i)
+  const listed = all.filter((i) => scene.paths?.includes(i + 1))
+  if (listed.length > 0) return new Set(listed)
+  const on = all.filter(
+    (i) => paths[i]!.length === 0 || paths[i]!.some((b) => scene.on.includes(b.id)),
+  )
+  const played = on.some((i) => paths[i]!.length > 0)
+  return new Set(played ? on : all)
+}
+
 /** A new preset id, so saving never writes over a preset that is already there. */
 export function createAiPresetId(now = Date.now()): string {
   return `ai-${now}-${Math.random().toString(36).slice(2, 7)}`
@@ -129,36 +228,57 @@ function sameParams(a: EffectParams, b: EffectParams): boolean {
 }
 
 /**
- * The channel a scene uses on an amp, pedal or cab. These blocks keep their
- * settings on channels, so a scene with settings of its own gets a channel
- * with the same capture and those settings, while one is free.
+ * The channel each scene uses on an amp, pedal or cab. These blocks keep their settings on
+ * channels, so scenes that want one channel with different settings can't share it: the first
+ * has it, and the others get a free channel with the same capture and their own settings.
  */
-function channelForScene(
+function channelsForScenes(
   block: PresetBlockData,
-  letter: ChannelLetter | undefined,
-  overrides: Record<string, number | string | boolean> | undefined,
-  sceneName: string,
+  scenes: readonly BlueprintScene[],
+  resolutions: CompiledBlockResolution[],
   warnings: string[],
-): number {
+): number[] {
   const channels = block.channels!
-  const wanted = channelIndexOf(letter)
-  const base = channels[wanted] ? wanted : 0
-  if (!overrides) return base
-
-  const source = channels[base]!
-  const params = sanitizeBlockParams(block.kind, { ...source.params, ...overrides }, warnings)
-  const existing = channels.findIndex(
-    (c) =>
-      c && c.modelId === source.modelId && c.irId === source.irId && sameParams(c.params, params),
-  )
-  if (existing >= 0) return existing
-  const free = channels.indexOf(null)
-  if (free < 0) {
-    warnings.push(`No free channel on ${block.id} for its settings in "${sceneName}"`)
-    return base
+  const written = channels.map((c) => c?.params)
+  const placed: { wanted: number; params: EffectParams; channel: number }[] = []
+  const place = (scene: BlueprintScene): number => {
+    const letter = channelIndexOf(scene.channels?.[block.id])
+    const wanted = written[letter] ? letter : 0
+    const overrides = scene.params?.[block.id]
+    const params = overrides
+      ? sanitizeBlockParams(block.kind, { ...written[wanted], ...overrides }, warnings)
+      : written[wanted]!
+    const sharing = placed.filter((p) => p.wanted === wanted)
+    const same = sharing.find((p) => sameParams(p.params, params))
+    if (same) return same.channel
+    const channel = sharing.length === 0 ? wanted : channels.indexOf(null)
+    if (channel < 0) {
+      warnings.push(`No free channel on ${block.id} for its settings in "${scene.name}"`)
+      return wanted
+    }
+    channels[channel] = { ...channels[wanted]!, params }
+    // The block itself shows channel A.
+    if (channel === 0) block.params = params
+    placed.push({ wanted, params, channel })
+    return channel
   }
-  channels[free] = { ...source, params }
-  return free
+  const chosen = scenes.map(place)
+
+  const own = resolutions.filter((r) => r.blockId === block.id)
+  for (const { wanted, channel } of placed) {
+    const source = own.find((r) => r.channel === CHANNEL_LETTERS[wanted])
+    if (channel !== wanted && source) {
+      const copy = { ...source, channel: CHANNEL_LETTERS[channel]!, copyOf: source.channel }
+      own.push(copy)
+      resolutions.push(copy)
+    }
+  }
+  for (const resolution of own) {
+    resolution.scenes = chosen.flatMap((channel, scene) =>
+      CHANNEL_LETTERS[channel] === resolution.channel ? [scene] : [],
+    )
+  }
+  return chosen
 }
 
 function dbToLinear(db: number): number {
@@ -178,7 +298,8 @@ function channelIndexOf(letter: ChannelLetter | undefined): number {
 
 /**
  * Deterministically compiles a `RigBlueprint` into a fully valid OpenAxe `Preset`:
- * - Orders blocks in canonical signal order (capped at `GRID_COLS` = 10 serial blocks).
+ * - Lays out a plain chain in canonical signal order, or parallel paths as one row each
+ *   into a Mixer, and leaves out what does not fit the grid.
  * - Resolves NAM/IR queries against `library` and `FACTORY_PACK`.
  * - Clamps all effect params to `paramSchema.ts` / `generatedParamRanges.ts`.
  * - Generates left-to-right cables validated with `graphValidation.ts`.
@@ -197,24 +318,40 @@ export function compileBlueprintToPreset(
   const warnings: string[] = []
   const resolutions: CompiledBlockResolution[] = []
 
-  // Stable sort by canonical chain stage
-  const ordered: BlueprintBlock[] = blueprint.blocks
-    .map((b, idx) => ({ b, idx }))
-    .sort((a, b) => {
-      const sa = CHAIN_STAGE[a.b.kind] ?? 55
-      const sb = CHAIN_STAGE[b.b.kind] ?? 55
-      return sa !== sb ? sa - sb : a.idx - b.idx
-    })
-    .map((x) => x.b)
+  const grouped = groupBlocks(blueprint)
+  const parallel = grouped.paths.length > 0
+  const layout = fitToGrid(
+    parallel
+      ? {
+          before: cabsAfterAmps(grouped.before),
+          paths: grouped.paths.map(cabsAfterAmps),
+          after: cabsAfterAmps(grouped.after),
+        }
+      : {
+          ...grouped,
+          // Stable sort by canonical chain stage
+          before: grouped.before.toSorted(
+            (a, b) => (CHAIN_STAGE[a.kind] ?? 55) - (CHAIN_STAGE[b.kind] ?? 55),
+          ),
+        },
+    warnings,
+  )
 
-  if (ordered.length > GRID_COLS) {
-    warnings.push(`Trimmed rig from ${ordered.length} to ${GRID_COLS} blocks to fit the grid`)
-  }
-  const placed = ordered.slice(0, GRID_COLS)
+  const splitCol = layout.before.length
+  const mixerCol = splitCol + Math.max(0, ...layout.paths.map((p) => p.length))
+  const placed = [
+    ...layout.before.map((bp, col) => ({ bp, row: 0, col })),
+    ...layout.paths.flatMap((path, row) => path.map((bp, i) => ({ bp, row, col: splitCol + i }))),
+    ...layout.after.map((bp, i) => ({ bp, row: 0, col: mixerCol + 1 + i })),
+  ]
 
-  const blocks: PresetBlockData[] = placed.map((bp, col) => {
-    const baseParams = sanitizeBlockParams(bp.kind, bp.params, warnings)
-    const row = 0
+  const blocks: PresetBlockData[] = placed.map(({ bp, row, col }) => {
+    const baseParams = sanitizeBlockParams(
+      bp.kind,
+      bp.params,
+      warnings,
+      presetParams(bp.kind, bp.preset, warnings),
+    )
 
     if (!hasChannelsKind(bp.kind)) {
       return {
@@ -231,15 +368,12 @@ export function compileBlueprintToPreset(
       () => null,
     )
 
-    const queriesByLetter: Partial<Record<ChannelLetter, string>> = {
-      ...(bp.assetQuery ? { A: bp.assetQuery } : {}),
-      ...(bp.channelQueries ?? {}),
-    }
+    const queriesByLetter = channelQueriesOf(bp)
 
     // Ensure Channel A always exists
     const usedLetters: ChannelLetter[] = ['A']
     for (const letter of CHANNEL_LETTERS) {
-      if (letter !== 'A' && queriesByLetter[letter]) usedLetters.push(letter)
+      if (letter !== 'A' && queriesByLetter[letter] !== undefined) usedLetters.push(letter)
     }
 
     for (const letter of usedLetters) {
@@ -258,24 +392,27 @@ export function compileBlueprintToPreset(
           blockId: bp.id,
           kind: bp.kind,
           channel: letter,
+          scenes: [],
           match: {
             source: 'local',
             assetId: override.id,
             name: override.name,
             score: 1,
-            query: query ?? override.name,
+            query: query || override.name,
             gear:
               bp.kind === 'cab'
                 ? 'cab'
                 : (bp.kind as 'amp' | 'amp-cab' | 'pedal' | 'outboard' | 'space'),
           },
         })
-      } else if (query && isAssetKind(bp.kind)) {
-        const match = resolveBlueprintAsset(bp.kind, query, library)
+      } else if (isAssetKind(bp.kind)) {
+        // Without a query nothing matches, and the block still needs a capture.
+        const match = resolveBlueprintAsset(bp.kind, query ?? '', library)
         resolutions.push({
           blockId: bp.id,
           kind: bp.kind,
           channel: letter,
+          scenes: [],
           match,
         })
         if (match.source === 'local' && match.assetId) {
@@ -301,17 +438,53 @@ export function compileBlueprintToPreset(
     }
   })
 
-  // Wire IN -> b0 -> b1 -> ... -> OUT and verify with graphValidation.ts
-  const path = [IN_RAIL, ...blocks.map((b) => b.id), OUT_RAIL]
+  let mixerId = 'mixer'
+  while (blocks.some((b) => b.id === mixerId)) mixerId += '_'
+  if (parallel) {
+    const levels = layout.paths.flatMap((_, i) => {
+      const { levelDb = 0, pan = 0 } = blueprint.paths![i]!
+      return [
+        // Paths carry the same notes, so equal shares are what keeps their sum from clipping.
+        [`in${i}_level`, 10 ** (levelDb / 20) / layout.paths.length],
+        [`in${i}_pan`, pan],
+      ] as const
+    })
+    blocks.splice(blocks.length - layout.after.length, 0, {
+      id: mixerId,
+      kind: 'mixer',
+      row: 0,
+      col: mixerCol,
+      params: sanitizeBlockParams('mixer', Object.fromEntries(levels), warnings),
+    })
+  }
+
+  // Wire IN -> shared -> each path -> Mixer -> shared -> OUT and verify with graphValidation.ts
+  const cables: [from: string, to: string, port: number][] = []
+  const chain = (from: string, ids: string[]): string => {
+    for (const id of ids) {
+      cables.push([from, id, 0])
+      from = id
+    }
+    return from
+  }
+  const ids = (group: BlueprintBlock[]) => group.map((b) => b.id)
+  let end = chain(IN_RAIL, ids(layout.before))
+  if (parallel) {
+    const split = end
+    layout.paths.forEach((path, i) => cables.push([chain(split, ids(path)), mixerId, i]))
+    end = chain(mixerId, ids(layout.after))
+  }
+  cables.push([end, OUT_RAIL, 0])
+
   const validatableBlocks = new Map<string, ValidatableBlock>(
     blocks.map((b) => [b.id, { id: b.id, kind: b.kind, col: b.col }]),
   )
   const edges: PresetEdgeData[] = []
   const validatableEdges: ValidatableEdge[] = []
 
-  for (let i = 0; i < path.length - 1; i++) {
-    const from = { blockId: path[i]!, port: 0 }
-    const to = { blockId: path[i + 1]!, port: 0 }
+  for (const [i, [source, target, port]] of cables.entries()) {
+    const from = { blockId: source, port: 0 }
+    const to = { blockId: target, port }
     const check = canConnect(validatableBlocks, validatableEdges, from, to)
     if (!check.ok) {
       warnings.push(`Skipped invalid cable ${from.blockId} -> ${to.blockId}: ${check.reason}`)
@@ -325,32 +498,40 @@ export function compileBlueprintToPreset(
   // Build 8 scenes (unused scenes mirror Scene 1, matching factoryRigs.ts convention)
   const bpScenes = blueprint.scenes
   // Channels are given out before the scenes are built, once per blueprint scene.
-  const sceneChannels = bpScenes.map(
-    (src) =>
-      new Map(
-        blocks
-          .filter((b) => b.channels)
-          .map((b) => [
-            b.id,
-            channelForScene(b, src.channels?.[b.id], src.params?.[b.id], src.name, warnings),
-          ]),
-      ),
+  const channelsOf = new Map(
+    blocks
+      .filter((b) => b.channels)
+      .map((b) => [b.id, channelsForScenes(b, bpScenes, resolutions, warnings)]),
   )
   const scenes = createScenes(blocks).map((empty, i) => {
     const from = bpScenes[i] ? i : 0
     const src = bpScenes[from]!
-    const onSet = new Set(src.on)
+    const audible = audiblePaths(src, layout.paths)
+    const onSet = new Set([...src.on, mixerId])
+    // Naming a path but none of its blocks means the path as built, not its dry signal.
+    for (const path of audible) {
+      const members = ids(layout.paths[path]!)
+      if (src.paths && !members.some((id) => onSet.has(id))) members.forEach((id) => onSet.add(id))
+    }
+    const mutes = Object.fromEntries(
+      layout.paths.map((_, path) => [`in${path}_mute`, audible.has(path) ? 0 : 1]),
+    )
     return {
       ...empty,
       ...(i < bpScenes.length && { name: src.name }),
       level: src.levelDb !== undefined ? dbToLinear(src.levelDb) : 1,
       blocks: Object.fromEntries(
         blocks.map((b) => {
-          const channel = sceneChannels[from]!.get(b.id)
-          const overrideParams = channel === undefined ? src.params?.[b.id] : undefined
-          const params = overrideParams
-            ? sanitizeBlockParams(b.kind, { ...b.params, ...overrideParams }, warnings)
-            : b.params
+          const channel = channelsOf.get(b.id)?.[from]
+          const changes = channel === undefined ? src.params?.[b.id] : undefined
+          const preset =
+            channel === undefined ? presetParams(b.kind, src.presets?.[b.id], warnings) : undefined
+          const params =
+            b.id === mixerId
+              ? { ...b.params, ...mutes }
+              : changes || preset
+                ? sanitizeBlockParams(b.kind, changes, warnings, preset ?? b.params)
+                : b.params
           return [
             b.id,
             {
@@ -384,5 +565,20 @@ export function compileBlueprintToPreset(
     hasChannels: true,
   })
 
-  return { preset, resolutions, warnings }
+  return {
+    preset,
+    ...(parallel && {
+      paths: {
+        mixerId,
+        before: ids(layout.before),
+        paths: layout.paths.map((path, i) => ({
+          name: blueprint.paths![i]!.name,
+          blocks: ids(path),
+        })),
+        after: ids(layout.after),
+      },
+    }),
+    resolutions,
+    warnings,
+  }
 }

@@ -1,7 +1,65 @@
 {
-  "generated_at": "2026-12-27T22:23:10.370Z",
+  "generated_at": "2026-12-30T18:14:40.455Z",
   "repo": "pauloedspinho20/OpenAxe",
   "releases": [
+    {
+      "tag_name": "v0.27.0",
+      "name": "v0.27.0",
+      "published_at": "2026-12-29T02:58:14.119Z",
+      "prerelease": false,
+      "html_url": "https://github.com/pauloedspinho20/OpenAxe/releases/tag/v0.27.0",
+      "body": "Downloads and checksums: https://pub-800f414cbfe9422e9faaa00ed34d2821.r2.dev/v0.27.0/\n\nSee [CHANGELOG.md](https://github.com/pauloedspinho20/OpenAxe/blob/main/CHANGELOG.md) for what changed.",
+      "assets": [
+        {
+          "name": "openaxe-android-0.27.0.apk",
+          "size": 57173065,
+          "download_count": 0,
+          "browser_download_url": "https://pub-800f414cbfe9422e9faaa00ed34d2821.r2.dev/v0.27.0/openaxe-android-0.27.0.apk",
+          "content_type": "application/vnd.android.package-archive",
+          "mirror_url": "https://github.com/pauloedspinho20/OpenAxe/releases/download/v0.27.0/openaxe-android-0.27.0.apk"
+        },
+        {
+          "name": "openaxe-desktop-0.27.0.deb",
+          "size": 43305188,
+          "download_count": 0,
+          "browser_download_url": "https://pub-800f414cbfe9422e9faaa00ed34d2821.r2.dev/v0.27.0/openaxe-desktop-0.27.0.deb",
+          "content_type": "application/x-debian-package",
+          "mirror_url": "https://github.com/pauloedspinho20/OpenAxe/releases/download/v0.27.0/openaxe-desktop-0.27.0.deb"
+        },
+        {
+          "name": "openaxe-desktop-0.27.0.dmg",
+          "size": 42639284,
+          "download_count": 0,
+          "browser_download_url": "https://pub-800f414cbfe9422e9faaa00ed34d2821.r2.dev/v0.27.0/openaxe-desktop-0.27.0.dmg",
+          "content_type": "application/x-apple-diskimage",
+          "mirror_url": "https://github.com/pauloedspinho20/OpenAxe/releases/download/v0.27.0/openaxe-desktop-0.27.0.dmg"
+        },
+        {
+          "name": "openaxe-desktop-0.27.0.zip",
+          "size": 42088041,
+          "download_count": 0,
+          "browser_download_url": "https://pub-800f414cbfe9422e9faaa00ed34d2821.r2.dev/v0.27.0/openaxe-desktop-0.27.0.zip",
+          "content_type": "application/zip",
+          "mirror_url": "https://github.com/pauloedspinho20/OpenAxe/releases/download/v0.27.0/openaxe-desktop-0.27.0.zip"
+        },
+        {
+          "name": "openaxe-plugin-bundles-macos-v0.27.0.zip",
+          "size": 70882661,
+          "download_count": 0,
+          "browser_download_url": "https://pub-800f414cbfe9422e9faaa00ed34d2821.r2.dev/v0.27.0/openaxe-plugin-bundles-macos-v0.27.0.zip",
+          "content_type": "application/zip",
+          "mirror_url": "https://github.com/pauloedspinho20/OpenAxe/releases/download/v0.27.0/openaxe-plugin-bundles-macos-v0.27.0.zip"
+        },
+        {
+          "name": "openaxe-plugin-bundles-windows-v0.27.0.zip",
+          "size": 3509600,
+          "download_count": 0,
+          "browser_download_url": "https://pub-800f414cbfe9422e9faaa00ed34d2821.r2.dev/v0.27.0/openaxe-plugin-bundles-windows-v0.27.0.zip",
+          "content_type": "application/zip",
+          "mirror_url": "https://github.com/pauloedspinho20/OpenAxe/releases/download/v0.27.0/openaxe-plugin-bundles-windows-v0.27.0.zip"
+        }
+      ]
+    },
     {
       "tag_name": "v0.26.0",
       "name": "v0.26.0",
@@ -15,35 +73,40 @@
           "size": 38637038,
           "download_count": 0,
           "browser_download_url": "https://pub-800f414cbfe9422e9faaa00ed34d2821.r2.dev/v0.26.0/openaxe-desktop-0.26.0.deb",
-          "content_type": "application/x-debian-package"
+          "content_type": "application/x-debian-package",
+          "mirror_url": "https://github.com/pauloedspinho20/OpenAxe/releases/download/v0.26.0/openaxe-desktop-0.26.0.deb"
         },
         {
           "name": "openaxe-desktop-0.26.0.dmg",
           "size": 38065041,
           "download_count": 0,
           "browser_download_url": "https://pub-800f414cbfe9422e9faaa00ed34d2821.r2.dev/v0.26.0/openaxe-desktop-0.26.0.dmg",
-          "content_type": "application/x-apple-diskimage"
+          "content_type": "application/x-apple-diskimage",
+          "mirror_url": "https://github.com/pauloedspinho20/OpenAxe/releases/download/v0.26.0/openaxe-desktop-0.26.0.dmg"
         },
         {
           "name": "openaxe-desktop-0.26.0.zip",
           "size": 37510205,
           "download_count": 0,
           "browser_download_url": "https://pub-800f414cbfe9422e9faaa00ed34d2821.r2.dev/v0.26.0/openaxe-desktop-0.26.0.zip",
-          "content_type": "application/zip"
+          "content_type": "application/zip",
+          "mirror_url": "https://github.com/pauloedspinho20/OpenAxe/releases/download/v0.26.0/openaxe-desktop-0.26.0.zip"
         },
         {
           "name": "openaxe-plugin-bundles-macos-v0.26.0.zip",
           "size": 57138450,
           "download_count": 0,
           "browser_download_url": "https://pub-800f414cbfe9422e9faaa00ed34d2821.r2.dev/v0.26.0/openaxe-plugin-bundles-macos-v0.26.0.zip",
-          "content_type": "application/zip"
+          "content_type": "application/zip",
+          "mirror_url": "https://github.com/pauloedspinho20/OpenAxe/releases/download/v0.26.0/openaxe-plugin-bundles-macos-v0.26.0.zip"
         },
         {
           "name": "openaxe-plugin-bundles-windows-v0.26.0.zip",
           "size": 3313483,
           "download_count": 0,
           "browser_download_url": "https://pub-800f414cbfe9422e9faaa00ed34d2821.r2.dev/v0.26.0/openaxe-plugin-bundles-windows-v0.26.0.zip",
-          "content_type": "application/zip"
+          "content_type": "application/zip",
+          "mirror_url": "https://github.com/pauloedspinho20/OpenAxe/releases/download/v0.26.0/openaxe-plugin-bundles-windows-v0.26.0.zip"
         }
       ]
     },
@@ -60,35 +123,40 @@
           "size": 38790070,
           "download_count": 0,
           "browser_download_url": "https://pub-800f414cbfe9422e9faaa00ed34d2821.r2.dev/v0.25.0/openaxe-desktop-0.25.0.deb",
-          "content_type": "application/x-debian-package"
+          "content_type": "application/x-debian-package",
+          "mirror_url": "https://github.com/pauloedspinho20/OpenAxe/releases/download/v0.25.0/openaxe-desktop-0.25.0.deb"
         },
         {
           "name": "openaxe-desktop-0.25.0.dmg",
           "size": 38260149,
           "download_count": 0,
           "browser_download_url": "https://pub-800f414cbfe9422e9faaa00ed34d2821.r2.dev/v0.25.0/openaxe-desktop-0.25.0.dmg",
-          "content_type": "application/x-apple-diskimage"
+          "content_type": "application/x-apple-diskimage",
+          "mirror_url": "https://github.com/pauloedspinho20/OpenAxe/releases/download/v0.25.0/openaxe-desktop-0.25.0.dmg"
         },
         {
           "name": "openaxe-desktop-0.25.0.zip",
           "size": 37703119,
           "download_count": 0,
           "browser_download_url": "https://pub-800f414cbfe9422e9faaa00ed34d2821.r2.dev/v0.25.0/openaxe-desktop-0.25.0.zip",
-          "content_type": "application/zip"
+          "content_type": "application/zip",
+          "mirror_url": "https://github.com/pauloedspinho20/OpenAxe/releases/download/v0.25.0/openaxe-desktop-0.25.0.zip"
         },
         {
           "name": "openaxe-plugin-bundles-macos-v0.25.0.zip",
           "size": 57690752,
           "download_count": 0,
           "browser_download_url": "https://pub-800f414cbfe9422e9faaa00ed34d2821.r2.dev/v0.25.0/openaxe-plugin-bundles-macos-v0.25.0.zip",
-          "content_type": "application/zip"
+          "content_type": "application/zip",
+          "mirror_url": "https://github.com/pauloedspinho20/OpenAxe/releases/download/v0.25.0/openaxe-plugin-bundles-macos-v0.25.0.zip"
         },
         {
           "name": "openaxe-plugin-bundles-windows-v0.25.0.zip",
           "size": 3311791,
           "download_count": 0,
           "browser_download_url": "https://pub-800f414cbfe9422e9faaa00ed34d2821.r2.dev/v0.25.0/openaxe-plugin-bundles-windows-v0.25.0.zip",
-          "content_type": "application/zip"
+          "content_type": "application/zip",
+          "mirror_url": "https://github.com/pauloedspinho20/OpenAxe/releases/download/v0.25.0/openaxe-plugin-bundles-windows-v0.25.0.zip"
         }
       ]
     },
@@ -105,35 +173,40 @@
           "size": 38177108,
           "download_count": 0,
           "browser_download_url": "https://pub-800f414cbfe9422e9faaa00ed34d2821.r2.dev/v0.23.0/openaxe-desktop-0.23.0.deb",
-          "content_type": "application/x-debian-package"
+          "content_type": "application/x-debian-package",
+          "mirror_url": "https://github.com/pauloedspinho20/OpenAxe/releases/download/v0.23.0/openaxe-desktop-0.23.0.deb"
         },
         {
           "name": "openaxe-desktop-0.23.0.dmg",
           "size": 37737863,
           "download_count": 0,
           "browser_download_url": "https://pub-800f414cbfe9422e9faaa00ed34d2821.r2.dev/v0.23.0/openaxe-desktop-0.23.0.dmg",
-          "content_type": "application/x-apple-diskimage"
+          "content_type": "application/x-apple-diskimage",
+          "mirror_url": "https://github.com/pauloedspinho20/OpenAxe/releases/download/v0.23.0/openaxe-desktop-0.23.0.dmg"
         },
         {
           "name": "openaxe-desktop-0.23.0.zip",
           "size": 37230051,
           "download_count": 0,
           "browser_download_url": "https://pub-800f414cbfe9422e9faaa00ed34d2821.r2.dev/v0.23.0/openaxe-desktop-0.23.0.zip",
-          "content_type": "application/zip"
+          "content_type": "application/zip",
+          "mirror_url": "https://github.com/pauloedspinho20/OpenAxe/releases/download/v0.23.0/openaxe-desktop-0.23.0.zip"
         },
         {
           "name": "openaxe-plugin-bundles-macos-v0.23.0.zip",
           "size": 56090899,
           "download_count": 0,
           "browser_download_url": "https://pub-800f414cbfe9422e9faaa00ed34d2821.r2.dev/v0.23.0/openaxe-plugin-bundles-macos-v0.23.0.zip",
-          "content_type": "application/zip"
+          "content_type": "application/zip",
+          "mirror_url": "https://github.com/pauloedspinho20/OpenAxe/releases/download/v0.23.0/openaxe-plugin-bundles-macos-v0.23.0.zip"
         },
         {
           "name": "openaxe-plugin-bundles-windows-v0.23.0.zip",
           "size": 3013218,
           "download_count": 0,
           "browser_download_url": "https://pub-800f414cbfe9422e9faaa00ed34d2821.r2.dev/v0.23.0/openaxe-plugin-bundles-windows-v0.23.0.zip",
-          "content_type": "application/zip"
+          "content_type": "application/zip",
+          "mirror_url": "https://github.com/pauloedspinho20/OpenAxe/releases/download/v0.23.0/openaxe-plugin-bundles-windows-v0.23.0.zip"
         }
       ]
     },
@@ -150,35 +223,40 @@
           "size": 38171104,
           "download_count": 0,
           "browser_download_url": "https://pub-800f414cbfe9422e9faaa00ed34d2821.r2.dev/v0.22.0/openaxe-desktop-0.22.0.deb",
-          "content_type": "application/x-debian-package"
+          "content_type": "application/x-debian-package",
+          "mirror_url": "https://github.com/pauloedspinho20/OpenAxe/releases/download/v0.22.0/openaxe-desktop-0.22.0.deb"
         },
         {
           "name": "openaxe-desktop-0.22.0.dmg",
           "size": 37727641,
           "download_count": 0,
           "browser_download_url": "https://pub-800f414cbfe9422e9faaa00ed34d2821.r2.dev/v0.22.0/openaxe-desktop-0.22.0.dmg",
-          "content_type": "application/x-apple-diskimage"
+          "content_type": "application/x-apple-diskimage",
+          "mirror_url": "https://github.com/pauloedspinho20/OpenAxe/releases/download/v0.22.0/openaxe-desktop-0.22.0.dmg"
         },
         {
           "name": "openaxe-desktop-0.22.0.zip",
           "size": 37219473,
           "download_count": 0,
           "browser_download_url": "https://pub-800f414cbfe9422e9faaa00ed34d2821.r2.dev/v0.22.0/openaxe-desktop-0.22.0.zip",
-          "content_type": "application/zip"
+          "content_type": "application/zip",
+          "mirror_url": "https://github.com/pauloedspinho20/OpenAxe/releases/download/v0.22.0/openaxe-desktop-0.22.0.zip"
         },
         {
           "name": "openaxe-plugin-bundles-macos-v0.22.0.zip",
           "size": 56063077,
           "download_count": 0,
           "browser_download_url": "https://pub-800f414cbfe9422e9faaa00ed34d2821.r2.dev/v0.22.0/openaxe-plugin-bundles-macos-v0.22.0.zip",
-          "content_type": "application/zip"
+          "content_type": "application/zip",
+          "mirror_url": "https://github.com/pauloedspinho20/OpenAxe/releases/download/v0.22.0/openaxe-plugin-bundles-macos-v0.22.0.zip"
         },
         {
           "name": "openaxe-plugin-bundles-windows-v0.22.0.zip",
           "size": 3012673,
           "download_count": 0,
           "browser_download_url": "https://pub-800f414cbfe9422e9faaa00ed34d2821.r2.dev/v0.22.0/openaxe-plugin-bundles-windows-v0.22.0.zip",
-          "content_type": "application/zip"
+          "content_type": "application/zip",
+          "mirror_url": "https://github.com/pauloedspinho20/OpenAxe/releases/download/v0.22.0/openaxe-plugin-bundles-windows-v0.22.0.zip"
         }
       ]
     },
@@ -195,35 +273,40 @@
           "size": 38148846,
           "download_count": 0,
           "browser_download_url": "https://pub-800f414cbfe9422e9faaa00ed34d2821.r2.dev/v0.21.0/openaxe-desktop-0.21.0.deb",
-          "content_type": "application/x-debian-package"
+          "content_type": "application/x-debian-package",
+          "mirror_url": "https://github.com/pauloedspinho20/OpenAxe/releases/download/v0.21.0/openaxe-desktop-0.21.0.deb"
         },
         {
           "name": "openaxe-desktop-0.21.0.dmg",
           "size": 37703930,
           "download_count": 0,
           "browser_download_url": "https://pub-800f414cbfe9422e9faaa00ed34d2821.r2.dev/v0.21.0/openaxe-desktop-0.21.0.dmg",
-          "content_type": "application/x-apple-diskimage"
+          "content_type": "application/x-apple-diskimage",
+          "mirror_url": "https://github.com/pauloedspinho20/OpenAxe/releases/download/v0.21.0/openaxe-desktop-0.21.0.dmg"
         },
         {
           "name": "openaxe-desktop-0.21.0.zip",
           "size": 37194020,
           "download_count": 0,
           "browser_download_url": "https://pub-800f414cbfe9422e9faaa00ed34d2821.r2.dev/v0.21.0/openaxe-desktop-0.21.0.zip",
-          "content_type": "application/zip"
+          "content_type": "application/zip",
+          "mirror_url": "https://github.com/pauloedspinho20/OpenAxe/releases/download/v0.21.0/openaxe-desktop-0.21.0.zip"
         },
         {
           "name": "openaxe-plugin-bundles-macos-v0.21.0.zip",
           "size": 55986365,
           "download_count": 0,
           "browser_download_url": "https://pub-800f414cbfe9422e9faaa00ed34d2821.r2.dev/v0.21.0/openaxe-plugin-bundles-macos-v0.21.0.zip",
-          "content_type": "application/zip"
+          "content_type": "application/zip",
+          "mirror_url": "https://github.com/pauloedspinho20/OpenAxe/releases/download/v0.21.0/openaxe-plugin-bundles-macos-v0.21.0.zip"
         },
         {
           "name": "openaxe-plugin-bundles-windows-v0.21.0.zip",
           "size": 3012675,
           "download_count": 0,
           "browser_download_url": "https://pub-800f414cbfe9422e9faaa00ed34d2821.r2.dev/v0.21.0/openaxe-plugin-bundles-windows-v0.21.0.zip",
-          "content_type": "application/zip"
+          "content_type": "application/zip",
+          "mirror_url": "https://github.com/pauloedspinho20/OpenAxe/releases/download/v0.21.0/openaxe-plugin-bundles-windows-v0.21.0.zip"
         }
       ]
     },
@@ -240,35 +323,40 @@
           "size": 18496538,
           "download_count": 0,
           "browser_download_url": "https://pub-800f414cbfe9422e9faaa00ed34d2821.r2.dev/v0.19.0/openaxe-desktop-0.19.0.deb",
-          "content_type": "application/x-debian-package"
+          "content_type": "application/x-debian-package",
+          "mirror_url": "https://github.com/pauloedspinho20/OpenAxe/releases/download/v0.19.0/openaxe-desktop-0.19.0.deb"
         },
         {
           "name": "openaxe-desktop-0.19.0.dmg",
           "size": 17625281,
           "download_count": 0,
           "browser_download_url": "https://pub-800f414cbfe9422e9faaa00ed34d2821.r2.dev/v0.19.0/openaxe-desktop-0.19.0.dmg",
-          "content_type": "application/x-apple-diskimage"
+          "content_type": "application/x-apple-diskimage",
+          "mirror_url": "https://github.com/pauloedspinho20/OpenAxe/releases/download/v0.19.0/openaxe-desktop-0.19.0.dmg"
         },
         {
           "name": "openaxe-desktop-0.19.0.zip",
           "size": 17466905,
           "download_count": 0,
           "browser_download_url": "https://pub-800f414cbfe9422e9faaa00ed34d2821.r2.dev/v0.19.0/openaxe-desktop-0.19.0.zip",
-          "content_type": "application/zip"
+          "content_type": "application/zip",
+          "mirror_url": "https://github.com/pauloedspinho20/OpenAxe/releases/download/v0.19.0/openaxe-desktop-0.19.0.zip"
         },
         {
           "name": "openaxe-plugin-bundles-macos-v0.19.0.zip",
           "size": 52591486,
           "download_count": 0,
           "browser_download_url": "https://pub-800f414cbfe9422e9faaa00ed34d2821.r2.dev/v0.19.0/openaxe-plugin-bundles-macos-v0.19.0.zip",
-          "content_type": "application/zip"
+          "content_type": "application/zip",
+          "mirror_url": "https://github.com/pauloedspinho20/OpenAxe/releases/download/v0.19.0/openaxe-plugin-bundles-macos-v0.19.0.zip"
         },
         {
           "name": "openaxe-plugin-bundles-windows-v0.19.0.zip",
           "size": 2954021,
           "download_count": 0,
           "browser_download_url": "https://pub-800f414cbfe9422e9faaa00ed34d2821.r2.dev/v0.19.0/openaxe-plugin-bundles-windows-v0.19.0.zip",
-          "content_type": "application/zip"
+          "content_type": "application/zip",
+          "mirror_url": "https://github.com/pauloedspinho20/OpenAxe/releases/download/v0.19.0/openaxe-plugin-bundles-windows-v0.19.0.zip"
         }
       ]
     },
@@ -285,35 +373,40 @@
           "size": 18007524,
           "download_count": 0,
           "browser_download_url": "https://pub-800f414cbfe9422e9faaa00ed34d2821.r2.dev/v0.17.0/openaxe-desktop-0.17.0.deb",
-          "content_type": "application/x-debian-package"
+          "content_type": "application/x-debian-package",
+          "mirror_url": "https://github.com/pauloedspinho20/OpenAxe/releases/download/v0.17.0/openaxe-desktop-0.17.0.deb"
         },
         {
           "name": "openaxe-desktop-0.17.0.dmg",
           "size": 17323235,
           "download_count": 0,
           "browser_download_url": "https://pub-800f414cbfe9422e9faaa00ed34d2821.r2.dev/v0.17.0/openaxe-desktop-0.17.0.dmg",
-          "content_type": "application/x-apple-diskimage"
+          "content_type": "application/x-apple-diskimage",
+          "mirror_url": "https://github.com/pauloedspinho20/OpenAxe/releases/download/v0.17.0/openaxe-desktop-0.17.0.dmg"
         },
         {
           "name": "openaxe-desktop-0.17.0.zip",
           "size": 17198499,
           "download_count": 0,
           "browser_download_url": "https://pub-800f414cbfe9422e9faaa00ed34d2821.r2.dev/v0.17.0/openaxe-desktop-0.17.0.zip",
-          "content_type": "application/zip"
+          "content_type": "application/zip",
+          "mirror_url": "https://github.com/pauloedspinho20/OpenAxe/releases/download/v0.17.0/openaxe-desktop-0.17.0.zip"
         },
         {
           "name": "openaxe-plugin-bundles-macos-v0.17.0.zip",
           "size": 51955949,
           "download_count": 0,
           "browser_download_url": "https://pub-800f414cbfe9422e9faaa00ed34d2821.r2.dev/v0.17.0/openaxe-plugin-bundles-macos-v0.17.0.zip",
-          "content_type": "application/zip"
+          "content_type": "application/zip",
+          "mirror_url": "https://github.com/pauloedspinho20/OpenAxe/releases/download/v0.17.0/openaxe-plugin-bundles-macos-v0.17.0.zip"
         },
         {
           "name": "openaxe-plugin-bundles-windows-v0.17.0.zip",
           "size": 2797423,
           "download_count": 0,
           "browser_download_url": "https://pub-800f414cbfe9422e9faaa00ed34d2821.r2.dev/v0.17.0/openaxe-plugin-bundles-windows-v0.17.0.zip",
-          "content_type": "application/zip"
+          "content_type": "application/zip",
+          "mirror_url": "https://github.com/pauloedspinho20/OpenAxe/releases/download/v0.17.0/openaxe-plugin-bundles-windows-v0.17.0.zip"
         }
       ]
     },
@@ -330,35 +423,40 @@
           "size": 18008484,
           "download_count": 0,
           "browser_download_url": "https://pub-800f414cbfe9422e9faaa00ed34d2821.r2.dev/v0.16.1/openaxe-desktop-0.16.1.deb",
-          "content_type": "application/x-debian-package"
+          "content_type": "application/x-debian-package",
+          "mirror_url": "https://github.com/pauloedspinho20/OpenAxe/releases/download/v0.16.1/openaxe-desktop-0.16.1.deb"
         },
         {
           "name": "openaxe-desktop-0.16.1.dmg",
           "size": 17322618,
           "download_count": 0,
           "browser_download_url": "https://pub-800f414cbfe9422e9faaa00ed34d2821.r2.dev/v0.16.1/openaxe-desktop-0.16.1.dmg",
-          "content_type": "application/x-apple-diskimage"
+          "content_type": "application/x-apple-diskimage",
+          "mirror_url": "https://github.com/pauloedspinho20/OpenAxe/releases/download/v0.16.1/openaxe-desktop-0.16.1.dmg"
         },
         {
           "name": "openaxe-desktop-0.16.1.zip",
           "size": 17197207,
           "download_count": 0,
           "browser_download_url": "https://pub-800f414cbfe9422e9faaa00ed34d2821.r2.dev/v0.16.1/openaxe-desktop-0.16.1.zip",
-          "content_type": "application/zip"
+          "content_type": "application/zip",
+          "mirror_url": "https://github.com/pauloedspinho20/OpenAxe/releases/download/v0.16.1/openaxe-desktop-0.16.1.zip"
         },
         {
           "name": "openaxe-plugin-bundles-macos-v0.16.1.zip",
           "size": 51952127,
           "download_count": 0,
           "browser_download_url": "https://pub-800f414cbfe9422e9faaa00ed34d2821.r2.dev/v0.16.1/openaxe-plugin-bundles-macos-v0.16.1.zip",
-          "content_type": "application/zip"
+          "content_type": "application/zip",
+          "mirror_url": "https://github.com/pauloedspinho20/OpenAxe/releases/download/v0.16.1/openaxe-plugin-bundles-macos-v0.16.1.zip"
         },
         {
           "name": "openaxe-plugin-bundles-windows-v0.16.1.zip",
           "size": 2797423,
           "download_count": 0,
           "browser_download_url": "https://pub-800f414cbfe9422e9faaa00ed34d2821.r2.dev/v0.16.1/openaxe-plugin-bundles-windows-v0.16.1.zip",
-          "content_type": "application/zip"
+          "content_type": "application/zip",
+          "mirror_url": "https://github.com/pauloedspinho20/OpenAxe/releases/download/v0.16.1/openaxe-plugin-bundles-windows-v0.16.1.zip"
         }
       ]
     },
@@ -375,35 +473,40 @@
           "size": 18005994,
           "download_count": 0,
           "browser_download_url": "https://pub-800f414cbfe9422e9faaa00ed34d2821.r2.dev/v0.16.0/openaxe-desktop-0.16.0.deb",
-          "content_type": "application/x-debian-package"
+          "content_type": "application/x-debian-package",
+          "mirror_url": "https://github.com/pauloedspinho20/OpenAxe/releases/download/v0.16.0/openaxe-desktop-0.16.0.deb"
         },
         {
           "name": "openaxe-desktop-0.16.0.dmg",
           "size": 17322482,
           "download_count": 0,
           "browser_download_url": "https://pub-800f414cbfe9422e9faaa00ed34d2821.r2.dev/v0.16.0/openaxe-desktop-0.16.0.dmg",
-          "content_type": "application/x-apple-diskimage"
+          "content_type": "application/x-apple-diskimage",
+          "mirror_url": "https://github.com/pauloedspinho20/OpenAxe/releases/download/v0.16.0/openaxe-desktop-0.16.0.dmg"
         },
         {
           "name": "openaxe-desktop-0.16.0.zip",
           "size": 17197191,
           "download_count": 0,
           "browser_download_url": "https://pub-800f414cbfe9422e9faaa00ed34d2821.r2.dev/v0.16.0/openaxe-desktop-0.16.0.zip",
-          "content_type": "application/zip"
+          "content_type": "application/zip",
+          "mirror_url": "https://github.com/pauloedspinho20/OpenAxe/releases/download/v0.16.0/openaxe-desktop-0.16.0.zip"
         },
         {
           "name": "openaxe-plugin-bundles-macos-v0.16.0.zip",
           "size": 51952082,
           "download_count": 0,
           "browser_download_url": "https://pub-800f414cbfe9422e9faaa00ed34d2821.r2.dev/v0.16.0/openaxe-plugin-bundles-macos-v0.16.0.zip",
-          "content_type": "application/zip"
+          "content_type": "application/zip",
+          "mirror_url": "https://github.com/pauloedspinho20/OpenAxe/releases/download/v0.16.0/openaxe-plugin-bundles-macos-v0.16.0.zip"
         },
         {
           "name": "openaxe-plugin-bundles-windows-v0.16.0.zip",
           "size": 2797425,
           "download_count": 0,
           "browser_download_url": "https://pub-800f414cbfe9422e9faaa00ed34d2821.r2.dev/v0.16.0/openaxe-plugin-bundles-windows-v0.16.0.zip",
-          "content_type": "application/zip"
+          "content_type": "application/zip",
+          "mirror_url": "https://github.com/pauloedspinho20/OpenAxe/releases/download/v0.16.0/openaxe-plugin-bundles-windows-v0.16.0.zip"
         }
       ]
     },
@@ -420,35 +523,40 @@
           "size": 17834568,
           "download_count": 0,
           "browser_download_url": "https://pub-800f414cbfe9422e9faaa00ed34d2821.r2.dev/v0.15.0/openaxe-desktop-0.15.0.deb",
-          "content_type": "application/x-debian-package"
+          "content_type": "application/x-debian-package",
+          "mirror_url": "https://github.com/pauloedspinho20/OpenAxe/releases/download/v0.15.0/openaxe-desktop-0.15.0.deb"
         },
         {
           "name": "openaxe-desktop-0.15.0.dmg",
           "size": 17148475,
           "download_count": 0,
           "browser_download_url": "https://pub-800f414cbfe9422e9faaa00ed34d2821.r2.dev/v0.15.0/openaxe-desktop-0.15.0.dmg",
-          "content_type": "application/x-apple-diskimage"
+          "content_type": "application/x-apple-diskimage",
+          "mirror_url": "https://github.com/pauloedspinho20/OpenAxe/releases/download/v0.15.0/openaxe-desktop-0.15.0.dmg"
         },
         {
           "name": "openaxe-desktop-0.15.0.zip",
           "size": 17030463,
           "download_count": 0,
           "browser_download_url": "https://pub-800f414cbfe9422e9faaa00ed34d2821.r2.dev/v0.15.0/openaxe-desktop-0.15.0.zip",
-          "content_type": "application/zip"
+          "content_type": "application/zip",
+          "mirror_url": "https://github.com/pauloedspinho20/OpenAxe/releases/download/v0.15.0/openaxe-desktop-0.15.0.zip"
         },
         {
           "name": "openaxe-plugin-bundles-macos-v0.15.0.zip",
           "size": 51438154,
           "download_count": 0,
           "browser_download_url": "https://pub-800f414cbfe9422e9faaa00ed34d2821.r2.dev/v0.15.0/openaxe-plugin-bundles-macos-v0.15.0.zip",
-          "content_type": "application/zip"
+          "content_type": "application/zip",
+          "mirror_url": "https://github.com/pauloedspinho20/OpenAxe/releases/download/v0.15.0/openaxe-plugin-bundles-macos-v0.15.0.zip"
         },
         {
           "name": "openaxe-plugin-bundles-windows-v0.15.0.zip",
           "size": 2785677,
           "download_count": 0,
           "browser_download_url": "https://pub-800f414cbfe9422e9faaa00ed34d2821.r2.dev/v0.15.0/openaxe-plugin-bundles-windows-v0.15.0.zip",
-          "content_type": "application/zip"
+          "content_type": "application/zip",
+          "mirror_url": "https://github.com/pauloedspinho20/OpenAxe/releases/download/v0.15.0/openaxe-plugin-bundles-windows-v0.15.0.zip"
         }
       ]
     },
@@ -465,35 +573,40 @@
           "size": 17704812,
           "download_count": 0,
           "browser_download_url": "https://pub-800f414cbfe9422e9faaa00ed34d2821.r2.dev/v0.14.0/openaxe-desktop-0.14.0.deb",
-          "content_type": "application/x-debian-package"
+          "content_type": "application/x-debian-package",
+          "mirror_url": "https://github.com/pauloedspinho20/OpenAxe/releases/download/v0.14.0/openaxe-desktop-0.14.0.deb"
         },
         {
           "name": "openaxe-desktop-0.14.0.dmg",
           "size": 17041661,
           "download_count": 0,
           "browser_download_url": "https://pub-800f414cbfe9422e9faaa00ed34d2821.r2.dev/v0.14.0/openaxe-desktop-0.14.0.dmg",
-          "content_type": "application/x-apple-diskimage"
+          "content_type": "application/x-apple-diskimage",
+          "mirror_url": "https://github.com/pauloedspinho20/OpenAxe/releases/download/v0.14.0/openaxe-desktop-0.14.0.dmg"
         },
         {
           "name": "openaxe-desktop-0.14.0.zip",
           "size": 16924042,
           "download_count": 0,
           "browser_download_url": "https://pub-800f414cbfe9422e9faaa00ed34d2821.r2.dev/v0.14.0/openaxe-desktop-0.14.0.zip",
-          "content_type": "application/zip"
+          "content_type": "application/zip",
+          "mirror_url": "https://github.com/pauloedspinho20/OpenAxe/releases/download/v0.14.0/openaxe-desktop-0.14.0.zip"
         },
         {
           "name": "openaxe-plugin-bundles-macos-v0.14.0.zip",
           "size": 51144566,
           "download_count": 0,
           "browser_download_url": "https://pub-800f414cbfe9422e9faaa00ed34d2821.r2.dev/v0.14.0/openaxe-plugin-bundles-macos-v0.14.0.zip",
-          "content_type": "application/zip"
+          "content_type": "application/zip",
+          "mirror_url": "https://github.com/pauloedspinho20/OpenAxe/releases/download/v0.14.0/openaxe-plugin-bundles-macos-v0.14.0.zip"
         },
         {
           "name": "openaxe-plugin-bundles-windows-v0.14.0.zip",
           "size": 2768958,
           "download_count": 0,
           "browser_download_url": "https://pub-800f414cbfe9422e9faaa00ed34d2821.r2.dev/v0.14.0/openaxe-plugin-bundles-windows-v0.14.0.zip",
-          "content_type": "application/zip"
+          "content_type": "application/zip",
+          "mirror_url": "https://github.com/pauloedspinho20/OpenAxe/releases/download/v0.14.0/openaxe-plugin-bundles-windows-v0.14.0.zip"
         }
       ]
     },
@@ -510,35 +623,40 @@
           "size": 17644366,
           "download_count": 0,
           "browser_download_url": "https://pub-800f414cbfe9422e9faaa00ed34d2821.r2.dev/v0.13.0/openaxe-desktop-0.13.0.deb",
-          "content_type": "application/x-debian-package"
+          "content_type": "application/x-debian-package",
+          "mirror_url": "https://github.com/pauloedspinho20/OpenAxe/releases/download/v0.13.0/openaxe-desktop-0.13.0.deb"
         },
         {
           "name": "openaxe-desktop-0.13.0.dmg",
           "size": 16989398,
           "download_count": 0,
           "browser_download_url": "https://pub-800f414cbfe9422e9faaa00ed34d2821.r2.dev/v0.13.0/openaxe-desktop-0.13.0.dmg",
-          "content_type": "application/x-apple-diskimage"
+          "content_type": "application/x-apple-diskimage",
+          "mirror_url": "https://github.com/pauloedspinho20/OpenAxe/releases/download/v0.13.0/openaxe-desktop-0.13.0.dmg"
         },
         {
           "name": "openaxe-desktop-0.13.0.zip",
           "size": 16863582,
           "download_count": 0,
           "browser_download_url": "https://pub-800f414cbfe9422e9faaa00ed34d2821.r2.dev/v0.13.0/openaxe-desktop-0.13.0.zip",
-          "content_type": "application/zip"
+          "content_type": "application/zip",
+          "mirror_url": "https://github.com/pauloedspinho20/OpenAxe/releases/download/v0.13.0/openaxe-desktop-0.13.0.zip"
         },
         {
           "name": "openaxe-plugin-bundles-macos-v0.13.0.zip",
           "size": 50964725,
           "download_count": 0,
           "browser_download_url": "https://pub-800f414cbfe9422e9faaa00ed34d2821.r2.dev/v0.13.0/openaxe-plugin-bundles-macos-v0.13.0.zip",
-          "content_type": "application/zip"
+          "content_type": "application/zip",
+          "mirror_url": "https://github.com/pauloedspinho20/OpenAxe/releases/download/v0.13.0/openaxe-plugin-bundles-macos-v0.13.0.zip"
         },
         {
           "name": "openaxe-plugin-bundles-windows-v0.13.0.zip",
           "size": 2768200,
           "download_count": 0,
           "browser_download_url": "https://pub-800f414cbfe9422e9faaa00ed34d2821.r2.dev/v0.13.0/openaxe-plugin-bundles-windows-v0.13.0.zip",
-          "content_type": "application/zip"
+          "content_type": "application/zip",
+          "mirror_url": "https://github.com/pauloedspinho20/OpenAxe/releases/download/v0.13.0/openaxe-plugin-bundles-windows-v0.13.0.zip"
         }
       ]
     },
@@ -555,35 +673,40 @@
           "size": 17541014,
           "download_count": 0,
           "browser_download_url": "https://pub-800f414cbfe9422e9faaa00ed34d2821.r2.dev/v0.12.0/openaxe-desktop-0.12.0.deb",
-          "content_type": "application/x-debian-package"
+          "content_type": "application/x-debian-package",
+          "mirror_url": "https://github.com/pauloedspinho20/OpenAxe/releases/download/v0.12.0/openaxe-desktop-0.12.0.deb"
         },
         {
           "name": "openaxe-desktop-0.12.0.dmg",
           "size": 16894663,
           "download_count": 0,
           "browser_download_url": "https://pub-800f414cbfe9422e9faaa00ed34d2821.r2.dev/v0.12.0/openaxe-desktop-0.12.0.dmg",
-          "content_type": "application/x-apple-diskimage"
+          "content_type": "application/x-apple-diskimage",
+          "mirror_url": "https://github.com/pauloedspinho20/OpenAxe/releases/download/v0.12.0/openaxe-desktop-0.12.0.dmg"
         },
         {
           "name": "openaxe-desktop-0.12.0.zip",
           "size": 16781835,
           "download_count": 0,
           "browser_download_url": "https://pub-800f414cbfe9422e9faaa00ed34d2821.r2.dev/v0.12.0/openaxe-desktop-0.12.0.zip",
-          "content_type": "application/zip"
+          "content_type": "application/zip",
+          "mirror_url": "https://github.com/pauloedspinho20/OpenAxe/releases/download/v0.12.0/openaxe-desktop-0.12.0.zip"
         },
         {
           "name": "openaxe-plugin-bundles-macos-v0.12.0.zip",
           "size": 50813837,
           "download_count": 0,
           "browser_download_url": "https://pub-800f414cbfe9422e9faaa00ed34d2821.r2.dev/v0.12.0/openaxe-plugin-bundles-macos-v0.12.0.zip",
-          "content_type": "application/zip"
+          "content_type": "application/zip",
+          "mirror_url": "https://github.com/pauloedspinho20/OpenAxe/releases/download/v0.12.0/openaxe-plugin-bundles-macos-v0.12.0.zip"
         },
         {
           "name": "openaxe-plugin-bundles-windows-v0.12.0.zip",
           "size": 2768224,
           "download_count": 0,
           "browser_download_url": "https://pub-800f414cbfe9422e9faaa00ed34d2821.r2.dev/v0.12.0/openaxe-plugin-bundles-windows-v0.12.0.zip",
-          "content_type": "application/zip"
+          "content_type": "application/zip",
+          "mirror_url": "https://github.com/pauloedspinho20/OpenAxe/releases/download/v0.12.0/openaxe-plugin-bundles-windows-v0.12.0.zip"
         }
       ]
     },
@@ -600,35 +723,40 @@
           "size": 17510280,
           "download_count": 0,
           "browser_download_url": "https://pub-800f414cbfe9422e9faaa00ed34d2821.r2.dev/v0.11.0/openaxe-desktop-0.11.0.deb",
-          "content_type": "application/x-debian-package"
+          "content_type": "application/x-debian-package",
+          "mirror_url": "https://github.com/pauloedspinho20/OpenAxe/releases/download/v0.11.0/openaxe-desktop-0.11.0.deb"
         },
         {
           "name": "openaxe-desktop-0.11.0.dmg",
           "size": 16865415,
           "download_count": 0,
           "browser_download_url": "https://pub-800f414cbfe9422e9faaa00ed34d2821.r2.dev/v0.11.0/openaxe-desktop-0.11.0.dmg",
-          "content_type": "application/x-apple-diskimage"
+          "content_type": "application/x-apple-diskimage",
+          "mirror_url": "https://github.com/pauloedspinho20/OpenAxe/releases/download/v0.11.0/openaxe-desktop-0.11.0.dmg"
         },
         {
           "name": "openaxe-desktop-0.11.0.zip",
           "size": 16752095,
           "download_count": 0,
           "browser_download_url": "https://pub-800f414cbfe9422e9faaa00ed34d2821.r2.dev/v0.11.0/openaxe-desktop-0.11.0.zip",
-          "content_type": "application/zip"
+          "content_type": "application/zip",
+          "mirror_url": "https://github.com/pauloedspinho20/OpenAxe/releases/download/v0.11.0/openaxe-desktop-0.11.0.zip"
         },
         {
           "name": "openaxe-plugin-bundles-macos-v0.11.0.zip",
           "size": 50724602,
           "download_count": 0,
           "browser_download_url": "https://pub-800f414cbfe9422e9faaa00ed34d2821.r2.dev/v0.11.0/openaxe-plugin-bundles-macos-v0.11.0.zip",
-          "content_type": "application/zip"
+          "content_type": "application/zip",
+          "mirror_url": "https://github.com/pauloedspinho20/OpenAxe/releases/download/v0.11.0/openaxe-plugin-bundles-macos-v0.11.0.zip"
         },
         {
           "name": "openaxe-plugin-bundles-windows-v0.11.0.zip",
           "size": 2768132,
           "download_count": 0,
           "browser_download_url": "https://pub-800f414cbfe9422e9faaa00ed34d2821.r2.dev/v0.11.0/openaxe-plugin-bundles-windows-v0.11.0.zip",
-          "content_type": "application/zip"
+          "content_type": "application/zip",
+          "mirror_url": "https://github.com/pauloedspinho20/OpenAxe/releases/download/v0.11.0/openaxe-plugin-bundles-windows-v0.11.0.zip"
         }
       ]
     },
@@ -645,35 +773,40 @@
           "size": 17494428,
           "download_count": 0,
           "browser_download_url": "https://pub-800f414cbfe9422e9faaa00ed34d2821.r2.dev/v0.10.0/openaxe-desktop-0.10.0.deb",
-          "content_type": "application/x-debian-package"
+          "content_type": "application/x-debian-package",
+          "mirror_url": "https://github.com/pauloedspinho20/OpenAxe/releases/download/v0.10.0/openaxe-desktop-0.10.0.deb"
         },
         {
           "name": "openaxe-desktop-0.10.0.dmg",
           "size": 16849475,
           "download_count": 0,
           "browser_download_url": "https://pub-800f414cbfe9422e9faaa00ed34d2821.r2.dev/v0.10.0/openaxe-desktop-0.10.0.dmg",
-          "content_type": "application/x-apple-diskimage"
+          "content_type": "application/x-apple-diskimage",
+          "mirror_url": "https://github.com/pauloedspinho20/OpenAxe/releases/download/v0.10.0/openaxe-desktop-0.10.0.dmg"
         },
         {
           "name": "openaxe-desktop-0.10.0.zip",
           "size": 16732185,
           "download_count": 0,
           "browser_download_url": "https://pub-800f414cbfe9422e9faaa00ed34d2821.r2.dev/v0.10.0/openaxe-desktop-0.10.0.zip",
-          "content_type": "application/zip"
+          "content_type": "application/zip",
+          "mirror_url": "https://github.com/pauloedspinho20/OpenAxe/releases/download/v0.10.0/openaxe-desktop-0.10.0.zip"
         },
         {
           "name": "openaxe-plugin-bundles-macos-v0.10.0.zip",
           "size": 50665020,
           "download_count": 0,
           "browser_download_url": "https://pub-800f414cbfe9422e9faaa00ed34d2821.r2.dev/v0.10.0/openaxe-plugin-bundles-macos-v0.10.0.zip",
-          "content_type": "application/zip"
+          "content_type": "application/zip",
+          "mirror_url": "https://github.com/pauloedspinho20/OpenAxe/releases/download/v0.10.0/openaxe-plugin-bundles-macos-v0.10.0.zip"
         },
         {
           "name": "openaxe-plugin-bundles-windows-v0.10.0.zip",
           "size": 2768131,
           "download_count": 0,
           "browser_download_url": "https://pub-800f414cbfe9422e9faaa00ed34d2821.r2.dev/v0.10.0/openaxe-plugin-bundles-windows-v0.10.0.zip",
-          "content_type": "application/zip"
+          "content_type": "application/zip",
+          "mirror_url": "https://github.com/pauloedspinho20/OpenAxe/releases/download/v0.10.0/openaxe-plugin-bundles-windows-v0.10.0.zip"
         }
       ]
     },
@@ -690,35 +823,40 @@
           "size": 17481888,
           "download_count": 0,
           "browser_download_url": "https://pub-800f414cbfe9422e9faaa00ed34d2821.r2.dev/v0.9.0/openaxe-desktop-0.9.0.deb",
-          "content_type": "application/x-debian-package"
+          "content_type": "application/x-debian-package",
+          "mirror_url": "https://github.com/pauloedspinho20/OpenAxe/releases/download/v0.9.0/openaxe-desktop-0.9.0.deb"
         },
         {
           "name": "openaxe-desktop-0.9.0.dmg",
           "size": 16835802,
           "download_count": 0,
           "browser_download_url": "https://pub-800f414cbfe9422e9faaa00ed34d2821.r2.dev/v0.9.0/openaxe-desktop-0.9.0.dmg",
-          "content_type": "application/x-apple-diskimage"
+          "content_type": "application/x-apple-diskimage",
+          "mirror_url": "https://github.com/pauloedspinho20/OpenAxe/releases/download/v0.9.0/openaxe-desktop-0.9.0.dmg"
         },
         {
           "name": "openaxe-desktop-0.9.0.zip",
           "size": 16717409,
           "download_count": 0,
           "browser_download_url": "https://pub-800f414cbfe9422e9faaa00ed34d2821.r2.dev/v0.9.0/openaxe-desktop-0.9.0.zip",
-          "content_type": "application/zip"
+          "content_type": "application/zip",
+          "mirror_url": "https://github.com/pauloedspinho20/OpenAxe/releases/download/v0.9.0/openaxe-desktop-0.9.0.zip"
         },
         {
           "name": "openaxe-plugin-bundles-macos-v0.9.0.zip",
           "size": 50621350,
           "download_count": 0,
           "browser_download_url": "https://pub-800f414cbfe9422e9faaa00ed34d2821.r2.dev/v0.9.0/openaxe-plugin-bundles-macos-v0.9.0.zip",
-          "content_type": "application/zip"
+          "content_type": "application/zip",
+          "mirror_url": "https://github.com/pauloedspinho20/OpenAxe/releases/download/v0.9.0/openaxe-plugin-bundles-macos-v0.9.0.zip"
         },
         {
           "name": "openaxe-plugin-bundles-windows-v0.9.0.zip",
           "size": 2768123,
           "download_count": 0,
           "browser_download_url": "https://pub-800f414cbfe9422e9faaa00ed34d2821.r2.dev/v0.9.0/openaxe-plugin-bundles-windows-v0.9.0.zip",
-          "content_type": "application/zip"
+          "content_type": "application/zip",
+          "mirror_url": "https://github.com/pauloedspinho20/OpenAxe/releases/download/v0.9.0/openaxe-plugin-bundles-windows-v0.9.0.zip"
         }
       ]
     },
@@ -735,35 +873,40 @@
           "size": 16982486,
           "download_count": 0,
           "browser_download_url": "https://pub-800f414cbfe9422e9faaa00ed34d2821.r2.dev/v0.8.0/openaxe-desktop-0.8.0.deb",
-          "content_type": "application/x-debian-package"
+          "content_type": "application/x-debian-package",
+          "mirror_url": "https://github.com/pauloedspinho20/OpenAxe/releases/download/v0.8.0/openaxe-desktop-0.8.0.deb"
         },
         {
           "name": "openaxe-desktop-0.8.0.dmg",
           "size": 16548593,
           "download_count": 0,
           "browser_download_url": "https://pub-800f414cbfe9422e9faaa00ed34d2821.r2.dev/v0.8.0/openaxe-desktop-0.8.0.dmg",
-          "content_type": "application/x-apple-diskimage"
+          "content_type": "application/x-apple-diskimage",
+          "mirror_url": "https://github.com/pauloedspinho20/OpenAxe/releases/download/v0.8.0/openaxe-desktop-0.8.0.dmg"
         },
         {
           "name": "openaxe-desktop-0.8.0.zip",
           "size": 16342556,
           "download_count": 0,
           "browser_download_url": "https://pub-800f414cbfe9422e9faaa00ed34d2821.r2.dev/v0.8.0/openaxe-desktop-0.8.0.zip",
-          "content_type": "application/zip"
+          "content_type": "application/zip",
+          "mirror_url": "https://github.com/pauloedspinho20/OpenAxe/releases/download/v0.8.0/openaxe-desktop-0.8.0.zip"
         },
         {
           "name": "openaxe-plugin-bundles-macos-v0.8.0.zip",
           "size": 49689620,
           "download_count": 0,
           "browser_download_url": "https://pub-800f414cbfe9422e9faaa00ed34d2821.r2.dev/v0.8.0/openaxe-plugin-bundles-macos-v0.8.0.zip",
-          "content_type": "application/zip"
+          "content_type": "application/zip",
+          "mirror_url": "https://github.com/pauloedspinho20/OpenAxe/releases/download/v0.8.0/openaxe-plugin-bundles-macos-v0.8.0.zip"
         },
         {
           "name": "openaxe-plugin-bundles-windows-v0.8.0.zip",
           "size": 2107226,
           "download_count": 0,
           "browser_download_url": "https://pub-800f414cbfe9422e9faaa00ed34d2821.r2.dev/v0.8.0/openaxe-plugin-bundles-windows-v0.8.0.zip",
-          "content_type": "application/zip"
+          "content_type": "application/zip",
+          "mirror_url": "https://github.com/pauloedspinho20/OpenAxe/releases/download/v0.8.0/openaxe-plugin-bundles-windows-v0.8.0.zip"
         }
       ]
     },
@@ -825,35 +968,40 @@
           "size": 16937908,
           "download_count": 0,
           "browser_download_url": "https://pub-800f414cbfe9422e9faaa00ed34d2821.r2.dev/v0.5.1/openaxe-desktop-0.5.1.deb",
-          "content_type": "application/x-debian-package"
+          "content_type": "application/x-debian-package",
+          "mirror_url": "https://github.com/pauloedspinho20/OpenAxe/releases/download/v0.5.1/openaxe-desktop-0.5.1.deb"
         },
         {
           "name": "openaxe-desktop-0.5.1.dmg",
           "size": 16499641,
           "download_count": 0,
           "browser_download_url": "https://pub-800f414cbfe9422e9faaa00ed34d2821.r2.dev/v0.5.1/openaxe-desktop-0.5.1.dmg",
-          "content_type": "application/x-apple-diskimage"
+          "content_type": "application/x-apple-diskimage",
+          "mirror_url": "https://github.com/pauloedspinho20/OpenAxe/releases/download/v0.5.1/openaxe-desktop-0.5.1.dmg"
         },
         {
           "name": "openaxe-desktop-0.5.1.zip",
           "size": 16287329,
           "download_count": 0,
           "browser_download_url": "https://pub-800f414cbfe9422e9faaa00ed34d2821.r2.dev/v0.5.1/openaxe-desktop-0.5.1.zip",
-          "content_type": "application/zip"
+          "content_type": "application/zip",
+          "mirror_url": "https://github.com/pauloedspinho20/OpenAxe/releases/download/v0.5.1/openaxe-desktop-0.5.1.zip"
         },
         {
           "name": "openaxe-plugin-bundles-macos-v0.5.1.zip",
           "size": 49523393,
           "download_count": 0,
           "browser_download_url": "https://pub-800f414cbfe9422e9faaa00ed34d2821.r2.dev/v0.5.1/openaxe-plugin-bundles-macos-v0.5.1.zip",
-          "content_type": "application/zip"
+          "content_type": "application/zip",
+          "mirror_url": "https://github.com/pauloedspinho20/OpenAxe/releases/download/v0.5.1/openaxe-plugin-bundles-macos-v0.5.1.zip"
         },
         {
           "name": "openaxe-plugin-bundles-windows-v0.5.1.zip",
           "size": 2107224,
           "download_count": 0,
           "browser_download_url": "https://pub-800f414cbfe9422e9faaa00ed34d2821.r2.dev/v0.5.1/openaxe-plugin-bundles-windows-v0.5.1.zip",
-          "content_type": "application/zip"
+          "content_type": "application/zip",
+          "mirror_url": "https://github.com/pauloedspinho20/OpenAxe/releases/download/v0.5.1/openaxe-plugin-bundles-windows-v0.5.1.zip"
         }
       ]
     },
@@ -870,35 +1018,40 @@
           "size": 16937338,
           "download_count": 0,
           "browser_download_url": "https://pub-800f414cbfe9422e9faaa00ed34d2821.r2.dev/v0.5.0/openaxe-desktop-0.5.0.deb",
-          "content_type": "application/x-debian-package"
+          "content_type": "application/x-debian-package",
+          "mirror_url": "https://github.com/pauloedspinho20/OpenAxe/releases/download/v0.5.0/openaxe-desktop-0.5.0.deb"
         },
         {
           "name": "openaxe-desktop-0.5.0.dmg",
           "size": 16498791,
           "download_count": 0,
           "browser_download_url": "https://pub-800f414cbfe9422e9faaa00ed34d2821.r2.dev/v0.5.0/openaxe-desktop-0.5.0.dmg",
-          "content_type": "application/x-apple-diskimage"
+          "content_type": "application/x-apple-diskimage",
+          "mirror_url": "https://github.com/pauloedspinho20/OpenAxe/releases/download/v0.5.0/openaxe-desktop-0.5.0.dmg"
         },
         {
           "name": "openaxe-desktop-0.5.0.zip",
           "size": 16287331,
           "download_count": 0,
           "browser_download_url": "https://pub-800f414cbfe9422e9faaa00ed34d2821.r2.dev/v0.5.0/openaxe-desktop-0.5.0.zip",
-          "content_type": "application/zip"
+          "content_type": "application/zip",
+          "mirror_url": "https://github.com/pauloedspinho20/OpenAxe/releases/download/v0.5.0/openaxe-desktop-0.5.0.zip"
         },
         {
           "name": "openaxe-plugin-bundles-macos-v0.5.0.zip",
           "size": 49523396,
           "download_count": 0,
           "browser_download_url": "https://pub-800f414cbfe9422e9faaa00ed34d2821.r2.dev/v0.5.0/openaxe-plugin-bundles-macos-v0.5.0.zip",
-          "content_type": "application/zip"
+          "content_type": "application/zip",
+          "mirror_url": "https://github.com/pauloedspinho20/OpenAxe/releases/download/v0.5.0/openaxe-plugin-bundles-macos-v0.5.0.zip"
         },
         {
           "name": "openaxe-plugin-bundles-windows-v0.5.0.zip",
           "size": 2107223,
           "download_count": 0,
           "browser_download_url": "https://pub-800f414cbfe9422e9faaa00ed34d2821.r2.dev/v0.5.0/openaxe-plugin-bundles-windows-v0.5.0.zip",
-          "content_type": "application/zip"
+          "content_type": "application/zip",
+          "mirror_url": "https://github.com/pauloedspinho20/OpenAxe/releases/download/v0.5.0/openaxe-plugin-bundles-windows-v0.5.0.zip"
         }
       ]
     },
@@ -915,35 +1068,40 @@
           "size": 16669968,
           "download_count": 0,
           "browser_download_url": "https://pub-800f414cbfe9422e9faaa00ed34d2821.r2.dev/v0.4.2/openaxe-desktop-0.4.2.deb",
-          "content_type": "application/x-debian-package"
+          "content_type": "application/x-debian-package",
+          "mirror_url": "https://github.com/pauloedspinho20/OpenAxe/releases/download/v0.4.2/openaxe-desktop-0.4.2.deb"
         },
         {
           "name": "openaxe-desktop-0.4.2.dmg",
           "size": 16226020,
           "download_count": 0,
           "browser_download_url": "https://pub-800f414cbfe9422e9faaa00ed34d2821.r2.dev/v0.4.2/openaxe-desktop-0.4.2.dmg",
-          "content_type": "application/x-apple-diskimage"
+          "content_type": "application/x-apple-diskimage",
+          "mirror_url": "https://github.com/pauloedspinho20/OpenAxe/releases/download/v0.4.2/openaxe-desktop-0.4.2.dmg"
         },
         {
           "name": "openaxe-desktop-0.4.2.zip",
           "size": 16017260,
           "download_count": 0,
           "browser_download_url": "https://pub-800f414cbfe9422e9faaa00ed34d2821.r2.dev/v0.4.2/openaxe-desktop-0.4.2.zip",
-          "content_type": "application/zip"
+          "content_type": "application/zip",
+          "mirror_url": "https://github.com/pauloedspinho20/OpenAxe/releases/download/v0.4.2/openaxe-desktop-0.4.2.zip"
         },
         {
           "name": "openaxe-plugin-bundles-macos-v0.4.2.zip",
           "size": 48714128,
           "download_count": 0,
           "browser_download_url": "https://pub-800f414cbfe9422e9faaa00ed34d2821.r2.dev/v0.4.2/openaxe-plugin-bundles-macos-v0.4.2.zip",
-          "content_type": "application/zip"
+          "content_type": "application/zip",
+          "mirror_url": "https://github.com/pauloedspinho20/OpenAxe/releases/download/v0.4.2/openaxe-plugin-bundles-macos-v0.4.2.zip"
         },
         {
           "name": "openaxe-plugin-bundles-windows-v0.4.2.zip",
           "size": 2107154,
           "download_count": 0,
           "browser_download_url": "https://pub-800f414cbfe9422e9faaa00ed34d2821.r2.dev/v0.4.2/openaxe-plugin-bundles-windows-v0.4.2.zip",
-          "content_type": "application/zip"
+          "content_type": "application/zip",
+          "mirror_url": "https://github.com/pauloedspinho20/OpenAxe/releases/download/v0.4.2/openaxe-plugin-bundles-windows-v0.4.2.zip"
         }
       ]
     },
@@ -960,35 +1118,40 @@
           "size": 13030354,
           "download_count": 0,
           "browser_download_url": "https://pub-800f414cbfe9422e9faaa00ed34d2821.r2.dev/v0.4.1/openaxe-desktop-0.4.1.deb",
-          "content_type": "application/x-debian-package"
+          "content_type": "application/x-debian-package",
+          "mirror_url": "https://github.com/pauloedspinho20/OpenAxe/releases/download/v0.4.1/openaxe-desktop-0.4.1.deb"
         },
         {
           "name": "openaxe-desktop-0.4.1.dmg",
           "size": 12613334,
           "download_count": 0,
           "browser_download_url": "https://pub-800f414cbfe9422e9faaa00ed34d2821.r2.dev/v0.4.1/openaxe-desktop-0.4.1.dmg",
-          "content_type": "application/x-apple-diskimage"
+          "content_type": "application/x-apple-diskimage",
+          "mirror_url": "https://github.com/pauloedspinho20/OpenAxe/releases/download/v0.4.1/openaxe-desktop-0.4.1.dmg"
         },
         {
           "name": "openaxe-desktop-0.4.1.zip",
           "size": 12395620,
           "download_count": 0,
           "browser_download_url": "https://pub-800f414cbfe9422e9faaa00ed34d2821.r2.dev/v0.4.1/openaxe-desktop-0.4.1.zip",
-          "content_type": "application/zip"
+          "content_type": "application/zip",
+          "mirror_url": "https://github.com/pauloedspinho20/OpenAxe/releases/download/v0.4.1/openaxe-desktop-0.4.1.zip"
         },
         {
           "name": "openaxe-plugin-bundles-macos-v0.4.1.zip",
           "size": 37875759,
           "download_count": 0,
           "browser_download_url": "https://pub-800f414cbfe9422e9faaa00ed34d2821.r2.dev/v0.4.1/openaxe-plugin-bundles-macos-v0.4.1.zip",
-          "content_type": "application/zip"
+          "content_type": "application/zip",
+          "mirror_url": "https://github.com/pauloedspinho20/OpenAxe/releases/download/v0.4.1/openaxe-plugin-bundles-macos-v0.4.1.zip"
         },
         {
           "name": "openaxe-plugin-bundles-windows-v0.4.1.zip",
           "size": 2097073,
           "download_count": 0,
           "browser_download_url": "https://pub-800f414cbfe9422e9faaa00ed34d2821.r2.dev/v0.4.1/openaxe-plugin-bundles-windows-v0.4.1.zip",
-          "content_type": "application/zip"
+          "content_type": "application/zip",
+          "mirror_url": "https://github.com/pauloedspinho20/OpenAxe/releases/download/v0.4.1/openaxe-plugin-bundles-windows-v0.4.1.zip"
         }
       ]
     },
@@ -1036,14 +1199,16 @@
           "size": 12996958,
           "download_count": 0,
           "browser_download_url": "https://pub-800f414cbfe9422e9faaa00ed34d2821.r2.dev/v0.2.8/openaxe-desktop-0.2.8.deb",
-          "content_type": "application/x-debian-package"
+          "content_type": "application/x-debian-package",
+          "mirror_url": "https://github.com/pauloedspinho20/OpenAxe/releases/download/v0.2.8/openaxe-desktop-0.2.8.deb"
         },
         {
           "name": "openaxe-desktop-0.2.8.dmg",
           "size": 12598040,
           "download_count": 0,
           "browser_download_url": "https://pub-800f414cbfe9422e9faaa00ed34d2821.r2.dev/v0.2.8/openaxe-desktop-0.2.8.dmg",
-          "content_type": "application/x-apple-diskimage"
+          "content_type": "application/x-apple-diskimage",
+          "mirror_url": "https://github.com/pauloedspinho20/OpenAxe/releases/download/v0.2.8/openaxe-desktop-0.2.8.dmg"
         },
         {
           "name": "openaxe-plugin-bundles-macos-v0.2.8.zip",

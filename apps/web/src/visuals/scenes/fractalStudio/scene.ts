@@ -44,7 +44,14 @@ import {
   vec4,
 } from 'three/tsl'
 
-import type { ParamValues, SceneContext, SceneFrame, SceneInstance } from '../../types'
+import { DragOffset } from '../../engine/dragOffset'
+import type {
+  ParamValues,
+  SceneContext,
+  SceneFrame,
+  SceneInstance,
+  ScenePointerEvent,
+} from '../../types'
 import { juliaPreset } from './definition'
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
@@ -70,6 +77,7 @@ function buildMaterial(kind: Kind, MAX_ITER: number, RAY_STEPS: number) {
   const u = {
     zoom: uniform(1),
     rotCS: uniform(new THREE.Vector2(1, 0)),
+    pan: uniform(new THREE.Vector2()),
     c: uniform(new THREE.Vector2(-0.4, -0.59)),
     iterLimit: uniform(300),
     colorPhase: uniform(0),
@@ -100,12 +108,16 @@ function buildMaterial(kind: Kind, MAX_ITER: number, RAY_STEPS: number) {
   const render2D = (fragCoord: N): N => {
     const res = screenSize
     const uv = fragCoord.mul(2).sub(res).div(res.y)
-    const rotated = vec2(
-      uv.x.mul(u.rotCS.x).sub(uv.y.mul(u.rotCS.y)),
-      uv.x.mul(u.rotCS.y).add(uv.y.mul(u.rotCS.x)),
-    )
     const isJulia = kind === 'julia'
-    const p = rotated.mul(isJulia ? 1.6 : 1.5).div(u.zoom)
+    // Pan is in the fractal's units, so zooming keeps the same spot in the middle.
+    const at = uv
+      .mul(isJulia ? 1.6 : 1.5)
+      .div(u.zoom)
+      .sub(u.pan)
+    const p = vec2(
+      at.x.mul(u.rotCS.x).sub(at.y.mul(u.rotCS.y)),
+      at.x.mul(u.rotCS.y).add(at.y.mul(u.rotCS.x)),
+    )
     const start = isJulia ? p : vec2(0)
     const c = isJulia ? vec2(u.c) : p.add(vec2(-0.5, 0))
 
@@ -236,6 +248,7 @@ function buildMaterial(kind: Kind, MAX_ITER: number, RAY_STEPS: number) {
 
 class FractalStudio implements SceneInstance {
   private readonly renderer: THREE.WebGPURenderer
+  private readonly drag: DragOffset
   private readonly scene = new THREE.Scene()
   private readonly camera = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1)
   private readonly geometry: THREE.BufferGeometry
@@ -248,6 +261,7 @@ class FractalStudio implements SceneInstance {
 
   constructor(ctx: SceneContext) {
     this.renderer = ctx.renderer
+    this.drag = new DragOffset(ctx.canvas)
     const p = ctx.params
     const f = String(p.fractal)
     this.kind = f === 'mandelbrot' || f === 'mandelbulb' ? f : 'julia'
@@ -273,7 +287,12 @@ class FractalStudio implements SceneInstance {
     // screenSize is read from the renderer each frame; nothing to do.
   }
 
+  pointer(e: ScenePointerEvent) {
+    this.drag.pointer(e)
+  }
+
   action(key: string) {
+    if (key === 'resetView') this.drag.reset()
     if (key === 'resetTime') {
       this.anim.time = 0
       this.anim.rot = 0
@@ -286,6 +305,18 @@ class FractalStudio implements SceneInstance {
     this.anim.time += t
     this.anim.rot += t * num(p.rotSpeed, 0.3)
     this.anim.color += t * num(p.colorSpeed, 0.05)
+  }
+
+  private move(dt: number, p: Readonly<ParamValues>) {
+    const sensitivity = num(p.dragSensitivity, 1)
+    if (this.kind === 'mandelbulb') {
+      this.drag.update(dt, { sensitivity: sensitivity * 2.5, limitY: 1.1 })
+      return
+    }
+    // The canvas is 2 high in screen units, so the fractal stays under the pointer.
+    const scale = (this.kind === 'julia' ? 3.2 : 3) / Math.max(0.1, num(p.zoom, 1))
+    this.drag.update(dt, { sensitivity: sensitivity * scale, limitX: 1.8, limitY: 1.4 })
+    ;(this.u.pan.value as THREE.Vector2).set(this.drag.x, this.drag.y)
   }
 
   private sync(p: Readonly<ParamValues>) {
@@ -328,10 +359,12 @@ class FractalStudio implements SceneInstance {
       20,
     )
     u.camDist.value = num(p.camDistance, 3)
-    const cy2 = Math.cos(a.rot)
-    const sy = Math.sin(a.rot)
-    const cx2 = Math.cos(0.35)
-    const sx = Math.sin(0.35)
+    const yaw = a.rot + (this.kind === 'mandelbulb' ? this.drag.x : 0)
+    const pitch = 0.35 - (this.kind === 'mandelbulb' ? this.drag.y : 0)
+    const cy2 = Math.cos(yaw)
+    const sy = Math.sin(yaw)
+    const cx2 = Math.cos(pitch)
+    const sx = Math.sin(pitch)
     // rotY * rotX (row-major), same convention as the other scenes.
     ;(u.objRot.value as THREE.Matrix3).set(
       cy2,
@@ -348,6 +381,7 @@ class FractalStudio implements SceneInstance {
 
   update(frame: SceneFrame) {
     this.advance(frame.dt, frame.params)
+    this.move(frame.dt, frame.params)
     this.sync(frame.params)
     this.renderer.render(this.scene, this.camera)
   }

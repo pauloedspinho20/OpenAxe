@@ -196,13 +196,13 @@ const mod = (
 
 const modulations: readonly Modulation[] = [
   // Impulses fire only on sound: attacks and new notes fire bursts, louder = bigger.
-  mod('fire-onset', 'fire', 'onset', 1, 'expo', 0, 0.15),
-  mod('fire-note', 'fire', 'noteChange', 0.7, 'expo', 0, 0.15),
+  mod('fire-onset', 'fire', 'onset', 1, 'ease', 0, 0.15),
+  mod('fire-note', 'fire', 'noteChange', 0.7, 'ease', 0, 0.15),
   mod('burst-vol', 'burstSize', 'volume', 0.4, 'ease', 0.02, 0.4),
-  mod('impulse-onset', 'pulseIntensity', 'onset', 0.2, 'expo', 0, 0.3),
+  mod('impulse-onset', 'pulseIntensity', 'onset', 0.2, 'ease', 0, 0.3),
   // The dots flash while you play.
   mod('dots-vol', 'dotPulse', 'volume', 0.6, 'ease', 0.03, 0.5),
-  mod('dots-onset', 'dotPulse', 'onset', 0.4, 'expo', 0, 0.25),
+  mod('dots-onset', 'dotPulse', 'onset', 0.4, 'ease', 0, 0.25),
   mod('fibres-low', 'fiberOpacity', 'bandLow', 0.04, 'ease', 0.05, 0.5),
   // Held notes speed the impulses, vibrato makes them flicker.
   mod('speed-sustain', 'pulseSpeed', 'sustain', 0.15, 'ease', 0.1, 0.8),
@@ -219,8 +219,10 @@ export const neuralBrain: SceneDefinition = {
   name: 'Neural Brain',
   description:
     'A brain of glowing fibres whose neurons fire only when you play: every attack sends impulses racing.',
+  kind: 'energy',
+  audioGesture: 'turn',
   credit: {
-    author: 'sabosugi',
+    author: 'Sabo Sugi',
     url: 'https://codepen.io/sabosugi',
     note: 'The "Neural Brain" CodePen. Ported from GLSL to TSL (WebGPU), generator kept and run in a worker, and made audio reactive (impulses fire on sound instead of a timer).',
   },
