@@ -21,7 +21,7 @@
 }
 
 .plotTall {
-  height: 220px;
+  height: var(--spectrum-height, 220px);
   /* Unlike hidden, cannot be scrolled when a handle at the edge takes focus. */
   overflow: clip;
 }

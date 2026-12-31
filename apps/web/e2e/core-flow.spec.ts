@@ -187,3 +187,140 @@ test('THEORY & TABS: generates a scale in Theory and opens it in Tabs (issue #51
   await expect(workspace.getByText(/^A minor pentatonic/)).toBeVisible({ timeout: 20000 })
   await expect(workspace.getByText(/^Am7 chord/)).toHaveCount(0)
 })
+
+test('dragging a block onto another with the mouse swaps the two', async ({ page, isMobile }) => {
+  test.skip(isMobile, 'by touch a block is held first, see mobile-layout.spec.ts')
+  await powerOn(page)
+  const card = (kind: string) => page.locator(`[data-tour="block-card"][title="${kind}"]`)
+  const chain = () =>
+    page
+      .locator('[data-tour="block-card"]')
+      .evaluateAll((all) =>
+        all
+          .sort((a, b) => a.getBoundingClientRect().left - b.getBoundingClientRect().left)
+          .map((el) => el.getAttribute('title')),
+      )
+  await expect.poll(chain).toEqual(['Comp', 'EQ', 'Chorus', 'Delay', 'Reverb'])
+
+  const from = (await card('Comp').boundingBox())!
+  const to = (await card('Delay').boundingBox())!
+  const start = { x: from.x + from.width / 2, y: from.y + from.height / 2 }
+  await page.mouse.move(start.x, start.y)
+  // Sent together: on a busy machine a wait in between is a press and hold, which opens a menu.
+  await Promise.all([page.mouse.down(), page.mouse.move(start.x + 20, start.y)])
+  await page.mouse.move(to.x + to.width / 2 + 25, to.y + to.height / 2 + 20, { steps: 8 })
+  // Comp snaps to Delay's cell, and Delay shows faded in the one Comp left.
+  const left = async (kind: string) => Math.round((await card(kind).boundingBox())!.x)
+  await expect.poll(() => left('Delay')).toBe(Math.round(from.x))
+  await expect(card('Delay')).toHaveCSS('opacity', '0.45')
+  const middle = async (kind: string) => {
+    const box = (await card(kind).boundingBox())!
+    return box.x + box.width / 2
+  }
+  await expect
+    .poll(async () => Math.abs((await middle('Comp')) - (to.x + to.width / 2)))
+    .toBeLessThan(4)
+  await page.mouse.up()
+  await expect.poll(chain).toEqual(['Delay', 'EQ', 'Chorus', 'Comp', 'Reverb'])
+  await expect(card('Delay')).toHaveCSS('opacity', '1')
+  await expect(page.locator('[data-gliding]')).toHaveCount(0)
+})
+
+test('a chip dragged from the shelf snaps to a free cell, and to no other', async ({
+  page,
+  isMobile,
+}) => {
+  test.skip(isMobile, 'phones have no shelf')
+  await powerOn(page)
+  const chip = page.getByRole('button', { name: 'Drag Phaser onto the grid' })
+  const ghost = page.locator('[data-palette-ghost]')
+  const middle = async (of: ReturnType<Page['locator']>) => {
+    const box = (await of.boundingBox())!
+    return { x: box.x + box.width / 2, y: box.y + box.height / 2 }
+  }
+  /** How far the ghost is from a point. */
+  const away = async (to: { x: number; y: number }) => {
+    const at = await middle(ghost)
+    return Math.hypot(at.x - to.x, at.y - to.y)
+  }
+  await chip.scrollIntoViewIfNeeded()
+  const free = await middle(page.getByRole('button', { name: 'Add a block at row 2, column 7' }))
+  const taken = await middle(page.locator('[data-tour="block-card"][title="Delay"]'))
+  const from = await middle(chip)
+
+  await page.mouse.move(from.x, from.y)
+  await page.mouse.down()
+  await page.mouse.move(taken.x + 20, taken.y + 20, { steps: 5 })
+  await expect.poll(() => away({ x: taken.x + 20, y: taken.y + 20 })).toBeLessThan(1)
+  await page.mouse.move(free.x + 20, free.y + 20, { steps: 5 })
+  await expect.poll(() => away(free)).toBeLessThan(1)
+  await page.mouse.up()
+  await expect(ghost).toHaveCount(0)
+  const placed = page.locator('[data-tour="block-card"][title="Phaser"]')
+  await expect.poll(async () => (await middle(placed)).x).toBeCloseTo(free.x, 0)
+})
+
+test('blocks glide to their cells by arrow key and undo, and shrink away when removed', async ({
+  page,
+  isMobile,
+}) => {
+  test.skip(isMobile, 'keyboard and mouse')
+  await powerOn(page)
+  const card = (kind: string) => page.locator(`[data-tour="block-card"][title="${kind}"]`)
+  const left = async (kind: string) => Math.round((await card(kind).boundingBox())!.x)
+  /** Whether any block moves between its cells while `act` runs. */
+  const glides = async (act: () => Promise<void>) => {
+    await page.evaluate(() => {
+      const w = window as unknown as { __glided: boolean }
+      w.__glided = false
+      new MutationObserver(() => {
+        if (document.querySelector('[data-gliding]')) w.__glided = true
+      }).observe(document.body, { subtree: true, attributes: true, childList: true })
+    })
+    await act()
+    await expect
+      .poll(() => page.evaluate(() => (window as unknown as { __glided: boolean }).__glided))
+      .toBe(true)
+    await expect(page.locator('[data-gliding]')).toHaveCount(0)
+  }
+  const start = await left('Reverb')
+  const step = start - (await left('Delay'))
+
+  // The focus goes along, so the key can be pressed again.
+  await card('Reverb').focus()
+  await glides(async () => {
+    await page.keyboard.press('ArrowRight')
+    await page.keyboard.press('ArrowRight')
+  })
+  expect(await left('Reverb')).toBe(start + 2 * step)
+  await expect(card('Reverb')).toBeFocused()
+
+  await glides(() => page.getByRole('button', { name: /^Undo/ }).click())
+  await expect.poll(() => left('Reverb')).toBe(start + step)
+
+  await card('EQ').click({ button: 'right' })
+  await page.getByRole('menuitem', { name: 'Remove block' }).click()
+  await expect(card('EQ')).toHaveCount(0)
+  // Nothing is left of the copy that shrank away.
+  await expect(page.locator('[data-grid-bounds] [title="EQ"]')).toHaveCount(0)
+})
+
+test('the name above the controls is grey while the block is bypassed', async ({
+  page,
+  isMobile,
+}) => {
+  test.skip(isMobile, 'phones show the controls in a sheet')
+  await powerOn(page)
+  const panel = page.locator('[data-tour="block-inspector"]')
+  const name = panel.getByText('Comp', { exact: true })
+  const colour = () => name.evaluate((el) => getComputedStyle(el).color)
+  const orange = await colour()
+  await panel.getByRole('button', { name: /^(Bypass Comp|Click to bypass)$/ }).click()
+  const grey = await page
+    .locator('[data-tour="block-card"][title="Comp"]')
+    .getByText('Comp', { exact: true })
+    .evaluate((el) => getComputedStyle(el).color)
+  await expect.poll(colour).toBe(grey)
+  await panel.getByRole('button', { name: /^(Enable Comp|Bypassed - click to enable)$/ }).click()
+  await expect.poll(colour).toBe(orange)
+})

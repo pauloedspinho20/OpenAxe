@@ -194,6 +194,13 @@
 }
 
 @media (prefers-reduced-motion: no-preference) {
+  .card {
+    transition:
+      scale 0.22s cubic-bezier(0.2, 0.8, 0.2, 1),
+      opacity 0.22s ease,
+      box-shadow 0.22s ease;
+  }
+
   .bypassBtn,
   .menuBtn {
     transition:
@@ -493,9 +500,21 @@
   pointer-events: none;
 }
 
-.dragged {
+/* On its way to its cell after a drop. */
+.card[data-gliding] {
+  z-index: 9;
+}
+
+.card.dragged {
+  z-index: 10;
   box-shadow: var(--shadow-panel);
-  opacity: 0.95;
+  scale: 1.04;
+}
+
+/* Another block is held over this one, so it shows where the swap would put it. */
+.card.yielding {
+  z-index: auto;
+  opacity: 0.45;
 }
 
 .outlineValid {

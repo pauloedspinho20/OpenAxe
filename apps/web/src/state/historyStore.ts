@@ -28,6 +28,10 @@ const HISTORY_MAX = 50
 
 let target: HistoryTarget | null = null
 let isRestoring = false
+
+/** Whether an undo or redo is putting the graph back. */
+export const isRestoringHistory = (): boolean => isRestoring
+
 let debounceTimer: ReturnType<typeof setTimeout> | null = null
 let pendingSnapshot: GraphSnapshot | null = null
 /**

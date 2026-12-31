@@ -39,6 +39,14 @@ export function resolveGridCell(
   return { row, col }
 }
 
+/** The element of one grid cell. GridEditor draws them row by row, whichever way the grid runs. */
+export function gridCellElement(
+  gridEl: HTMLElement,
+  { row, col }: { row: number; col: number },
+): Element | null {
+  return gridEl.children[row * GRID_COLS + col] ?? null
+}
+
 /** True if the point is actually within the grid's own bounding box (not just clamped to it). */
 export function isPointOverGrid(gridEl: HTMLElement, clientX: number, clientY: number): boolean {
   const rect = gridEl.getBoundingClientRect()

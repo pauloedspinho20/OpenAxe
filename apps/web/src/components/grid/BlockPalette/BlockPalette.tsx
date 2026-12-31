@@ -1,11 +1,12 @@
-import { useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { BlockIcon } from '@openaxe/ui'
 import { useShallow } from 'zustand/react/shallow'
 import type { BlockKind } from '../../../engine/blocks/Block'
 import { whyNotAdd } from '../../../engine/blocks/onePerRig'
 import { useGraphStore } from '../../../state/graphStore'
 import { BLOCK_OPTIONS } from '../blockOptions'
-import { findGridElement, isPointOverGrid, resolveGridCell } from '../gridGeometry'
+import { Glide, rememberPlace } from '../glide'
+import { findGridElement, gridCellElement, isPointOverGrid, resolveGridCell } from '../gridGeometry'
 import { blockColorVar } from '../blockColors'
 import { TunerDialog } from '../TunerDialog/TunerDialog'
 import { openCatalogForNewBlock } from '../openCatalogForNewBlock'
@@ -26,12 +27,19 @@ function measureGridCellSize(gridEl: HTMLElement | null): number {
 interface DragState {
   kind: BlockKind
   label: string
-  x: number
-  y: number
   overGrid: boolean
   valid: boolean
   targetSize: number
   chipScale: number
+  /** The cell the ghost has snapped to, as "row,col". */
+  snapped: string | null
+  /** Let go where it can't be placed, and on its way back to the shelf. */
+  returning?: boolean
+}
+
+const middleOf = (el: Element) => {
+  const r = el.getBoundingClientRect()
+  return { x: r.left + r.width / 2, y: r.top + r.height / 2 }
 }
 
 export interface PaletteDragInfo {
@@ -56,6 +64,25 @@ export function BlockPalette({ tunerAnalyser, onDragChange }: BlockPaletteProps)
   const [drag, setDrag] = useState<DragState | null>(null)
   const [tunerOpen, setTunerOpen] = useState(false)
   const dragRef = useRef<DragState | null>(null)
+  const ghostRef = useRef<HTMLDivElement>(null)
+  // Where the ghost's middle is on the page.
+  const [glide] = useState(
+    () =>
+      new Glide(
+        (at) => {
+          const ghost = ghostRef.current
+          if (ghost && at) ghost.style.translate = `calc(${at.x}px - 50%) calc(${at.y}px - 50%)`
+        },
+        () => setDrag((d) => (d?.returning ? null : d)),
+      ),
+  )
+  const startAt = useRef({ x: 0, y: 0 })
+  const pickedUp = drag !== null
+  // Before the ghost is first painted.
+  useLayoutEffect(() => {
+    if (pickedUp) glide.jumpTo(startAt.current)
+  }, [glide, pickedUp])
+  useEffect(() => () => glide.stop(), [glide])
 
   const clearDrag = (el: EventTarget & Element, pointerId: number) => {
     try {
@@ -89,13 +116,14 @@ export function BlockPalette({ tunerAnalyser, onDragChange }: BlockPaletteProps)
     const next: DragState = {
       kind,
       label,
-      x: e.clientX,
-      y: e.clientY,
       overGrid: false,
       valid: true,
       targetSize,
       chipScale,
+      snapped: null,
     }
+    startAt.current = { x: e.clientX, y: e.clientY }
+    glide.jumpTo(startAt.current)
     dragRef.current = next
     setDrag(next)
   }
@@ -107,16 +135,21 @@ export function BlockPalette({ tunerAnalyser, onDragChange }: BlockPaletteProps)
     const cell = overGrid && gridEl ? resolveGridCell(gridEl, e.clientX, e.clientY) : null
     const valid = cell ? canPlaceKindAt(dragRef.current.kind, cell.row, cell.col) : false
     const targetSize = measureGridCellSize(gridEl)
-    const next: DragState = {
-      ...dragRef.current,
-      x: e.clientX,
-      y: e.clientY,
-      overGrid,
-      valid,
-      targetSize,
-    }
+    const prev = dragRef.current
+    const target = cell && valid && gridEl ? gridCellElement(gridEl, cell) : null
+    const snapped = target && cell ? `${cell.row},${cell.col}` : null
+    const pointer = { x: e.clientX, y: e.clientY }
+    glide.moveTo(target ? middleOf(target) : pointer, snapped !== prev.snapped)
+    const next: DragState = { ...prev, overGrid, valid, targetSize, snapped }
     dragRef.current = next
-    setDrag(next)
+    if (
+      prev.overGrid !== overGrid ||
+      prev.valid !== valid ||
+      prev.targetSize !== targetSize ||
+      prev.snapped !== snapped
+    ) {
+      setDrag(next)
+    }
     onDragChange?.(cell ? { kind: dragRef.current.kind, cell, valid } : null)
   }
 
@@ -129,11 +162,18 @@ export function BlockPalette({ tunerAnalyser, onDragChange }: BlockPaletteProps)
     if (!current) return
 
     const gridEl = findGridElement()
-    if (!gridEl || !isPointOverGrid(gridEl, e.clientX, e.clientY)) return
-    const { row, col } = resolveGridCell(gridEl, e.clientX, e.clientY)
-    const store = useGraphStore.getState()
-    if (store.blocks.some((b) => b.row === row && b.col === col)) return
-    const id = store.addBlock(current.kind, row, col)
+    const cell =
+      gridEl && isPointOverGrid(gridEl, e.clientX, e.clientY)
+        ? resolveGridCell(gridEl, e.clientX, e.clientY)
+        : null
+    if (!cell || !canPlaceKindAt(current.kind, cell.row, cell.col)) {
+      setDrag({ ...current, overGrid: false, returning: true })
+      glide.moveTo(middleOf(e.currentTarget), true)
+      return
+    }
+    const id = useGraphStore.getState().addBlock(current.kind, cell.row, cell.col)
+    // The new card takes over from the ghost.
+    if (ghostRef.current) rememberPlace(id, ghostRef.current)
     openCatalogForNewBlock(id, current.kind)
   }
 
@@ -184,12 +224,13 @@ export function BlockPalette({ tunerAnalyser, onDragChange }: BlockPaletteProps)
 
       {drag && (
         <div
+          ref={ghostRef}
+          data-palette-ghost
           className={`${styles.ghost} ${drag.overGrid ? (drag.valid ? styles.ghostOverGrid : styles.ghostInvalid) : ''}`}
           style={
             {
               width: `${drag.targetSize}px`,
               height: `${drag.targetSize}px`,
-              translate: `calc(${drag.x}px - 50%) calc(${drag.y}px - 50%)`,
               '--ghost-rest-scale': String(drag.chipScale),
               '--block-color': blockColorVar(drag.kind),
             } as React.CSSProperties

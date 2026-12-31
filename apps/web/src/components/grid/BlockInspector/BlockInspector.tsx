@@ -497,6 +497,7 @@ export function BlockInspector({
         className={styles.panel}
         icon={<BlockIcon kind={instance.kind} size={32} />}
         label={label}
+        dimmed={bypassed}
         subtitle={assetTitle}
         {...(assetSublabel !== undefined && { sublabel: assetSublabel })}
       >
