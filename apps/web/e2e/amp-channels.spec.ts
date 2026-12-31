@@ -208,8 +208,8 @@ test('picks, copies, swaps and clears channels by keyboard', async ({ page }) =>
     expect((await box(quick)).x + (await box(quick)).width).toBeLessThanOrEqual(models.x)
     expect((await box(quick)).height).toBeLessThanOrEqual((await box(panel)).height)
     const { height } = await box(panel)
-    // One row of knobs, with the scale lines round them. A second row would be over 200.
-    expect(height, `panel height at width ${width}`).toBeLessThanOrEqual(126)
+    // The same for every block (block-inspector-height.spec.ts).
+    expect(height, `panel height at width ${width}`).toBe(128)
     await panel
       .locator('[data-tour="channel-selector"]')
       .evaluate((e: HTMLElement) => (e.style.display = 'none'))

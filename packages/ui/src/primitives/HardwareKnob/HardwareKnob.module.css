@@ -308,6 +308,9 @@
 }
 
 .label {
+  /* Above the knob's drop shadow, which reaches past a small knob onto its name. */
+  position: relative;
+  z-index: 4;
   text-align: center;
   line-height: 1.2;
   white-space: nowrap;

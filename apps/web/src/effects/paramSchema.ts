@@ -99,12 +99,11 @@ export type ParamFieldSchema = KnobField | SelectField | ToggleField
 export const DEFAULT_KNOB_SIZE = 54
 
 /**
- * Per-kind knob diameter (px). Kinds listed here are also laid out tighter
- * and kept on a single row (see EffectParamsPanel) - use it for blocks with
- * so many controls that the default size wraps onto a second line.
+ * Per-kind knob diameter (px). Kinds listed here are also laid out tighter (see
+ * EffectParamsPanel). A block that is only sometimes short of room doesn't need
+ * it: the inspector shrinks its knobs to keep them on one row (see useRowFit).
  */
 export const KNOB_SIZE_BY_KIND: Partial<Record<BlockKind, number>> = {
-  delay: 40,
   eq: 40,
   mixer: 36,
   'multiband-compressor': 40,
