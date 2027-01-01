@@ -20,6 +20,7 @@ interface SyncTarget {
 
 const SYNC_TARGETS: Partial<Record<EffectKind, SyncTarget>> = {
   delay: { key: 'time', unit: 'ms' },
+  'granular-delay': { key: 'time', unit: 'ms' },
   tremolo: { key: 'rate', unit: 'hz' },
   chorus: { key: 'rate', unit: 'hz' },
   flanger: { key: 'rate', unit: 'hz' },

@@ -563,7 +563,7 @@ ${compiledCases}
 
 // Whether the block palette offers \`kind\`. Independent of IsCompiled: a
 // kind can be built and still withheld from the picker while its quality is
-// being worked on (ring-mod, granular-delay today).
+// being worked on.
 inline constexpr bool IsInPalette(graph::BlockKind kind) {
   switch (kind) {
 ${paletteCases}

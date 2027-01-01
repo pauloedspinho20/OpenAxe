@@ -128,6 +128,7 @@ const EFFECT_SHOTS = [
   { id: 'effect-pitch-shifter', label: 'Pitch', row: 4, col: 3, alreadyPlaced: false },
   { id: 'effect-tremolo', label: 'Tremolo', row: 4, col: 5, alreadyPlaced: false },
   { id: 'effect-ring-mod', label: 'Ring Mod', row: 4, col: 8, alreadyPlaced: false },
+  { id: 'effect-granular-delay', label: 'Granular Delay', row: 4, col: 9, alreadyPlaced: false },
 ]
 
 const RIG_PHASE_IDS = [

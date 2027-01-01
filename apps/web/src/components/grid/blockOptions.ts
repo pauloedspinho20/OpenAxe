@@ -182,14 +182,12 @@ const ALL_BLOCK_OPTIONS: BlockOption[] = [
     group: 'Effects',
     vendor: 'packages/core (C++ WASM)',
   },
-  /*  {
+  {
     kind: 'granular-delay',
     label: 'Granular Delay',
     group: 'Effects',
-    // The grain engine is dspark::GranularProcessor; the delay line, feedback,
-    // cross-feed and `character` colouring around it are packages/core.
-    vendor: 'DSPark',
-  }, */
+    vendor: 'packages/core (C++ WASM)',
+  },
   {
     kind: 'rotary',
     label: 'Rotary',

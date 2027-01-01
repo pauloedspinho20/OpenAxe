@@ -69,11 +69,10 @@
       "inPalette": true,
       "cppFile": "ring_mod.cpp"
     },
-    "$comment_granular-delay": "Compiled out until its grain engine is rewritten: its Time, Pitch and Feedback do not do what they say, and its unit test fails. Measurements and plan in docs/plans/granular-delay-and-ring-mod.md.",
     "granular-delay": {
       "enumName": "kGranularDelay",
-      "compiled": false,
-      "inPalette": false,
+      "compiled": true,
+      "inPalette": true,
       "cppFile": "granular_delay.cpp"
     },
     "filter": {

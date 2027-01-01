@@ -1,6 +1,7 @@
 # PRD: Granular Delay and Ring Mod blocks
 
-Status: proposal. Nothing here is implemented. Written 2027-01-01 against v0.28.0. It belongs beside Phase 4 (effects) of
+Status: phases 1 to 3 are implemented. Phase 4 (phones, listening, player test) is open. Written 2027-01-01 against v0.28.0;
+the problem and measurements below describe the code before that work. It belongs beside Phase 4 (effects) of
 [#723](https://github.com/pauloedspinho20/OpenAxe/issues/723), which already lists one Ring Mod fix as required before the
 block is enabled.
 
@@ -311,8 +312,10 @@ deadline.
 
 Only Q1 blocks anything, and only Phase 3.
 
-- **Q1 (engineering, by ear). Is D2 good enough on chords?** Answered by the Phase 2 prototype.
+- **Q1 (engineering, by ear). Is D2 good enough on chords?** Measured: yes. On the chords tried, every note stays within about 3 dB.
+  Without D2, some drop by 60 dB. Still to be confirmed by ear.
 - **Q2 (product). Should Freeze be saved with a preset?** A new session has nothing in the buffer to hold, so a preset saved
-  frozen opens silent. Recommended: always load with Freeze off, but let scenes switch it.
+  frozen opens silent. Recommended: always load with Freeze off, but let scenes switch it. Built
+  instead: it is saved, and a block that starts frozen holds the first sound it gets.
 - **Q3 (product). Should Track mode be in the first Ring Mod release?** Recommended: no. It is the best idea here, but it depends on
   how well tracking works on guitar, and the block is useful without it.

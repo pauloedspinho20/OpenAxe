@@ -250,9 +250,8 @@ void TestSymbolMappedParamRoundTripAllEffectKinds() {
 
   int next_id = 0;
   for (const auto& k : kinds) {
-    // effects.config.json can compile a kind out of this build (granular-delay
-    // today); AddBlock then refuses
-    // it by design. Ask the core rather than hard-coding the list, so a kind
+    // effects.config.json can compile a kind out of this build; AddBlock
+    // then refuses it by design. Ask the core rather than hard-coding the list, so a kind
     // is checked again as soon as it is compiled back in.
     OpenAxeBlockKind core_kind{};
     CHECK(openaxe_block_kind_from_name(k.kind, &core_kind) == 0);
