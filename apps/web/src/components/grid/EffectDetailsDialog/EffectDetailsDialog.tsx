@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState, type MouseEvent } from 'react'
 import { Dialog, HardwareButton, HelpIcon, Select, type ContextMenuAnchor } from '@openaxe/ui'
 import { startTour } from '../../../onboarding/tourRunner'
+import type { TourId } from '../../../onboarding/types'
 import type { GraphRig } from '../../../engine/GraphRig'
 import type { BlockKind } from '../../../engine/blocks/Block'
 import {
@@ -132,8 +133,16 @@ const RAW_DESCRIPTION_OVERRIDES: Readonly<Record<string, Readonly<Record<string,
   },
 }
 
+/** Blocks with a console of their own to show around; the rest share one tour. */
+const TOURS: Partial<Record<BlockKind, { id: TourId; title: string }>> = {
+  synth: { id: 'synth', title: 'Tour Synth Console' },
+  'fm-synth': { id: 'fm-synth', title: 'Tour FM Synth Console' },
+}
+
 export function EffectDetailsDialog({ open, onClose, kind, blockId, rig }: Props) {
   const label = BLOCK_KIND_LABELS[kind] ?? kind
+  const tour =
+    TOURS[kind] ?? ({ id: 'block-details', title: 'Tour Block Details & Presets' } as const)
 
   return (
     <Dialog
@@ -148,8 +157,8 @@ export function EffectDetailsDialog({ open, onClose, kind, blockId, rig }: Props
           icon={<HelpIcon size={14} />}
           iconOnly
           label="Tour this dialog"
-          title={kind === 'synth' ? 'Tour Synth Console' : 'Tour Block Details & Presets'}
-          onClick={() => void startTour(kind === 'synth' ? 'synth' : 'block-details')}
+          title={tour.title}
+          onClick={() => void startTour(tour.id)}
         />
       }
     >

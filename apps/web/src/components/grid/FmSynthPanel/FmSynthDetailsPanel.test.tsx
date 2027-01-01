@@ -20,7 +20,7 @@ afterEach(() => {
   useGraphStore.setState({ setBlockParams: original })
 })
 
-function open(values: EffectParams = {}, rig: unknown = null) {
+function open(values: EffectParams = {}, rig: unknown = null, stored?: EffectParams) {
   const setParam = vi.fn()
   const view = render(
     <FmSynthDetailsPanel
@@ -31,7 +31,7 @@ function open(values: EffectParams = {}, rig: unknown = null) {
       rig={rig as SynthDetailsPanelProps['rig']}
       label="FM Synth"
       schema={getParamSchema('fm-synth')}
-      values={{ ...defaultBlockParams('fm-synth'), ...values }}
+      values={stored ?? { ...defaultBlockParams('fm-synth'), ...values }}
       setParam={setParam}
       learningKey={undefined}
       onOpenMidiMenu={() => () => {}}
@@ -49,6 +49,15 @@ describe('FmSynthDetailsPanel', () => {
     fireEvent.click(button('Operator 4, modulates 3'))
     expect(screen.getByRole('heading', { name: 'Operator 4' })).toBeTruthy()
     expect(button('Operator 4, modulates 3').getAttribute('aria-pressed')).toBe('true')
+  })
+
+  it('shows what is on by default as on, in a block that has stored nothing', () => {
+    open({}, null, {})
+    edit()
+    const on = (name: string) =>
+      screen.getByRole('switch', { name }).getAttribute('aria-checked') === 'true'
+    expect(on('On')).toBe(true)
+    expect(on('Key Sync')).toBe(true)
   })
 
   it('picks an algorithm from all 32', () => {

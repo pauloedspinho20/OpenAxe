@@ -168,6 +168,38 @@
       ]
     },
     {
+      "id": "feature-fm-synth",
+      "file": "apps/landing/src/assets/screenshots/feature-fm-synth.webp",
+      "mediaType": "image",
+      "scope": "modal",
+      "view": "rig",
+      "group": "rig",
+      "selector": "[role=\"dialog\"][aria-label=\"FM Synth Details\"]",
+      "alt": "The FM Synth block's Play tab: note source, voices, the algorithm with its six operators, tone, filter, LFO and output",
+      "spots": [
+        {
+          "file": "apps/landing/src/content/docs/fm-synth.md",
+          "kind": "markdown"
+        }
+      ]
+    },
+    {
+      "id": "fm-synth-edit",
+      "file": "apps/landing/src/assets/screenshots/fm-synth-edit.webp",
+      "mediaType": "image",
+      "scope": "modal",
+      "view": "rig",
+      "group": "rig",
+      "selector": "[role=\"dialog\"][aria-label=\"FM Synth Details\"]",
+      "alt": "The FM Synth block's Edit tab: the algorithm, the pitch envelope, and one operator with its envelope and keyboard curve",
+      "spots": [
+        {
+          "file": "apps/landing/src/content/docs/fm-synth.md",
+          "kind": "markdown"
+        }
+      ]
+    },
+    {
       "id": "feature-theory",
       "file": "apps/landing/src/assets/screenshots/feature-theory.webp",
       "mediaType": "image",

@@ -22,16 +22,17 @@ require their notices to be **distributed with the binaries** — see
 
 ## Compiled into the C++ engine
 
-| Component            | Path                                                         | License  | Upstream                                                 |
-| -------------------- | ------------------------------------------------------------ | -------- | -------------------------------------------------------- |
-| NeuralAmpModelerCore | `packages/core/third_party/nam-core` (submodule)             | MIT      | https://github.com/sdatkinson/NeuralAmpModelerCore       |
-| AudioDSPTools        | via NeuralAmpModelerCore `Dependencies/`                     | MIT⁵     | https://github.com/sdatkinson/AudioDSPTools              |
-| Eigen                | via NeuralAmpModelerCore `Dependencies/eigen`                | MPL-2.0¹ | https://eigen.tuxfamily.org                              |
-| nlohmann/json        | via NeuralAmpModelerCore, and CMake `FetchContent` `v3.11.3` | MIT      | https://github.com/nlohmann/json                         |
-| DSPark               | `packages/core/third_party/dspark` (submodule)               | MIT      | https://github.com/CristianMoresi/DSPark                 |
-| Signalsmith Stretch  | `packages/core/third_party/signalsmith-stretch` (submodule)  | MIT      | https://github.com/Signalsmith-Audio/signalsmith-stretch |
-| Signalsmith Linear   | `packages/core/third_party/signalsmith-linear` (submodule)   | MIT      | https://github.com/Signalsmith-Audio/linear              |
-| TinySoundFont        | `packages/core/third_party/tinysoundfont`                    | MIT      | https://github.com/schellingb/TinySoundFont              |
+| Component                     | Path                                                         | License     | Upstream                                                 |
+| ----------------------------- | ------------------------------------------------------------ | ----------- | -------------------------------------------------------- |
+| NeuralAmpModelerCore          | `packages/core/third_party/nam-core` (submodule)             | MIT         | https://github.com/sdatkinson/NeuralAmpModelerCore       |
+| AudioDSPTools                 | via NeuralAmpModelerCore `Dependencies/`                     | MIT⁵        | https://github.com/sdatkinson/AudioDSPTools              |
+| Eigen                         | via NeuralAmpModelerCore `Dependencies/eigen`                | MPL-2.0¹    | https://eigen.tuxfamily.org                              |
+| nlohmann/json                 | via NeuralAmpModelerCore, and CMake `FetchContent` `v3.11.3` | MIT         | https://github.com/nlohmann/json                         |
+| DSPark                        | `packages/core/third_party/dspark` (submodule)               | MIT         | https://github.com/CristianMoresi/DSPark                 |
+| Signalsmith Stretch           | `packages/core/third_party/signalsmith-stretch` (submodule)  | MIT         | https://github.com/Signalsmith-Audio/signalsmith-stretch |
+| Signalsmith Linear            | `packages/core/third_party/signalsmith-linear` (submodule)   | MIT         | https://github.com/Signalsmith-Audio/linear              |
+| TinySoundFont                 | `packages/core/third_party/tinysoundfont`                    | MIT         | https://github.com/schellingb/TinySoundFont              |
+| music-synthesizer-for-android | tables and curves in `packages/core/src/dsp/fm_synth.cpp`    | Apache-2.0⁶ | https://github.com/google/music-synthesizer-for-android  |
 
 ¹ Eigen is _primarily_ MPL-2.0; some files are BSD, Apache or MINPACK-licensed.
 Its own `COPYING.README` is reproduced at the top of `licenses/Eigen.txt`. All
@@ -42,6 +43,11 @@ are GPL-compatible, and Eigen ships unmodified.
 modified from iPlug2 and WDL and carry iPlug2's zlib-style notice in their
 headers, so every binary, not only the plugin, ships `licenses/iPlug2.txt`.
 They ship unmodified.
+
+⁶ The FM Synth's voices are our own code. The envelope, velocity, key-scaling,
+pitch and LFO tables it uses to match a DX7 are Google's measurements, adapted
+from that project, as the comment next to them says. Every binary ships
+`licenses/music-synthesizer-for-android.txt`.
 
 ## Desktop shell
 

@@ -104,7 +104,7 @@ export function FmEditTab({
               {renderToggle('oscSync')}
             </div>
             <div className={styles.diagramRow}>
-              <div className={styles.diagramBox}>
+              <div className={styles.diagramBox} data-tour="fm-synth-operators">
                 <FmAlgorithmDiagram
                   algorithm={algorithm}
                   off={off}

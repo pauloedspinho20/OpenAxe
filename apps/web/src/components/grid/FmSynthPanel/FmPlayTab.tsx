@@ -52,7 +52,7 @@ export function FmPlayTab({ algorithm, off, onEdit, ...props }: Props) {
       <div className={shared.row}>
         <SynthCard title="Operators" note={`Algorithm ${algorithm}`}>
           <div className={styles.operators}>
-            <div className={styles.diagramBox}>
+            <div className={styles.diagramBox} data-tour="fm-synth-operators">
               <FmAlgorithmDiagram
                 algorithm={algorithm}
                 off={off}

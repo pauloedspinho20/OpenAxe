@@ -135,6 +135,8 @@ const RIG_PHASE_IDS = [
   'feature-effects',
   'feature-synth',
   'feature-p-synth',
+  'feature-fm-synth',
+  'fm-synth-edit',
   'workflow-presets',
   'workflow-tuner',
   'workflow-midi',
@@ -1056,6 +1058,19 @@ async function captureRigShots(page) {
   if (want('feature-p-synth')) {
     await addBlockAt(page, 4, 1, 'P-Synth')
     await captureBlockDetails(page, 'P-Synth', 'feature-p-synth', { settleMs: 800 })
+  }
+  if (want('feature-fm-synth') || want('fm-synth-edit')) {
+    await addBlockAt(page, 4, 2, 'FM Synth')
+    if (want('feature-fm-synth'))
+      await captureBlockDetails(page, 'FM Synth', 'feature-fm-synth', { settleMs: 800 })
+    if (want('fm-synth-edit')) {
+      await page.getByRole('button', { name: /^FM Synth block - click/ }).click()
+      await page.getByRole('button', { name: 'Effect Details', exact: true }).click()
+      const fmDialog = page.getByRole('dialog', { name: 'FM Synth Details' })
+      await fmDialog.getByRole('tab', { name: 'Edit' }).click()
+      await captureElementShot(page, 'fm-synth-edit', fmDialog, 16, 300)
+      await page.keyboard.press('Escape')
+    }
   }
   if (want('synth-factory-patches')) {
     await page

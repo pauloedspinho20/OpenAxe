@@ -12,6 +12,7 @@ const VALID_TOUR_IDS: ReadonlySet<string> = new Set<TourId>([
   'global-mixer',
   'block-details',
   'synth',
+  'fm-synth',
   'looper',
   'camera-control',
   'scenes-presets',

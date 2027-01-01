@@ -989,6 +989,32 @@ function buildSynthSteps(): TourStepSpec[] {
   ]
 }
 
+function buildFmSynthSteps(): TourStepSpec[] {
+  return [
+    {
+      element: T('fm-synth-head'),
+      title: '1. Play, Edit & Import',
+      description:
+        'Play has the controls for performing. Edit opens up every operator. Load a factory patch here, or press Import for a DX7 .syx file: one voice or a bank of 32.',
+      side: 'bottom',
+    },
+    {
+      element: T('fm-synth-operators'),
+      title: '2. Operators & Algorithm',
+      description:
+        'Squares are heard; circles change the tone of what they point at. They fill up as you play. Select one to edit it.',
+      side: 'bottom',
+    },
+    {
+      element: T('fm-synth-console'),
+      title: '3. Play It with a Guitar',
+      description:
+        'The synth follows one note at a time from your guitar or bass, and chords from MIDI. On the Play tab, Input Mod puts your instrument into the sound and Blend mixes it with your own.',
+      side: 'top',
+    },
+  ]
+}
+
 function buildLooperSteps(ctx: TourRuntimeContext): TourStepSpec[] {
   return [
     {
@@ -1269,6 +1295,7 @@ export const TOUR_STEPS: Record<TourId, (ctx: TourRuntimeContext) => TourStepSpe
   'global-mixer': buildGlobalMixerSteps,
   'block-details': buildBlockDetailsSteps,
   synth: buildSynthSteps,
+  'fm-synth': buildFmSynthSteps,
   looper: buildLooperSteps,
   'camera-control': buildCameraControlSteps,
   'scenes-presets': buildScenesPresetsSteps,

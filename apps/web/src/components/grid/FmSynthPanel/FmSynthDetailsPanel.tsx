@@ -38,7 +38,7 @@ export function FmSynthDetailsPanel({
       data-tour="fm-synth-console"
       {...dx7.drop}
     >
-      <div className={styles.head}>
+      <div className={styles.head} data-tour="fm-synth-head">
         <ButtonGroup
           label="FM Synth view"
           mode="tablist"
