@@ -690,7 +690,7 @@
       "group": "docs",
       "selector": "[role=\"dialog\"][aria-label=\"Settings\"]",
       "padding": 16,
-      "alt": "Settings → Tone3000 tab with account connection, Factory Pack and bulk library import",
+      "alt": "Settings → Tone3000 tab with the account connection, the catalog of every model type and the AI Rig Builder",
       "spots": [
         {
           "file": "apps/landing/src/content/docs/settings.md",

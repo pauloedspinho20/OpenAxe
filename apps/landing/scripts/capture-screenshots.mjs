@@ -1009,7 +1009,14 @@ async function captureRigShots(page) {
         .first()
         .click()
       await catalog.waitFor({ state: 'visible', timeout: 10000 })
+      // Without the notice that channel B starts as a copy, which covers the footer.
+      await page.getByText(/starts as a copy of/).waitFor({ state: 'hidden', timeout: 15000 })
       if (want('doc-tone3000')) {
+        // The shelves show placeholders until TONE3000 answers.
+        await catalog
+          .locator('[aria-busy="true"]')
+          .first()
+          .waitFor({ state: 'hidden', timeout: 30000 })
         await captureElementShot(page, 'doc-tone3000', catalog, 16, 600)
       }
       if (want('doc-tone3000-library')) {

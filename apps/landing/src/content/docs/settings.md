@@ -65,7 +65,7 @@ See [Camera control](/docs/control/camera).
 
 ## Tone3000
 
-![Settings → Tone3000 tab with account connection, Factory Pack and bulk library import](../../assets/screenshots/doc-settings-tone3000.webp)
+![Settings → Tone3000 tab with the account connection, the catalog of every model type and the AI Rig Builder](../../assets/screenshots/doc-settings-tone3000.webp)
 
 - **Tone3000 Account**: **Connect Tone3000** or **Disconnect**. Connect once to search the catalog and download models; models you've already downloaded load without it.
 - **Catalog**: **Browse All Models** opens the TONE3000 catalog on every type of model at once, with your library, favorites and own models. **Type** narrows it to one. **Simple tone variant names** lists a tone's files without the words all their names share.
