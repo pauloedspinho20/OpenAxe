@@ -82,6 +82,9 @@ class VstBridge {
   std::string HandleSetReverbAlgorithm(const std::string& argsJson);
   std::string HandleSetDelayModel(const std::string& argsJson);
   std::string HandleSetSynthConfig(const std::string& argsJson);
+  std::string HandleSetFmPatch(const std::string& argsJson);
+  std::string HandleSetFmSolo(const std::string& argsJson);
+  std::string HandleFmOperatorLevels(const std::string& argsJson);
   std::string HandleSynthTracking(const std::string& argsJson);
   std::string HandleLooperPedal(const std::string& argsJson);
   std::string HandleLooperStatus();

@@ -98,6 +98,9 @@ typedef enum OpenAxeBlockKind {
   // Poly Synth: eight two-oscillator voices played by MIDI or by the pitch of
   // the block's input.
   OPENAXE_BLOCK_POLY_SYNTH,
+  // FM Synth (epic #854): sixteen six-operator voices, played as the Poly Synth
+  // is. The block's input can modulate them too.
+  OPENAXE_BLOCK_FM_SYNTH,
 } OpenAxeBlockKind;
 
 // Only meaningful for OPENAXE_BLOCK_REVERB blocks - selects which of the
@@ -498,9 +501,89 @@ typedef enum OpenAxePolySynthConfigField {
   OPENAXE_POLY_SYNTH_CONFIG_FIELD_COUNT = 17,
 } OpenAxePolySynthConfigField;
 
+// The same call's fields on an OPENAXE_BLOCK_FM_SYNTH block. Each operator has the
+// first 22, operator n's at (n - 1) * OPENAXE_FM_OPERATOR_FIELD_COUNT. Values are
+// the DX7's own, 0..99, unless noted; those of a new block and the ranges are in
+// dsp/fm_synth.h.
+//   CURVE    0 -lin, 1 -exp, 2 +exp, 3 +lin      MODE  0 ratio, 1 fixed frequency
+//   DETUNE   -7..7                               ON    0/1
+//   WAVE     0 sine, 1 squared, 2 half, 3 half squared, 4 to 7 the same at double speed, then silent
+//   ALGORITHM 1..32      LFO_WAVE 0 triangle, 1 saw down, 2 saw up, 3 square, 4 sine, 5 random
+//   LFO_DIVISION 0 free, then 1/1, 1/2, 1/4, 1/4 dotted, 1/8, 1/8 dotted, 1/8 triplet, 1/16
+//   INPUT_TARGET what input_mod reaches: 0 the carriers, 1 the top modulators
+//   SOURCE, MIDI_CHANNEL, TRACK_PROFILE, PITCH_MODE: as above
+typedef enum OpenAxeFmSynthConfigField {
+  OPENAXE_FM_SYNTH_OP_RATE1 = 0,
+  OPENAXE_FM_SYNTH_OP_RATE2 = 1,
+  OPENAXE_FM_SYNTH_OP_RATE3 = 2,
+  OPENAXE_FM_SYNTH_OP_RATE4 = 3,
+  OPENAXE_FM_SYNTH_OP_LEVEL1 = 4,
+  OPENAXE_FM_SYNTH_OP_LEVEL2 = 5,
+  OPENAXE_FM_SYNTH_OP_LEVEL3 = 6,
+  OPENAXE_FM_SYNTH_OP_LEVEL4 = 7,
+  OPENAXE_FM_SYNTH_OP_BREAK_POINT = 8,
+  OPENAXE_FM_SYNTH_OP_LEFT_DEPTH = 9,
+  OPENAXE_FM_SYNTH_OP_RIGHT_DEPTH = 10,
+  OPENAXE_FM_SYNTH_OP_LEFT_CURVE = 11,
+  OPENAXE_FM_SYNTH_OP_RIGHT_CURVE = 12,
+  OPENAXE_FM_SYNTH_OP_RATE_SCALING = 13,
+  OPENAXE_FM_SYNTH_OP_AMP_SENS = 14,
+  OPENAXE_FM_SYNTH_OP_VEL_SENS = 15,
+  OPENAXE_FM_SYNTH_OP_MODE = 16,
+  OPENAXE_FM_SYNTH_OP_COARSE = 17,
+  OPENAXE_FM_SYNTH_OP_FINE = 18,
+  OPENAXE_FM_SYNTH_OP_DETUNE = 19,
+  OPENAXE_FM_SYNTH_OP_WAVE = 20,
+  OPENAXE_FM_SYNTH_OP_ON = 21,
+  OPENAXE_FM_OPERATOR_FIELD_COUNT = 22,
+  OPENAXE_FM_SYNTH_ALGORITHM = 132,
+  OPENAXE_FM_SYNTH_OSC_SYNC = 133,
+  OPENAXE_FM_SYNTH_PITCH_RATE1 = 134,
+  OPENAXE_FM_SYNTH_PITCH_RATE2 = 135,
+  OPENAXE_FM_SYNTH_PITCH_RATE3 = 136,
+  OPENAXE_FM_SYNTH_PITCH_RATE4 = 137,
+  OPENAXE_FM_SYNTH_PITCH_LEVEL1 = 138,
+  OPENAXE_FM_SYNTH_PITCH_LEVEL2 = 139,
+  OPENAXE_FM_SYNTH_PITCH_LEVEL3 = 140,
+  OPENAXE_FM_SYNTH_PITCH_LEVEL4 = 141,
+  OPENAXE_FM_SYNTH_LFO_WAVE = 142,
+  OPENAXE_FM_SYNTH_LFO_SYNC = 143,
+  OPENAXE_FM_SYNTH_LFO_DELAY = 144,
+  OPENAXE_FM_SYNTH_LFO_PITCH_SENS = 145,
+  OPENAXE_FM_SYNTH_LFO_DIVISION = 146,
+  OPENAXE_FM_SYNTH_FILTER_ON = 147,
+  OPENAXE_FM_SYNTH_FILTER_KEYS = 148,
+  OPENAXE_FM_SYNTH_TRANSPOSE = 149,
+  OPENAXE_FM_SYNTH_FINE_TUNE = 150,
+  OPENAXE_FM_SYNTH_BEND_RANGE = 151,
+  OPENAXE_FM_SYNTH_UNISON = 152,
+  OPENAXE_FM_SYNTH_INPUT_TARGET = 153,
+  OPENAXE_FM_SYNTH_SOURCE = 154,
+  OPENAXE_FM_SYNTH_MIDI_CHANNEL = 155,
+  OPENAXE_FM_SYNTH_TRACK_PROFILE = 156,
+  OPENAXE_FM_SYNTH_PITCH_MODE = 157,
+  OPENAXE_FM_SYNTH_CONFIG_FIELD_COUNT = 158,
+} OpenAxeFmSynthConfigField;
+
 void openaxe_set_synth_block_config(OpenAxeGraph* graph, int32_t block_id, int32_t field,
                                     int32_t value);
 int32_t openaxe_get_synth_block_config(OpenAxeGraph* graph, int32_t block_id, int32_t field);
+
+// An FM Synth's whole patch at once: all OPENAXE_FM_SYNTH_CONFIG_FIELD_COUNT fields
+// and all its params, by index. Field by field, a note could start on half of it.
+// Notes that sound fade out on the old patch. Same rules as the setter above.
+// Returns 0, with nothing changed, for another kind, an unknown id, other counts
+// or a param that is not finite.
+int32_t openaxe_set_fm_synth_patch(OpenAxeGraph* graph, int32_t block_id, const int32_t* fields, int32_t field_count,
+                                   const float* params, int32_t param_count);
+// How loud each operator is in the loudest voice, 0..1 over 90 dB, as of the last
+// processed buffer. `out_levels` takes six. Returns 1 for an FM Synth block, else 0.
+// Real-time safe.
+int32_t openaxe_get_fm_operator_levels(OpenAxeGraph* graph, int32_t block_id, float* out_levels);
+// Hear one operator (0..5) of an FM Synth alone, with what modulates it; -1 ends
+// it. For an editor while it is open: in no scene, and never saved. Returns 1 for
+// an FM Synth block, else 0. Real-time safe.
+int32_t openaxe_set_fm_solo(OpenAxeGraph* graph, int32_t block_id, int32_t op);
 
 // What the synth block's pitch tracker hears, as of the last processed
 // buffer (for a tuner-style readout): the input's frequency in Hz (0 when

@@ -13,6 +13,7 @@
 #include "openaxe/dsp/pitch_detect.h"
 #include "openaxe/dsp/looper.h"
 #include "openaxe/metronome.h"
+#include "openaxe/dsp/fm_synth_block.h"
 #include "openaxe/dsp/poly_synth_block.h"
 #include "openaxe/dsp/synth_block.h"
 #include "openaxe/engine.h"
@@ -82,6 +83,8 @@ openaxe::graph::BlockKind ToBlockKind(OpenAxeBlockKind kind) {
       return BlockKind::kMultibandCompressor;
     case OPENAXE_BLOCK_POLY_SYNTH:
       return BlockKind::kPolySynth;
+    case OPENAXE_BLOCK_FM_SYNTH:
+      return BlockKind::kFmSynth;
   }
   return BlockKind::kCab;  // unreachable for a valid enum value
 }
@@ -456,6 +459,9 @@ void openaxe_set_delay_model(OpenAxeGraph* graph, int32_t block_id,
 
 static_assert(OPENAXE_SYNTH_CONFIG_FIELD_COUNT == openaxe::dsp::kSynthConfigFieldCount);
 static_assert(OPENAXE_POLY_SYNTH_CONFIG_FIELD_COUNT == openaxe::dsp::kPolySynthFieldCount);
+static_assert(OPENAXE_FM_OPERATOR_FIELD_COUNT == static_cast<int>(openaxe::dsp::kFmOpFieldCount));
+static_assert(OPENAXE_FM_SYNTH_CONFIG_FIELD_COUNT == static_cast<int>(openaxe::dsp::kFmFieldCount));
+static_assert(OPENAXE_FM_SYNTH_SOURCE == static_cast<int>(openaxe::dsp::kFmSource));
 static_assert(OPENAXE_SYNTH_HEX_CHANNEL1 ==
               static_cast<int>(openaxe::dsp::SynthConfigField::kHexChannel1));
 static_assert(OPENAXE_SYNTH_INPUT_MODE == static_cast<int>(openaxe::dsp::SynthConfigField::kInputMode));
@@ -467,6 +473,19 @@ void openaxe_set_synth_block_config(OpenAxeGraph* graph, int32_t block_id, int32
 
 int32_t openaxe_get_synth_block_config(OpenAxeGraph* graph, int32_t block_id, int32_t field) {
   return LiveEngine(graph)->GetSynthConfigField(block_id, field);
+}
+
+int32_t openaxe_set_fm_synth_patch(OpenAxeGraph* graph, int32_t block_id, const int32_t* fields, int32_t field_count,
+                                   const float* params, int32_t param_count) {
+  return LiveEngine(graph)->SetSynthPatch(block_id, fields, field_count, params, param_count) ? 1 : 0;
+}
+
+int32_t openaxe_get_fm_operator_levels(OpenAxeGraph* graph, int32_t block_id, float* out_levels) {
+  return LiveEngine(graph)->GetFmOperatorLevels(block_id, out_levels) ? 1 : 0;
+}
+
+int32_t openaxe_set_fm_solo(OpenAxeGraph* graph, int32_t block_id, int32_t op) {
+  return LiveEngine(graph)->SetFmSolo(block_id, op) ? 1 : 0;
 }
 
 int32_t openaxe_get_synth_block_tracking(OpenAxeGraph* graph, int32_t block_id, float* out_hz,
@@ -1234,7 +1253,7 @@ int32_t openaxe_state_changed_scenes(OpenAxeGraph* graph) { return graph->change
 // Graph-free: it answers a property of the build, not of a rig, so a front end
 // can ask before it has created one.
 int32_t openaxe_block_kind_compiled(OpenAxeBlockKind kind) {
-  if (kind < 0 || kind > OPENAXE_BLOCK_POLY_SYNTH) return 0;
+  if (kind < 0 || kind > OPENAXE_BLOCK_FM_SYNTH) return 0;
   return openaxe::blocks::IsCompiled(ToBlockKind(kind)) ? 1 : 0;
 }
 
@@ -1274,6 +1293,7 @@ constexpr BlockKindName kBlockKindNames[] = {
     {"looper", OPENAXE_BLOCK_LOOPER},
     {"multiband-compressor", OPENAXE_BLOCK_MULTIBAND_COMPRESSOR},
     {"poly-synth", OPENAXE_BLOCK_POLY_SYNTH},
+    {"fm-synth", OPENAXE_BLOCK_FM_SYNTH},
 };
 }  // namespace
 

@@ -31,6 +31,7 @@ describe('onboarding/tourCatalog', () => {
       'global-mixer',
       'block-details',
       'synth',
+      'fm-synth',
       'looper',
       'camera-control',
       'scenes-presets',

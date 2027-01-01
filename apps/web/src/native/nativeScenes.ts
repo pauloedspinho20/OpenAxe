@@ -20,6 +20,7 @@ const SCENE_METHODS = [
   'setReverbAlgorithm',
   'setDelayModel',
   'setSynthConfig',
+  'setFmPatch',
   'setRelayMuted',
 ] as const
 
@@ -150,6 +151,10 @@ export function settingsFromCore(kind: BlockKind, core: OpenAxeCoreScene): Scene
     const field = synthConfigFields(kind)[key]
     if (!field) continue
     const code = typeof value === 'boolean' ? Number(value) : value
+    if (!('options' in field)) {
+      if (typeof code === 'number') params[key] = code
+      continue
+    }
     // The core writes 8' as 8, and the 'dynamics' amp source as input (synth_block.cpp).
     const option = field.options.find(
       (o, i) =>

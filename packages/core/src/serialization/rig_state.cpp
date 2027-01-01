@@ -1,5 +1,6 @@
 #include "rig_state.h"
 
+#include "openaxe/dsp/fm_synth_block.h"
 #include "openaxe/dsp/poly_synth_block.h"
 #include "openaxe/dsp/synth_block.h"
 
@@ -70,6 +71,7 @@ const char* BlockKindToString(graph::BlockKind kind) {
     case graph::BlockKind::kLooper: return "looper";
     case graph::BlockKind::kMultibandCompressor: return "multiband-compressor";
     case graph::BlockKind::kPolySynth: return "poly-synth";
+    case graph::BlockKind::kFmSynth: return "fm-synth";
   }
   return nullptr;  // unreachable for a valid enum value
 }
@@ -103,6 +105,7 @@ bool StringToBlockKind(const std::string& text, graph::BlockKind& out) {
       {"looper", graph::BlockKind::kLooper},
       {"multiband-compressor", graph::BlockKind::kMultibandCompressor},
       {"poly-synth", graph::BlockKind::kPolySynth},
+      {"fm-synth", graph::BlockKind::kFmSynth},
   };
   const auto it = kMap.find(text);
   if (it == kMap.end()) return false;
@@ -629,13 +632,28 @@ bool SetParamBySymbol(AudioEngine& engine, BlockId id, const std::string& symbol
 // numbers and the hex-pickup channel map as a 6-number `hexChannels` array.
 constexpr int kSynthHexFirst = static_cast<int>(dsp::SynthConfigField::kHexChannel1);
 
+// The Poly and FM Synths' fields by key and value name; null for the Mono Synth's own.
+struct SynthFieldNames {
+  int count;
+  const char* (*key)(int);
+  const char* (*value)(int, int32_t);
+  bool (*parse)(int, const char*, int32_t*);
+};
+const SynthFieldNames* FieldNamesOf(graph::BlockKind kind) {
+  static constexpr SynthFieldNames kPoly{dsp::kPolySynthFieldCount, dsp::PolySynthFieldKey, dsp::PolySynthValueName,
+                                         dsp::PolySynthValueFromName};
+  static constexpr SynthFieldNames kFm{dsp::kFmFieldCount, dsp::FmFieldKey, dsp::FmValueName, dsp::FmValueFromName};
+  if (kind == graph::BlockKind::kPolySynth) return &kPoly;
+  return kind == graph::BlockKind::kFmSynth ? &kFm : nullptr;
+}
+
 Value SerializeSynthConfig(graph::BlockKind kind, const std::vector<int32_t>& fields) {
   Value config = Value::Object();
-  if (kind == graph::BlockKind::kPolySynth) {
+  if (const SynthFieldNames* names = FieldNamesOf(kind)) {
     for (int f = 0; f < static_cast<int>(fields.size()); ++f) {
       const int32_t v = fields[static_cast<size_t>(f)];
-      const char* name = dsp::PolySynthValueName(f, v);
-      config.Set(dsp::PolySynthFieldKey(f), name ? Value::String(name) : Value::Number(v));
+      const char* name = names->value(f, v);
+      config.Set(names->key(f), name ? Value::String(name) : Value::Number(v));
     }
     return config;
   }
@@ -659,13 +677,13 @@ Value SerializeSynthConfig(graph::BlockKind kind, const std::vector<int32_t>& fi
 // Lenient: unknown keys and unparseable values are skipped (the field keeps
 // its default); names, bools and numbers are all accepted for any field.
 void ApplySynthConfig(engine::AudioEngine& engine, graph::BlockKind kind, BlockId id, const Value& config) {
-  const bool poly = kind == graph::BlockKind::kPolySynth;
-  for (int f = 0; f < (poly ? dsp::kPolySynthFieldCount : kSynthHexFirst); ++f) {
-    const Value* v = config.Find(poly ? dsp::PolySynthFieldKey(f) : dsp::SynthConfigFieldKey(f));
+  const SynthFieldNames* names = FieldNamesOf(kind);
+  for (int f = 0; f < (names ? names->count : kSynthHexFirst); ++f) {
+    const Value* v = config.Find(names ? names->key(f) : dsp::SynthConfigFieldKey(f));
     if (v == nullptr) continue;
     int32_t value = 0;
     if (v->IsString()) {
-      const auto from_name = poly ? dsp::PolySynthValueFromName : dsp::SynthConfigValueFromName;
+      const auto from_name = names ? names->parse : dsp::SynthConfigValueFromName;
       if (!from_name(f, v->AsString()->c_str(), &value)) continue;
     } else if (v->IsBool()) {
       value = v->AsBool(false) ? 1 : 0;
@@ -676,7 +694,7 @@ void ApplySynthConfig(engine::AudioEngine& engine, graph::BlockKind kind, BlockI
     }
     engine.SetSynthConfigField(id, f, value);
   }
-  if (const Value* hex = poly ? nullptr : config.Find("hexChannels"); hex && hex->IsArray()) {
+  if (const Value* hex = names ? nullptr : config.Find("hexChannels"); hex && hex->IsArray()) {
     const auto& items = hex->items();
     for (size_t i = 0; i < items.size() && kSynthHexFirst + static_cast<int>(i) < dsp::kSynthConfigFieldCount; ++i) {
       if (items[i].IsNumber() && std::isfinite(items[i].AsNumber())) {

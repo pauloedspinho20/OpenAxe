@@ -1,4 +1,5 @@
 import type { EffectParams } from '../effects/Effect'
+import { sendFmPatch } from '../effects/fmPatch'
 import { orderedParamEntries } from '../effects/paramOrder'
 import { mapStringParam } from '../effects/stringParamMaps'
 import { isSynthConfigKey, synthConfigCode } from '../effects/synthConfig'
@@ -70,6 +71,8 @@ export class NativeBlock implements PresetBlock {
   private readonly bridge: OpenAxeBridge
   private readonly id: string
   private params: EffectParams = {}
+  /** Whether the core is known to have `params`. */
+  private sent = false
   private bypassed = false
   assets = new BlockAssets()
   private readonly unmappedParamsWarned = new Set<string>()
@@ -94,7 +97,9 @@ export class NativeBlock implements PresetBlock {
     void _slimSnake
     void _slimCamel
     const prev = this.params
+    const known = this.sent
     this.params = rest
+    this.sent = true
 
     // bindGraphRig replays each block's FULL stored params object on every
     // reconcile (i.e. every knob move anywhere), so only forward the keys that
@@ -120,6 +125,16 @@ export class NativeBlock implements PresetBlock {
         ...(typeof input === 'number' ? { input } : {}),
         ...(typeof output === 'number' ? { output } : {}),
       })
+    }
+
+    if (this.kind === 'fm-synth') {
+      const blockId = this.id
+      sendFmPatch(known ? prev : null, rest, {
+        patch: (patch) => void this.bridge.setFmPatch({ blockId, ...patch }),
+        field: (field, value) => void this.bridge.setSynthConfig({ blockId, field, value }),
+        param: (key, value) => void this.bridge.setParam({ blockId, key, value }),
+      })
+      return
     }
 
     // Switching the reverb algorithm or the delay model resets the params in the
@@ -325,6 +340,7 @@ export class NativeBlock implements PresetBlock {
 
   restoreBlockState(snapshot: BlockSnapshot): void {
     this.params = { ...snapshot.params }
+    this.sent = true
     this.bypassed = snapshot.bypassed
     this.assets = snapshot.assets.clone()
   }

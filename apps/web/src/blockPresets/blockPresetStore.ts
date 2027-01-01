@@ -4,8 +4,8 @@ import { useGraphStore } from '../state/graphStore'
 import { STORE_BLOCK_PRESETS } from '../storage/db'
 import { kvDelete, kvGetAll, kvPut } from '../storage/kv'
 import {
+  blockParamsEqual,
   captureBlockPresetParams,
-  defaultBlockParams,
   resolveBlockPresetParams,
 } from './blockPresetParams'
 import { getFactoryBlockPresets } from './factoryBlockPresets'
@@ -41,6 +41,8 @@ export interface BlockPresetStoreState {
 
   hydrate: () => Promise<void>
   applyPreset: (blockId: string, preset: BlockPreset) => void
+  /** Put settings on a block that come from no preset, such as an imported voice. */
+  applyParams: (blockId: string, kind: BlockKind, params: EffectParams) => void
   resetToDefaults: (blockId: string, kind: BlockKind) => void
   createPreset: (
     blockId: string,
@@ -49,6 +51,15 @@ export interface BlockPresetStoreState {
     currentValues: EffectParams,
     category?: string,
   ) => Promise<BlockPreset>
+  /**
+   * Save many at once under a category, in one go for the list. Returns a preset
+   * for each, which is the existing one where it is already there.
+   */
+  createPresets: (
+    kind: BlockKind,
+    category: string,
+    items: readonly { name: string; params: EffectParams }[],
+  ) => Promise<BlockPreset[]>
   updatePreset: (id: string, currentValues: EffectParams) => Promise<void>
   renamePreset: (id: string, name: string) => Promise<void>
   deletePreset: (id: string) => Promise<void>
@@ -82,8 +93,10 @@ export const useBlockPresetStore = create<BlockPresetStoreState>()((set, get) =>
     }))
   },
 
-  resetToDefaults: (blockId, kind) => {
-    useGraphStore.getState().setBlockParams(blockId, defaultBlockParams(kind))
+  resetToDefaults: (blockId, kind) => get().applyParams(blockId, kind, {}),
+
+  applyParams: (blockId, kind, params) => {
+    useGraphStore.getState().setBlockParams(blockId, resolveBlockPresetParams(kind, params))
     set((s) => {
       if (!(blockId in s.activeByBlockId)) return s
       const next = { ...s.activeByBlockId }
@@ -112,6 +125,36 @@ export const useBlockPresetStore = create<BlockPresetStoreState>()((set, get) =>
       activeByBlockId: { ...s.activeByBlockId, [blockId]: preset.id },
     }))
     return preset
+  },
+
+  createPresets: async (kind, category, items) => {
+    await get().hydrate()
+    const now = Date.now()
+    const known = get().userPresets.filter((p) => p.kind === kind && p.category === category)
+    const added: BlockPreset[] = []
+    const presets = items.map(({ name, params }) => {
+      const same = [...known, ...added].find(
+        (p) => p.name === name && blockParamsEqual(kind, p.params, params),
+      )
+      if (same) return same
+      const preset: BlockPreset = {
+        id: `user:${kind}:${crypto.randomUUID()}`,
+        kind,
+        name,
+        category,
+        factory: false,
+        params: captureBlockPresetParams(kind, params),
+        createdAt: now,
+        updatedAt: now,
+      }
+      added.push(preset)
+      return preset
+    })
+    await Promise.all(added.map(saveUserBlockPreset))
+    set((s) => ({
+      userPresets: [...s.userPresets, ...added].sort((a, b) => a.name.localeCompare(b.name)),
+    }))
+    return presets
   },
 
   updatePreset: async (id, currentValues) => {

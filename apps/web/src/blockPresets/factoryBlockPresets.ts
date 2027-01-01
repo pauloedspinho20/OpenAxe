@@ -1,3 +1,4 @@
+import { FM_SYNTH_FACTORY_PRESETS } from './fmFactoryPresets'
 import type { SynthKind } from '../effects/synthConfig'
 import type { BlockKind, EffectParams } from '../engine/blocks/Block'
 import { resolveBlockPresetParams } from './blockPresetParams'
@@ -916,12 +917,13 @@ export const POLY_SYNTH_FACTORY_PRESETS: readonly BlockPreset[] = [
 
 /**
  * Registry of built-in factory presets per block kind: every effect
- * (`effectFactoryPresets.ts`) and the two synths.
+ * (`effectFactoryPresets.ts`) and the three synths.
  */
 export const FACTORY_BLOCK_PRESETS: Partial<Record<BlockKind, readonly BlockPreset[]>> = {
   ...EFFECT_FACTORY_PRESETS,
   synth: SYNTH_FACTORY_PRESETS,
   'poly-synth': POLY_SYNTH_FACTORY_PRESETS,
+  'fm-synth': FM_SYNTH_FACTORY_PRESETS,
 }
 
 export function getFactoryBlockPresets(kind: BlockKind): readonly BlockPreset[] {

@@ -118,7 +118,7 @@ test('Synth is in the palette as Synth, with block presets and the structured si
   expect(errors.filter((e) => /setSynthConfig|synthTracking/.test(e))).toEqual([])
 })
 
-for (const kind of ['Synth', 'P-Synth']) {
+for (const kind of ['Synth', 'P-Synth', 'FM Synth']) {
   test(`every ${kind} control fits a 1280 x 720 screen without scrolling`, async ({
     page,
     isMobile,
@@ -134,6 +134,10 @@ for (const kind of ['Synth', 'P-Synth']) {
     await expect(dialog.getByRole('heading', { name: 'Output', exact: true })).toBeVisible()
     const controls = dialog.locator('[role=slider], [role=switch], [role=combobox], button')
     expect(await controls.count()).toBeGreaterThan(45)
+    for (const control of await controls.all()) await expect(control).toBeInViewport({ ratio: 1 })
+    if (kind !== 'FM Synth') return
+    await dialog.getByRole('tab', { name: 'Edit' }).click()
+    await expect(dialog.getByRole('heading', { name: 'Operator 1', exact: true })).toBeVisible()
     for (const control of await controls.all()) await expect(control).toBeInViewport({ ratio: 1 })
   })
 }

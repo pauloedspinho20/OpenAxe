@@ -20,6 +20,8 @@ class BarClock {
   bool External() const { return external_; }
   bool Host() const { return host_playing_; }
   double BeatFrames() const { return beat_frames_; }
+  // The tempo, known whether or not anything drives the clock.
+  double QuarterFrames() const { return beat_frames_ * unit_ / 4.0; }
   double BarFrames() const { return beat_frames_ * beats_; }
   int Beats() const { return beats_; }
   int BeatUnit() const { return unit_; }

@@ -66,6 +66,11 @@
     "description": "Guitar pitch tracking, 3 VCOs, 24 dB Ladder Filter, envelopes, and modulation"
   },
   {
+    "id": "fm-synth",
+    "title": "FM Synth Console",
+    "description": "Play and Edit tabs, operators and algorithms, guitar input, and DX7 import"
+  },
+  {
     "id": "looper",
     "title": "Looper",
     "description": "Record, overdub, tempo sync, saved loops, and footswitch control"

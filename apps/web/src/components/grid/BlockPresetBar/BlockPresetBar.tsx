@@ -15,6 +15,17 @@ import styles from './BlockPresetBar.module.css'
 
 const NONE_VALUE = ''
 
+function byCategory(presets: readonly BlockPreset[], fallback: string): [string, BlockPreset[]][] {
+  const groups = new Map<string, BlockPreset[]>()
+  for (const p of presets) {
+    const category = p.category ?? fallback
+    const list = groups.get(category)
+    if (list) list.push(p)
+    else groups.set(category, [p])
+  }
+  return [...groups]
+}
+
 export interface BlockPresetBarProps {
   kind: BlockKind
   blockId: string | null
@@ -44,16 +55,15 @@ export function BlockPresetBar({ kind, blockId, values }: BlockPresetBarProps) {
   )
 
   // Group factory presets by category so <Select> renders clean <optgroup> sections.
-  const factoryGroups = useMemo(() => {
-    const groups = new Map<string, BlockPreset[]>()
-    for (const p of factoryPresets) {
-      const cat = p.category ?? 'Factory'
-      const list = groups.get(cat)
-      if (list) list.push(p)
-      else groups.set(cat, [p])
-    }
-    return Array.from(groups.entries())
-  }, [factoryPresets])
+  const factoryGroups = useMemo(() => byCategory(factoryPresets, 'Factory'), [factoryPresets])
+  // The user's own first, then each imported bank.
+  const userGroups = useMemo(
+    () =>
+      byCategory(userPresets, 'User').sort(
+        ([a], [b]) => Number(b === 'User') - Number(a === 'User') || a.localeCompare(b),
+      ),
+    [userPresets],
+  )
 
   // Resolve active preset: prefer the explicitly loaded/saved preset for this
   // blockId; if none was chosen yet in this session, auto-match if current
@@ -119,15 +129,15 @@ export function BlockPresetBar({ kind, blockId, values }: BlockPresetBarProps) {
           ))}
         </optgroup>
       ))}
-      {userPresets.length > 0 && (
-        <optgroup label="User">
-          {userPresets.map((p) => (
+      {userGroups.map(([groupLabel, items]) => (
+        <optgroup key={`user:${groupLabel}`} label={groupLabel}>
+          {items.map((p) => (
             <option key={p.id} value={p.id}>
               {p.name}
             </option>
           ))}
         </optgroup>
-      )}
+      ))}
     </Select>
   )
 

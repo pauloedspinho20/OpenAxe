@@ -10,6 +10,7 @@
 #include "openaxe/storage_bridge.h"
 
 #include <algorithm>
+#include <array>
 #include <cctype>
 #include <cstring>
 #include <filesystem>
@@ -154,6 +155,9 @@ std::string VstBridge::HandleMessage(const std::string& jsonStr) {
     result = JsonError("relay latency ping is not available in the plugin");
   else if (method == "openAxe.setDelayModel") result = HandleSetDelayModel(args.dump());
   else if (method == "openAxe.setSynthConfig") result = HandleSetSynthConfig(args.dump());
+  else if (method == "openAxe.setFmPatch") result = HandleSetFmPatch(args.dump());
+  else if (method == "openAxe.setFmSolo") result = HandleSetFmSolo(args.dump());
+  else if (method == "openAxe.fmOperatorLevels") result = HandleFmOperatorLevels(args.dump());
   else if (method == "openAxe.synthTracking") result = HandleSynthTracking(args.dump());
   else if (method == "openAxe.looperPedal") result = HandleLooperPedal(args.dump());
   else if (method == "openAxe.looperStatus") result = HandleLooperStatus();
@@ -358,6 +362,7 @@ std::string VstBridge::HandleScenes(const std::string& req) {
       {"setReverbAlgorithm", &VstBridge::HandleSetReverbAlgorithm},
       {"setDelayModel", &VstBridge::HandleSetDelayModel},
       {"setSynthConfig", &VstBridge::HandleSetSynthConfig},
+      {"setFmPatch", &VstBridge::HandleSetFmPatch},
       {"setRelayMuted", &VstBridge::HandleSetRelayMuted},
   };
   const auto runWrites = [this](const json& writes) {
@@ -721,6 +726,66 @@ std::string VstBridge::HandleSetSynthConfig(const std::string& req) {
     return (json{{"ok", true}}).dump();
   } catch (...) {
     return JsonError("setSynthConfig failed");
+  }
+}
+
+// An FM Synth's whole patch at once: a note must not start on half of it.
+std::string VstBridge::HandleSetFmPatch(const std::string& req) {
+  try {
+    const json args = ParseArgs(req);
+    const json o = args.empty() ? json::object() : args[0];
+    const auto fields = o.value("fields", std::vector<int32_t>{});
+    const auto params = o.value("params", std::vector<float>{});
+    int32_t coreId = -1;
+    {
+      std::lock_guard<std::mutex> lock(mutex_);
+      const auto it = blockIds_.find(o.value("blockId", ""));
+      if (it == blockIds_.end()) return JsonError("unknown block");
+      coreId = it->second;
+    }
+    if (!openaxe_set_fm_synth_patch(graph_, coreId, fields.data(), static_cast<int32_t>(fields.size()), params.data(),
+                                    static_cast<int32_t>(params.size())))
+      return JsonError("setFmPatch: refused");
+    return (json{{"ok", true}}).dump();
+  } catch (...) {
+    return JsonError("setFmPatch failed");
+  }
+}
+
+std::string VstBridge::HandleSetFmSolo(const std::string& req) {
+  try {
+    const json args = ParseArgs(req);
+    const json o = args.empty() ? json::object() : args[0];
+    int32_t coreId = -1;
+    {
+      std::lock_guard<std::mutex> lock(mutex_);
+      const auto it = blockIds_.find(o.value("blockId", ""));
+      if (it == blockIds_.end()) return JsonError("unknown block");
+      coreId = it->second;
+    }
+    if (!openaxe_set_fm_solo(graph_, coreId, o.value("op", -1))) return JsonError("not an FM Synth");
+    return (json{{"ok", true}}).dump();
+  } catch (...) {
+    return JsonError("setFmSolo failed");
+  }
+}
+
+std::string VstBridge::HandleFmOperatorLevels(const std::string& req) {
+  try {
+    const json args = ParseArgs(req);
+    const json o = args.empty() ? json::object() : args[0];
+    int32_t coreId = -1;
+    {
+      std::lock_guard<std::mutex> lock(mutex_);
+      const auto it = blockIds_.find(o.value("blockId", ""));
+      if (it == blockIds_.end()) return JsonError("unknown block");
+      coreId = it->second;
+    }
+    std::array<float, 6> levels{};
+    if (!openaxe_get_fm_operator_levels(graph_, coreId, levels.data())) return JsonError("not an FM Synth");
+    return (json{{"ok", true}, {"levels", levels}}).dump();
+  } catch (...) {
+    return JsonError("fmOperatorLevels failed");
   }
 }
 

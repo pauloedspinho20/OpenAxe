@@ -56,6 +56,7 @@ std::string KindToString(OpenAxeBlockKind k) {
     case OPENAXE_BLOCK_RETURN: return "return";
     case OPENAXE_BLOCK_SYNTH: return "synth";
     case OPENAXE_BLOCK_POLY_SYNTH: return "poly-synth";
+    case OPENAXE_BLOCK_FM_SYNTH: return "fm-synth";
     default: return "unknown";
   }
 }
@@ -82,6 +83,7 @@ std::optional<OpenAxeBlockKind> StringToKind(const std::string& s) {
       {"return", OPENAXE_BLOCK_RETURN},
       {"synth", OPENAXE_BLOCK_SYNTH},
       {"poly-synth", OPENAXE_BLOCK_POLY_SYNTH},
+      {"fm-synth", OPENAXE_BLOCK_FM_SYNTH},
   };
   auto it = m.find(s);
   if (it == m.end()) return std::nullopt;
