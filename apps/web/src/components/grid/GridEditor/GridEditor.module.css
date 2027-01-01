@@ -256,6 +256,41 @@
   color: var(--ink-1);
 }
 
+/* While a rig loads: every cell empty, with a light passing over them from the input. */
+.grid[data-loading] .addCell:not(.addCellDragOver, .addCellDragOverInvalid) {
+  border-color: transparent;
+  color: transparent;
+  background: var(--seam-strong);
+  opacity: 0.5;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .grid[data-loading] .addCell:not(.addCellDragOver, .addCellDragOverInvalid) {
+    animation: cell-loading 1.4s ease-in-out calc(var(--wave) * 70ms) infinite backwards;
+  }
+}
+
+@keyframes cell-loading {
+  0%,
+  60%,
+  100% {
+    opacity: 0.35;
+  }
+
+  30% {
+    opacity: 1;
+  }
+}
+
+.loadingStatus {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
 /* Valid drop target while dragging a block over an empty cell. */
 .addCellDragOver {
   border-color: var(--led-on);

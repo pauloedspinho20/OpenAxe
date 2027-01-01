@@ -105,6 +105,7 @@ describe('settingsStore', () => {
       powerOnMuted: false,
       checkForUpdates: true,
       aiToneSearch: null,
+      simpleToneNames: false,
       namQuality: 0.42,
       matchNewBlocks: false,
       oversampleCaptures: false,

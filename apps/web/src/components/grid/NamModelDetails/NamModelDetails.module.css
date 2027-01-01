@@ -1,22 +1,37 @@
-.hero {
+.columns,
+.column {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-4);
+  min-width: 0;
+}
+
+.column:empty {
+  display: none;
+}
+
+/* The block and its files, then what there is to read about the tone. Literal px: var() is
+   invalid in @media. */
+@media (min-width: 1200px) {
+  .two {
+    display: grid;
+    grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
+    align-items: start;
+    gap: var(--sp-5);
+  }
+}
+
+.variants {
   background: var(--panel-recessed);
   border-radius: var(--r-lg);
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: var(--sp-4);
   padding: var(--sp-4);
   box-shadow: var(--shadow-recessed);
 }
 
-.heroSingle {
-  grid-template-columns: 1fr;
-}
-
 .heroImage {
-  position: sticky;
-  top: 0;
-  width: 100%;
-  object-fit: contain;
+  align-self: flex-start;
+  max-width: 100%;
+  max-height: 50svh;
   border-radius: var(--r-md);
 }
 
@@ -137,6 +152,10 @@
   gap: var(--sp-2);
 }
 
+.namesSwitch {
+  display: flex;
+}
+
 .bulkSummary {
   color: var(--ink-3);
   font-size: 11px;
@@ -154,8 +173,9 @@
   list-style: none;
   margin: 0;
   padding: 0;
-  display: flex;
-  flex-direction: column;
+  /* Two columns when each has room for a name and its button. */
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, max(280px, 34%)), 1fr));
   gap: var(--sp-1);
 }
 
@@ -354,13 +374,12 @@
 }
 
 @media (max-width: var(--mw-lg)) {
-  .hero {
-    grid-template-columns: 1fr;
+  .variants {
     padding: var(--sp-3);
-    gap: var(--sp-3);
   }
 
   .heroImage {
+    width: 100%;
     max-height: 220px;
     object-fit: cover;
     background: var(--panel);

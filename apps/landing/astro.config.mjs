@@ -133,6 +133,7 @@ export default defineConfig({
                 'docs/getting-started/browser',
                 'docs/getting-started/desktop',
                 'docs/getting-started/plugin',
+                'docs/getting-started/android',
                 'docs/getting-started/first-sound',
               ],
             },
@@ -145,6 +146,7 @@ export default defineConfig({
                 'docs/rig/block-details',
                 'docs/rig/global-mixer',
                 'docs/presets-and-scenes',
+                'docs/rig/ai-rig-builder',
               ],
             },
             {

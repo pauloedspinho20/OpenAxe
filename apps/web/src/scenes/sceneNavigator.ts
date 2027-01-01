@@ -30,6 +30,7 @@
 import { applyPreset, type MissingAsset } from '../presets/apply'
 import { getPreset } from '../presets/presetStore'
 import type { Preset, PresetRig } from '../presets/types'
+import { trackRigLoad } from '../state/rigLoadStore'
 import { preloadPresets } from '../engine/modelPreloader'
 import { useCurrentPresetStore } from '../state/currentPresetStore'
 import { useGraphStore } from '../state/graphStore'
@@ -229,7 +230,7 @@ function requestPreset(bankSlot: number, mark = placementMark()): Promise<Preset
   if (bankSlot in usePresetBankStore.getState().slots) {
     usePresetBankStore.getState().setActive(bankSlot)
   }
-  return enqueue(() => applyBankSlot(bankSlot, mySeq, mark))
+  return trackRigLoad(enqueue(() => applyBankSlot(bankSlot, mySeq, mark)))
 }
 
 export const SceneNavigator = {

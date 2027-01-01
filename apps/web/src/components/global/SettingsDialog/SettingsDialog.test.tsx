@@ -4,6 +4,7 @@ import { render, screen, fireEvent, act, waitFor } from '@testing-library/react'
 import { SettingsDialog } from './SettingsDialog'
 import { getShellKind, shellOwnsAudioDevice } from '../../../native/openaxe'
 import { useIOStore } from '../../../state/ioStore'
+import { useTone3000Browser } from '../../../tone3000/browserStore'
 import { useTone3000Auth } from '../../../tone3000/authStore'
 import { useSettingsStore } from '../../../state/settingsStore'
 import { downloadFactoryPack } from '../../../factory/factoryDownload'
@@ -244,6 +245,16 @@ describe('components/SettingsDialog', () => {
       // store is the single place both the plugin and the web read it from.
       expect(useIOStore.getState().inputChannel).toBe('r')
     })
+  })
+
+  it('opens the catalog of every type above itself, and stays open under it', () => {
+    useSettingsStore.setState({ settingsTab: 'tone3000' })
+    const { container } = renderDialog()
+    fireEvent.click(screen.getByRole('button', { name: 'Browse All Models' }))
+    expect(useTone3000Browser.getState()).toMatchObject({ open: true, previewGear: 'all' })
+    fireEvent.keyDown(window, { key: 'Escape' })
+    expect(container.textContent).toContain('Factory Pack')
+    act(() => useTone3000Browser.getState().closeBrowser())
   })
 
   describe('the factory pack', () => {

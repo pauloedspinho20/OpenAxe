@@ -262,7 +262,7 @@ function App() {
     if (setupStatus === 'pending') FactorySetupDialog.preload()
   }, [setupStatus])
 
-  useSceneEngine(engine.rig, engine.context, engine.status)
+  const restoringRig = useSceneEngine(engine.rig, engine.context, engine.status)
   // Views (RIG | THEORY | TABS | PLAYER | VISUALS | CAPTURE): shared header, independent view containers.
   const availableViews = APP_VIEWS.filter((v) => v.available())
   const showMedia = availableViews.some((v) => isMediaView(v.id))
@@ -648,6 +648,7 @@ function App() {
                 outputSelectionSupported={outputSelectionSupported}
                 context={engine.context}
                 engine={engine}
+                restoring={restoringRig || (isReady && setupStatus === 'boot')}
               />
             </main>
           </ViewActiveContext>

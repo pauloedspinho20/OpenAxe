@@ -1,7 +1,8 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { renderHook } from '@testing-library/react'
+import { act, renderHook } from '@testing-library/react'
 import { useSceneEngine } from './useSceneEngine'
+import type { EngineStatus } from './useAudioEngine'
 import { usePresetBankStore } from '../state/presetBankStore'
 
 const { setTarget, reloadActive } = vi.hoisted(() => ({
@@ -65,6 +66,24 @@ describe('hooks/useSceneEngine', () => {
     })
     rerender({ status: 'ready' })
     expect(reloadActive).toHaveBeenCalledTimes(1)
+  })
+
+  it('says the first rig is still to come until it has been restored', async () => {
+    let finish = () => {}
+    reloadActive.mockReturnValueOnce(new Promise<void>((resolve) => (finish = resolve)))
+    const rig = fakeRig()
+    const ctx = fakeContext()
+    const { result, rerender } = renderHook(
+      ({ status }: { status: EngineStatus }) => useSceneEngine(rig, ctx, status),
+      { initialProps: { status: 'off' as EngineStatus } },
+    )
+    expect(result.current).toBe(false)
+    rerender({ status: 'starting' })
+    expect(result.current).toBe(true)
+    rerender({ status: 'ready' })
+    expect(result.current).toBe(true)
+    await act(async () => finish())
+    expect(result.current).toBe(false)
   })
 
   it('clears the target on unmount', () => {

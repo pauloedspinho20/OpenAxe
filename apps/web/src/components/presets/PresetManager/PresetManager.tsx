@@ -6,6 +6,7 @@ import { useCurrentPresetStore } from '../../../state/currentPresetStore'
 import { usePresetBankStore } from '../../../state/presetBankStore'
 import { capturePreset } from '../../../presets/capture'
 import { applyPreset } from '../../../presets/apply'
+import { trackRigLoad } from '../../../state/rigLoadStore'
 import { deletePreset, getPreset, listPresets, savePreset } from '../../../presets/presetStore'
 import { downloadPresetAsFile, readPresetFromFile } from '../../../presets/presetIO'
 import { PRESET_SLOT_COUNT } from '../../../presets/presetBank'
@@ -302,7 +303,7 @@ export function PresetManager({ rig, context }: PresetManagerProps) {
     setError(null)
     setMissingAssetsNote(null)
     try {
-      const result = await applyPreset(context, preset, rig, useGraphStore)
+      const result = await trackRigLoad(applyPreset(context, preset, rig, useGraphStore))
       if (result.missingAssets.length > 0) {
         setMissingAssetsNote(
           `Loaded, but ${result.missingAssets.length} model/IR reference(s) aren't cached on this device: ` +
