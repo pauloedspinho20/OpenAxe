@@ -1044,6 +1044,26 @@ std::string StudioBridge::HandleSetFmPatch(const std::string& req) {
   }
 }
 
+std::string StudioBridge::HandleSetFmSolo(const std::string& req) {
+  try {
+    const json args = ParseArgs(req);
+    const json& o = args.empty() ? json::object() : args[0];
+    const std::string js_id = o.value("blockId", "");
+    const int32_t op = o.value("op", -1);
+    int32_t core_id = -1;
+    Call([&] {
+      const auto it = blocks_.find(js_id);
+      if (it != blocks_.end()) core_id = it->second.core_id;
+    });
+    if (core_id < 0 || !openaxe_set_fm_solo(graph_, core_id, op)) {
+      return JsonError("setFmSolo: not an FM Synth: " + js_id);
+    }
+    return (json{{"ok", true}}).dump();
+  } catch (const std::exception& e) {
+    return JsonError(std::string("setFmSolo: ") + e.what());
+  }
+}
+
 std::string StudioBridge::HandleFmOperatorLevels(const std::string& req) {
   try {
     const json args = ParseArgs(req);

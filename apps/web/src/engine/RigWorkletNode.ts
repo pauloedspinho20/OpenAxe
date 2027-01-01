@@ -460,6 +460,11 @@ export class RigWorkletNode {
     this.send({ type: 'setFmPatch', block: blockId, ...patch, stage: true })
   }
 
+  /** Hear one operator (0..5) alone while editing; -1 ends it. Never saved. */
+  setFmSolo(blockId: string, op: number): void {
+    this.send({ type: 'setFmSolo', block: blockId, op })
+  }
+
   /** How loud each operator of an FM Synth is, 0..1. */
   async fmOperatorLevels(blockId: string): Promise<number[] | null> {
     const reply = await this.request({ type: 'fmOperatorLevels', block: blockId })

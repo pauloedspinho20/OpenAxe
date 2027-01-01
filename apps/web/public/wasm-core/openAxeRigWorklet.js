@@ -716,6 +716,13 @@ class OpenAxeRigProcessor extends AudioWorkletProcessor {
           if (reply) reply.ok = true
           break
         }
+        case 'setFmSolo': {
+          const coreBlock = this.blockByJs.get(message.block)
+          if (coreBlock !== undefined) {
+            module._openaxe_set_fm_solo(this.graph, coreBlock, message.op | 0)
+          }
+          break
+        }
         case 'fmOperatorLevels': {
           if (!reply) break
           const coreBlock = this.blockByJs.get(message.block)

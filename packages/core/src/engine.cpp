@@ -1139,6 +1139,7 @@ struct AudioEngine::BlockState {
   std::atomic<uint32_t> synth_patch_version{0};
   uint32_t synth_patch_applied = 0;
   std::array<std::atomic<float>, dsp::kFmOperators> fm_levels{};
+  std::atomic<int32_t> fm_solo{-1};
   std::atomic<float> synth_hz{0.0f};
   std::atomic<float> synth_confidence{0.0f};
   std::atomic<bool> synth_gate{false};
@@ -2696,6 +2697,7 @@ void AudioEngine::ApplyFmPatch(BlockState& state, dsp::FmSynthBlock& synth) {
   if (const core::BarClock* clock = bar_clock_.load(std::memory_order_relaxed)) {
     synth.SetTempo(60.0 * sample_rate_ / clock->QuarterFrames());
   }
+  synth.SetSolo(state.fm_solo.load(std::memory_order_relaxed));
   for (size_t o = 0; o < state.fm_levels.size(); ++o) {
     state.fm_levels[o].store(synth.OperatorLevel(static_cast<int>(o)), std::memory_order_relaxed);
   }
@@ -6405,6 +6407,13 @@ bool AudioEngine::GetFmOperatorLevels(BlockId id, float* levels) const {
   const BlockState* state = FindBlockThreadSafe(id);
   if (!state || !levels || state->kind != graph::BlockKind::kFmSynth) return false;
   for (size_t o = 0; o < state->fm_levels.size(); ++o) levels[o] = state->fm_levels[o].load(std::memory_order_relaxed);
+  return true;
+}
+
+bool AudioEngine::SetFmSolo(BlockId id, int op) {
+  BlockState* state = FindBlockThreadSafe(id);
+  if (!state || state->kind != graph::BlockKind::kFmSynth) return false;
+  state->fm_solo.store(op >= 0 && op < dsp::kFmOperators ? op : -1, std::memory_order_relaxed);
   return true;
 }
 

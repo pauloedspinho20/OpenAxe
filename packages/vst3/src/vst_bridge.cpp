@@ -156,6 +156,7 @@ std::string VstBridge::HandleMessage(const std::string& jsonStr) {
   else if (method == "openAxe.setDelayModel") result = HandleSetDelayModel(args.dump());
   else if (method == "openAxe.setSynthConfig") result = HandleSetSynthConfig(args.dump());
   else if (method == "openAxe.setFmPatch") result = HandleSetFmPatch(args.dump());
+  else if (method == "openAxe.setFmSolo") result = HandleSetFmSolo(args.dump());
   else if (method == "openAxe.fmOperatorLevels") result = HandleFmOperatorLevels(args.dump());
   else if (method == "openAxe.synthTracking") result = HandleSynthTracking(args.dump());
   else if (method == "openAxe.looperPedal") result = HandleLooperPedal(args.dump());
@@ -748,6 +749,24 @@ std::string VstBridge::HandleSetFmPatch(const std::string& req) {
     return (json{{"ok", true}}).dump();
   } catch (...) {
     return JsonError("setFmPatch failed");
+  }
+}
+
+std::string VstBridge::HandleSetFmSolo(const std::string& req) {
+  try {
+    const json args = ParseArgs(req);
+    const json o = args.empty() ? json::object() : args[0];
+    int32_t coreId = -1;
+    {
+      std::lock_guard<std::mutex> lock(mutex_);
+      const auto it = blockIds_.find(o.value("blockId", ""));
+      if (it == blockIds_.end()) return JsonError("unknown block");
+      coreId = it->second;
+    }
+    if (!openaxe_set_fm_solo(graph_, coreId, o.value("op", -1))) return JsonError("not an FM Synth");
+    return (json{{"ok", true}}).dump();
+  } catch (...) {
+    return JsonError("setFmSolo failed");
   }
 }
 

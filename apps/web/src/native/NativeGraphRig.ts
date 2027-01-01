@@ -568,6 +568,12 @@ export class NativeGraphRig implements LooperRig, GraphRigControls, PresetRig, S
     return reply?.levels ?? null
   }
 
+  /** Hear one operator (0..5) alone while editing; -1 ends it. Never saved. */
+  setFmSolo(id: string, op: number): void {
+    if (this.getBlock(id)?.kind !== 'fm-synth') return
+    void this.bridge.setFmSolo({ blockId: id, op }).catch(() => {})
+  }
+
   /** The shell reads the pedals itself (midi_input.h, plugin.cpp); this is for what it cannot hear. */
   looperPedal({ action, pressed, hasRelease }: LooperPedal): void {
     const command = LOOPER_ACTIONS.indexOf(action)

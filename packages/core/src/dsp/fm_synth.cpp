@@ -431,6 +431,9 @@ struct FmSynth::Impl {
   float dc[2] = {}, dc_coeff = 0.0f;
   float glide_coeff = 1.0f, level_coeff = 1.0f;
   float last_pitch = -1.0f;  // none yet
+  int solo = -1;
+  float unsoloed = 1.0f;     // how far the carriers are heard, and the soloed operator
+  std::array<float, kFmOperators> soloed{};
   float level = 1.0f, level_now = 1.0f;
   float blend_now = -1.0f, input_now = -1.0f;  // -1: start where the knob is
   double bpm = 120.0;
@@ -771,6 +774,9 @@ struct FmSynth::Impl {
 
   void Tick() {
     for (Patch& patch : patches) Ease(patch, level_coeff);
+    const auto follow = [&](float& v, float to) { v = std::fabs(to - v) < 1e-3f ? to : v + level_coeff * (to - v); };
+    follow(unsoloed, solo < 0 ? 1.0f : 0.0f);
+    for (int o = 0; o < kFmOperators; ++o) follow(soloed[static_cast<size_t>(o)], o == solo ? 1.0f : 0.0f);
     const float lfo = Lfo();
     std::array<float, kFmOperators> loudest{};
     for (Voice& v : voices) {
@@ -915,8 +921,10 @@ struct FmSynth::Impl {
       Operator& op = v.op[static_cast<size_t>(o)];
       op.phase += op.inc * static_cast<uint32_t>(n);
       op.gain += op.gain_step * static_cast<float>(n);
-      if (!(a.carriers & live & (1 << o))) continue;
-      for (int i = 0; i < n; ++i) mix[i] += buf[o][i];
+      if (!(live >> o & 1)) continue;
+      const float out = (a.carriers >> o & 1 ? unsoloed : 0.0f) + soloed[static_cast<size_t>(o)];
+      if (out == 0.0f) continue;
+      for (int i = 0; i < n; ++i) mix[i] += out * buf[o][i];
     }
 
     // An operator peaks at 2 (two cycles of phase), a carrier at 1.
@@ -1085,6 +1093,8 @@ void FmSynth::SetPatch(const FmFields& fields, const FmSynthParams& params, bool
   m.Derive(patch);
   if (replace || restack) m.Ease(patch, 1.0f);
 }
+
+void FmSynth::SetSolo(int op) { impl_->solo = op; }
 
 void FmSynth::SetTempo(double bpm) {
   if (std::isfinite(bpm) && bpm > 0.0) impl_->bpm = std::clamp(bpm, 10.0, 1000.0);

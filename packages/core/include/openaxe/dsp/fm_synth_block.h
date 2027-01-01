@@ -49,6 +49,7 @@ class FmSynthBlock {
   // other fields, they hear nothing and fade instead.
   void Apply(const FmFields& fields, const float* params, bool new_patch);
   void SetTempo(double bpm);  // for an LFO in note values
+  void SetSolo(int op);       // for an editor, never saved; -1: none
 
   void Midi(int offset, uint8_t status, uint8_t data1, uint8_t data2);
   void AllNotesOff(int offset);

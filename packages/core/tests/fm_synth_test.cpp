@@ -890,7 +890,32 @@ void TestNoAllocationAndCpu() {
 
 }  // namespace
 
+void TestSolo() {
+  Patch patch = Plain(5);  // 2 -> 1, 4 -> 3, 6 -> 5
+  patch.Op(2, kFmCoarse) = 3;
+  patch.Op(3, kFmCoarse) = 2;
+  patch.p.op_level[1] = 60.0f;
+  patch.p.op_level[2] = 99.0f;
+  FmSynth synth;
+  synth.Reset(kFs);
+  synth.SetPatch(patch.f, patch.p, true);
+  synth.NoteOn(0, 57, 1.0f);
+  const double f = Hz(57);
+  auto x = Run(synth, 0.7);
+  OPENAXE_EXPECT(Level(x, f) > kHeard && Level(x, 2 * f) > kHeard);
+  synth.SetSolo(2);  // a carrier
+  x = Run(synth, 0.7);
+  OPENAXE_EXPECT(Level(x, f) < 1e-4 && Level(x, 2 * f) > kHeard);
+  synth.SetSolo(1);  // a modulator is heard itself
+  x = Run(synth, 0.7);
+  OPENAXE_EXPECT(Level(x, 3 * f) > 0.002 && Level(x, f) < 1e-4 && Level(x, 2 * f) < 1e-4);
+  synth.SetSolo(-1);
+  x = Run(synth, 0.7);
+  OPENAXE_EXPECT(Level(x, f) > kHeard && Level(x, 2 * f) > kHeard);
+}
+
 int main() {
+  TestSolo();
   TestTuning();
   TestAlgorithms();
   TestModulationIndex();

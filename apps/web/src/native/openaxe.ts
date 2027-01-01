@@ -299,6 +299,8 @@ export interface OpenAxeBridge {
     params: number[]
     stage?: boolean
   }): Promise<OpenAxeOk>
+  /** Hear one operator (0..5) alone while editing; -1 ends it. Never saved. */
+  setFmSolo(args: { blockId: string; op: number }): Promise<OpenAxeOk>
   /** How loud each operator of an FM Synth is, 0..1; live graph only. */
   fmOperatorLevels(args: { blockId: string }): Promise<OpenAxeOk & { levels?: number[] }>
   /** The synth's pitch-tracking readout (#595); live graph only. */
@@ -749,6 +751,9 @@ class NativeBridge implements OpenAxeBridge {
   }
   setFmPatch(args: { blockId: string; fields: number[]; params: number[]; stage?: boolean }) {
     return this.call<OpenAxeOk>('setFmPatch', args)
+  }
+  setFmSolo(args: { blockId: string; op: number }) {
+    return this.call<OpenAxeOk>('setFmSolo', args)
   }
   fmOperatorLevels(args: { blockId: string }) {
     return this.call<OpenAxeOk & { levels?: number[] }>('fmOperatorLevels', args)

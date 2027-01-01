@@ -245,6 +245,7 @@ void FmSynthBlock::Apply(const FmFields& fields, const float* params, bool new_p
   if (changed && new_patch) m.replace = true;
 }
 
+void FmSynthBlock::SetSolo(int op) { impl_->synth.SetSolo(op); }
 void FmSynthBlock::SetTempo(double bpm) { impl_->synth.SetTempo(bpm); }
 
 void FmSynthBlock::AllNotesOff(int offset) { impl_->notes.AllNotesOff(impl_->synth, offset); }

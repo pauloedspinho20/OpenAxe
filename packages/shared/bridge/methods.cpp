@@ -40,6 +40,7 @@ const std::vector<BridgeMethod>& BridgeMethods() {
       {"openAxe.setReverbAlgorithm", &StudioBridge::HandleSetReverbAlgorithm, nullptr},
       {"openAxe.setSynthConfig", &StudioBridge::HandleSetSynthConfig, nullptr},
       {"openAxe.setFmPatch", &StudioBridge::HandleSetFmPatch, nullptr},
+      {"openAxe.setFmSolo", &StudioBridge::HandleSetFmSolo, nullptr},
       {"openAxe.fmOperatorLevels", &StudioBridge::HandleFmOperatorLevels, nullptr},
       {"openAxe.synthTracking", &StudioBridge::HandleSynthTracking, nullptr},
       {"openAxe.looperPedal", &StudioBridge::HandleLooperPedal, nullptr},

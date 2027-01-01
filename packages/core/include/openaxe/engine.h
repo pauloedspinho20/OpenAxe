@@ -652,6 +652,8 @@ class AudioEngine {
   // How loud each of an FM Synth's six operators is in the loudest voice, 0..1
   // over 90 dB, as of the last processed block. Tier 1.
   bool GetFmOperatorLevels(BlockId id, float* levels) const;
+  // Hear one operator (0..5) alone, or none (-1). Never saved. Tier 1.
+  bool SetFmSolo(BlockId id, int op);
   // The tracker's view of a synth block's input, as of the last processed
   // block: frequency (0 if nothing confident), confidence 0..1 and whether a
   // tracked note is sounding. Tier 1. False for other kinds/unknown ids.

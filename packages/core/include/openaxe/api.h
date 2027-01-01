@@ -580,6 +580,10 @@ int32_t openaxe_set_fm_synth_patch(OpenAxeGraph* graph, int32_t block_id, const 
 // processed buffer. `out_levels` takes six. Returns 1 for an FM Synth block, else 0.
 // Real-time safe.
 int32_t openaxe_get_fm_operator_levels(OpenAxeGraph* graph, int32_t block_id, float* out_levels);
+// Hear one operator (0..5) of an FM Synth alone, with what modulates it; -1 ends
+// it. For an editor while it is open: in no scene, and never saved. Returns 1 for
+// an FM Synth block, else 0. Real-time safe.
+int32_t openaxe_set_fm_solo(OpenAxeGraph* graph, int32_t block_id, int32_t op);
 
 // What the synth block's pitch tracker hears, as of the last processed
 // buffer (for a tuner-style readout): the input's frequency in Hz (0 when

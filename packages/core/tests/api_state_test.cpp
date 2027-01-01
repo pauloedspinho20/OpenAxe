@@ -832,6 +832,17 @@ int main() {
     OPENAXE_EXPECT(openaxe_get_fm_operator_levels(g, synth, levels) == 1);
     OPENAXE_EXPECT(levels[0] > 0.3f && levels[0] <= 1.0f);
     OPENAXE_EXPECT(openaxe_get_fm_operator_levels(g, other, levels) == 0);
+    // Soloing an operator is for the editor only: what is saved does not change.
+    const auto saved = [&] {
+      std::string doc(static_cast<size_t>(openaxe_serialize_state(g, nullptr, 0)), '\0');
+      openaxe_serialize_state(g, doc.data(), static_cast<int32_t>(doc.size()));
+      return doc;
+    };
+    const std::string before = saved();
+    OPENAXE_EXPECT(openaxe_set_fm_solo(g, synth, 1) == 1);
+    OPENAXE_EXPECT(openaxe_set_fm_solo(g, other, 1) == 0);
+    OPENAXE_EXPECT(saved() == before);
+    openaxe_set_fm_solo(g, synth, -1);
 
     const int32_t needed = openaxe_serialize_state(g, nullptr, 0);
     std::string doc(static_cast<size_t>(needed), '\0');

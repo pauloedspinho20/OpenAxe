@@ -484,6 +484,10 @@ int32_t openaxe_get_fm_operator_levels(OpenAxeGraph* graph, int32_t block_id, fl
   return LiveEngine(graph)->GetFmOperatorLevels(block_id, out_levels) ? 1 : 0;
 }
 
+int32_t openaxe_set_fm_solo(OpenAxeGraph* graph, int32_t block_id, int32_t op) {
+  return LiveEngine(graph)->SetFmSolo(block_id, op) ? 1 : 0;
+}
+
 int32_t openaxe_get_synth_block_tracking(OpenAxeGraph* graph, int32_t block_id, float* out_hz,
                                          float* out_confidence, int32_t* out_gate) {
   float hz = 0.0f, confidence = 0.0f;

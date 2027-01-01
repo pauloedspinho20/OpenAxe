@@ -147,6 +147,8 @@ class FmSynth {
   // 15 ms, and only notes started afterwards play the new one.
   void SetPatch(const FmFields& fields, const FmSynthParams& params, bool replace);
   void SetTempo(double bpm);
+  // Hear one operator alone, with what modulates it; -1 for the whole algorithm.
+  void SetSolo(int op);
 
   // Events, as PolySynth's. They reach the voices at the next control tick
   // (within 0.34 ms).
