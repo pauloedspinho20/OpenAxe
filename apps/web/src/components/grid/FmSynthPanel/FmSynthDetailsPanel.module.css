@@ -12,6 +12,16 @@
   max-inline-size: 100%;
 }
 
+.dropping {
+  outline: 2px dashed var(--ink-2);
+  outline-offset: 4px;
+}
+
+.voices {
+  flex: 0 1 260px;
+  min-inline-size: 176px;
+}
+
 .presetBar {
   flex: 1 1 320px;
 }

@@ -8,6 +8,7 @@ import shared from '../SynthPanel/SynthDetailsPanel.module.css'
 import { FmEditTab } from './FmEditTab'
 import { FmPlayTab } from './FmPlayTab'
 import { operatorsOff } from './operatorClipboard'
+import { useDx7Import } from './useDx7Import'
 import styles from './FmSynthDetailsPanel.module.css'
 
 const TABS = [
@@ -26,12 +27,17 @@ export function FmSynthDetailsPanel({
   const [operator, setOperator] = useState<FmOperator>(1)
   const algorithm = typeof values.algorithm === 'number' ? values.algorithm : 5
   const off = operatorsOff(values)
+  const dx7 = useDx7Import(blockId, values)
   const setParams = (params: EffectParams) => {
     if (blockId) useGraphStore.getState().setBlockParams(blockId, params)
   }
 
   return (
-    <div className={`${shared.console} ${styles.panel}`} data-tour="fm-synth-console">
+    <div
+      className={`${shared.console} ${styles.panel} ${dx7.dropping ? styles.dropping : ''}`}
+      data-tour="fm-synth-console"
+      {...dx7.drop}
+    >
       <div className={styles.head}>
         <ButtonGroup
           label="FM Synth view"
@@ -40,7 +46,8 @@ export function FmSynthDetailsPanel({
           value={tab}
           onChange={setTab}
         />
-        <div className={styles.presetBar}>{presetBar}</div>
+        <div className={styles.presetBar}>{dx7.bar ?? presetBar}</div>
+        {dx7.button}
       </div>
       <div className={shared.console} role="tabpanel" aria-label={tab === 'play' ? 'Play' : 'Edit'}>
         {tab === 'play' ? (

@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, render, screen, within } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { defaultBlockParams } from '../../../blockPresets'
 import { getParamSchema } from '../../../effects/paramSchema'
@@ -117,5 +117,42 @@ describe('FmSynthDetailsPanel', () => {
     expect(setFmSolo).toHaveBeenLastCalledWith('f1', -1)
     unmount()
     expect(setFmSolo).toHaveBeenLastCalledWith('f1', -1)
+  })
+
+  const voiceFile = (name: string, bytes: number[]) => {
+    const file = new File([Uint8Array.from(bytes)], name)
+    // jsdom's File has no arrayBuffer().
+    file.arrayBuffer = async () => Uint8Array.from(bytes).buffer
+    return file
+  }
+  const voice = (name: string) => {
+    const data = [
+      ...Array<number>(145).fill(1),
+      ...[...name.padEnd(10)].map((c) => c.charCodeAt(0)),
+    ]
+    return [0xf0, 0x43, 0, 0, 1, 0x1b, ...data, -data.reduce((a, b) => a + b) & 0x7f, 0xf7]
+  }
+
+  it('plays a DX7 voice as soon as its file opens, and the next when it is chosen', async () => {
+    open({ source: 'midi' })
+    const file = voiceFile('My bank.syx', [...voice('ONE'), ...voice('TWO')])
+    fireEvent.change(screen.getByTestId('dx7-file-input'), { target: { files: [file] } })
+    await waitFor(() => expect(setBlockParams).toHaveBeenCalledTimes(1))
+    expect(setBlockParams.mock.calls[0]![1]).toMatchObject({ algorithm: 2, source: 'midi' })
+    expect(screen.getByRole('combobox', { name: 'DX7 voice' }).textContent).toContain('1. ONE')
+    fireEvent.click(button('Next'))
+    expect(setBlockParams).toHaveBeenCalledTimes(2)
+    expect(screen.getByRole('combobox', { name: 'DX7 voice' }).textContent).toContain('2. TWO')
+    fireEvent.click(button('Done'))
+    expect(screen.queryByRole('combobox', { name: 'DX7 voice' })).toBeNull()
+  })
+
+  it('leaves the patch alone when a dropped file is something else', async () => {
+    const { container } = open()
+    const dataTransfer = { types: ['Files'], files: [voiceFile('song.mid', [1, 2, 3])] }
+    fireEvent.drop(container.firstElementChild!, { dataTransfer })
+    await new Promise((resolve) => setTimeout(resolve, 20))
+    expect(setBlockParams).not.toHaveBeenCalled()
+    expect(screen.queryByRole('group', { name: 'DX7 import' })).toBeNull()
   })
 })
