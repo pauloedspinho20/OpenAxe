@@ -168,6 +168,6 @@ Instrument input ─► Input Mod ───────────────�
 - **Solo** in the Edit tab is for listening only: it is never saved.
 - **DX7 files.** `apps/web/src/blockPresets/dx7Import.ts` reads single voices and 32-voice banks. An imported voice keeps the block's note source, **Blend** and **Level**, uses sine waves, has the filter off and sets **Character** to 50%. There is no export, because the additions have no DX7 equivalent.
 - **Character** goes from clean (0%) to the DX7's coarser converters. At 0% the factory patches stay more than 60 dB clear of aliasing up to C7 (`fmSynthPatches.integration.test.ts`).
-- **CPU.** With sixteen voices sounding at 48 kHz and 128 frames on Apple Silicon: about 3.0% in WASM from MIDI, and 7.8% with the filter and the pitch tracker running too (measured in Node).
+- **CPU.** With sixteen voices sounding at 48 kHz and 128 frames on Apple Silicon: about 3.2% in WASM from MIDI, and 8.2% with the filter and the pitch tracker running too (measured in Chromium).
 
 The user-facing page is [FM Synth](https://openaxe-site.pages.dev/docs/fm-synth).

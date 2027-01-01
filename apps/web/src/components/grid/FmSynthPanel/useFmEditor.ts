@@ -1,4 +1,4 @@
-import { useEffect, useRef, type RefObject } from 'react'
+import { useEffect, useRef } from 'react'
 import { onFrame } from '../../../hooks/frameLoop'
 
 /** The slice of a rig the editor needs (GraphRig on the web, NativeGraphRig on desktop and in the plugin). */
@@ -17,8 +17,10 @@ export function useFmLevels(
   rig: FmRig | null,
   draw: (levels: readonly number[]) => void,
 ): void {
-  const drawRef: RefObject<typeof draw> = useRef(draw)
-  drawRef.current = draw
+  const drawRef = useRef(draw)
+  useEffect(() => {
+    drawRef.current = draw
+  })
   useEffect(() => {
     if (!active || !blockId || !rig) return
     let waiting = false
