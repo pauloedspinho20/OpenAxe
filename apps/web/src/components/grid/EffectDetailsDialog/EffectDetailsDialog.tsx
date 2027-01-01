@@ -23,6 +23,7 @@ import { BlockPresetBar } from '../BlockPresetBar/BlockPresetBar'
 import { BandCurve } from '../BandCurve/BandCurve'
 import { EqCurve } from '../EqCurve/EqCurve'
 import { EqGraphicPanel } from '../EqGraphicPanel/EqGraphicPanel'
+import { FmSynthDetailsPanel } from '../FmSynthPanel/FmSynthDetailsPanel'
 import { PolySynthDetailsPanel } from '../SynthPanel/PolySynthDetailsPanel'
 import { SynthDetailsPanel } from '../SynthPanel/SynthDetailsPanel'
 import { LooperControls } from '../../looper/LooperControls'
@@ -319,14 +320,18 @@ function EffectDetailsDialogBody({
     )
   }
 
+  const presetBar = (
+    <div data-tour="block-preset-bar">
+      <BlockPresetBar kind={kind} blockId={blockId} values={values} />
+    </div>
+  )
+
   return (
     <>
       <div
         className={`${styles.body} ${isSynthKind(kind) ? styles.compact : ''} ${fitsScreen ? styles.fitsScreen : ''}`}
       >
-        <div data-tour="block-preset-bar">
-          <BlockPresetBar kind={kind} blockId={blockId} values={values} />
-        </div>
+        {kind !== 'fm-synth' && presetBar}
 
         {kind === 'synth' ? (
           <SynthDetailsPanel
@@ -344,6 +349,21 @@ function EffectDetailsDialogBody({
           />
         ) : kind === 'poly-synth' ? (
           <PolySynthDetailsPanel
+            open={open}
+            blockId={blockId}
+            block={block}
+            rig={rig}
+            label={label}
+            schema={schema}
+            values={values}
+            setParam={setParam}
+            learningKey={learningKey}
+            onOpenMidiMenu={openMidiMenu}
+            onOpenKnobMidiMenu={openKnobMidiMenu}
+          />
+        ) : kind === 'fm-synth' ? (
+          <FmSynthDetailsPanel
+            presetBar={presetBar}
             open={open}
             blockId={blockId}
             block={block}
