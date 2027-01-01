@@ -1,10 +1,10 @@
 {
-  "generated_at": "2027-01-01T19:30:48.144Z",
+  "generated_at": "2026-12-27T22:23:12.425Z",
   "repo": "pauloedspinho20/OpenAxe",
   "stats": {
     "stars": 3,
     "forks": 0,
-    "openIssues": 96,
+    "openIssues": 125,
     "contributors": 1
   },
   "contributors": [
@@ -12,7 +12,7 @@
       "login": "pauloedspinho20",
       "avatarUrl": "https://avatars.githubusercontent.com/u/10761537?v=4",
       "url": "https://github.com/pauloedspinho20",
-      "contributions": 1213
+      "contributions": 1080
     }
   ],
   "epics": [
@@ -25,7 +25,7 @@
       "labels": ["enhancement", "epic", "ui-ux", "web"],
       "closedAt": null,
       "progress": {
-        "done": 3,
+        "done": 0,
         "total": 5
       }
     },
@@ -61,7 +61,7 @@
       "labels": ["epic", "audio-engine", "effects", "core"],
       "closedAt": null,
       "progress": {
-        "done": 11,
+        "done": 0,
         "total": 21
       }
     },
@@ -69,8 +69,8 @@
       "number": 710,
       "title": "Looper block — hands-free looping in the grid",
       "url": "https://github.com/pauloedspinho20/OpenAxe/issues/710",
-      "state": "closed",
-      "stateReason": "completed",
+      "state": "open",
+      "stateReason": null,
       "labels": [
         "enhancement",
         "epic",
@@ -82,9 +82,9 @@
         "desktop",
         "core"
       ],
-      "closedAt": "2026-12-29T18:46:23Z",
+      "closedAt": null,
       "progress": {
-        "done": 5,
+        "done": 0,
         "total": 5
       }
     },
@@ -92,8 +92,8 @@
       "number": 709,
       "title": "Presets with 8 scenes that share one grid",
       "url": "https://github.com/pauloedspinho20/OpenAxe/issues/709",
-      "state": "closed",
-      "stateReason": "completed",
+      "state": "open",
+      "stateReason": null,
       "labels": [
         "enhancement",
         "epic",
@@ -105,7 +105,7 @@
         "desktop",
         "core"
       ],
-      "closedAt": "2026-12-29T18:46:22Z",
+      "closedAt": null,
       "progress": {
         "done": 4,
         "total": 4
@@ -120,7 +120,7 @@
       "labels": ["enhancement", "epic", "audio-engine", "ui-ux", "recorder"],
       "closedAt": null,
       "progress": {
-        "done": 1,
+        "done": 0,
         "total": 9
       }
     },
@@ -133,7 +133,7 @@
       "labels": ["documentation", "enhancement", "epic", "ui-ux", "web"],
       "closedAt": null,
       "progress": {
-        "done": 8,
+        "done": 0,
         "total": 10
       }
     },
@@ -172,7 +172,7 @@
       "labels": ["enhancement", "epic", "P2", "ui-ux", "web", "desktop"],
       "closedAt": null,
       "progress": {
-        "done": 5,
+        "done": 0,
         "total": 14
       }
     },
@@ -364,7 +364,7 @@
       "labels": ["epic", "P0", "songs"],
       "closedAt": null,
       "progress": {
-        "done": 6,
+        "done": 0,
         "total": 10
       }
     },
@@ -429,7 +429,7 @@
       "labels": ["epic", "P0", "audio-engine", "plugin"],
       "closedAt": null,
       "progress": {
-        "done": 21,
+        "done": 0,
         "total": 40
       }
     },
@@ -455,7 +455,7 @@
       "labels": ["epic", "P2", "infra"],
       "closedAt": null,
       "progress": {
-        "done": 3,
+        "done": 0,
         "total": 4
       }
     },

@@ -1,65 +1,7 @@
 {
-  "generated_at": "2027-01-01T19:30:46.641Z",
+  "generated_at": "2026-12-30T18:14:40.455Z",
   "repo": "pauloedspinho20/OpenAxe",
   "releases": [
-    {
-      "tag_name": "v0.28.0",
-      "name": "v0.28.0",
-      "published_at": "2026-12-31T01:01:20.025Z",
-      "prerelease": false,
-      "html_url": "https://github.com/pauloedspinho20/OpenAxe/releases/tag/v0.28.0",
-      "body": "Downloads and checksums: https://pub-800f414cbfe9422e9faaa00ed34d2821.r2.dev/v0.28.0/\n\nSee [CHANGELOG.md](https://github.com/pauloedspinho20/OpenAxe/blob/main/CHANGELOG.md) for what changed.",
-      "assets": [
-        {
-          "name": "openaxe-android-0.28.0.apk",
-          "size": 57319370,
-          "download_count": 0,
-          "browser_download_url": "https://pub-800f414cbfe9422e9faaa00ed34d2821.r2.dev/v0.28.0/openaxe-android-0.28.0.apk",
-          "content_type": "application/vnd.android.package-archive",
-          "mirror_url": "https://github.com/pauloedspinho20/OpenAxe/releases/download/v0.28.0/openaxe-android-0.28.0.apk"
-        },
-        {
-          "name": "openaxe-desktop-0.28.0.deb",
-          "size": 43411898,
-          "download_count": 0,
-          "browser_download_url": "https://pub-800f414cbfe9422e9faaa00ed34d2821.r2.dev/v0.28.0/openaxe-desktop-0.28.0.deb",
-          "content_type": "application/x-debian-package",
-          "mirror_url": "https://github.com/pauloedspinho20/OpenAxe/releases/download/v0.28.0/openaxe-desktop-0.28.0.deb"
-        },
-        {
-          "name": "openaxe-desktop-0.28.0.dmg",
-          "size": 42725854,
-          "download_count": 0,
-          "browser_download_url": "https://pub-800f414cbfe9422e9faaa00ed34d2821.r2.dev/v0.28.0/openaxe-desktop-0.28.0.dmg",
-          "content_type": "application/x-apple-diskimage",
-          "mirror_url": "https://github.com/pauloedspinho20/OpenAxe/releases/download/v0.28.0/openaxe-desktop-0.28.0.dmg"
-        },
-        {
-          "name": "openaxe-desktop-0.28.0.zip",
-          "size": 42175948,
-          "download_count": 0,
-          "browser_download_url": "https://pub-800f414cbfe9422e9faaa00ed34d2821.r2.dev/v0.28.0/openaxe-desktop-0.28.0.zip",
-          "content_type": "application/zip",
-          "mirror_url": "https://github.com/pauloedspinho20/OpenAxe/releases/download/v0.28.0/openaxe-desktop-0.28.0.zip"
-        },
-        {
-          "name": "openaxe-plugin-bundles-macos-v0.28.0.zip",
-          "size": 71151037,
-          "download_count": 0,
-          "browser_download_url": "https://pub-800f414cbfe9422e9faaa00ed34d2821.r2.dev/v0.28.0/openaxe-plugin-bundles-macos-v0.28.0.zip",
-          "content_type": "application/zip",
-          "mirror_url": "https://github.com/pauloedspinho20/OpenAxe/releases/download/v0.28.0/openaxe-plugin-bundles-macos-v0.28.0.zip"
-        },
-        {
-          "name": "openaxe-plugin-bundles-windows-v0.28.0.zip",
-          "size": 3534300,
-          "download_count": 0,
-          "browser_download_url": "https://pub-800f414cbfe9422e9faaa00ed34d2821.r2.dev/v0.28.0/openaxe-plugin-bundles-windows-v0.28.0.zip",
-          "content_type": "application/zip",
-          "mirror_url": "https://github.com/pauloedspinho20/OpenAxe/releases/download/v0.28.0/openaxe-plugin-bundles-windows-v0.28.0.zip"
-        }
-      ]
-    },
     {
       "tag_name": "v0.27.0",
       "name": "v0.27.0",
