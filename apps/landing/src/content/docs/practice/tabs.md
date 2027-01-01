@@ -48,6 +48,8 @@ To balance the tab with your rig, use the **TABS** strip in the [Global Mixer](/
 
 **Practice** in the top bar has more: speed presets from 50% to 125%, an A–B loop, pitch, volume, and the **Speed trainer**, which raises the speed a little every few loops up to a target. With **Only clean passes**, it only speeds up when you played the loop at least 90% right.
 
+![The Practice panel in TABS with count-in, speed presets, pitch, the A-B loop and the speed trainer](../../../assets/screenshots/tabs-practice.webp)
+
 **View** sets tab, notation or both, zoom, page or single-line layout, a dark sheet, a chord strip, and **Focus view**.
 
 ### Wait mode
@@ -89,6 +91,8 @@ From **File**:
 - **Export Guitar Pro (.gp)**, **Export AlphaTex (.atex)**, **Export MIDI (.mid)**.
 - **Print / PDF…**: choose tracks, page size and orientation, margins, tab or notation, scale and bars per row. Printing opens a new window, so allow pop-ups for the site. Pages always print black on white.
 - **Export Video…**: a scrolling score video in landscape, vertical (Shorts and Reels), square or 4K, at 30 or 60 fps, with the synth audio or your synced recording. Choose the whole song, the A–B loop or some bars, your colours and background, and an optional fretboard showing the notes. Most browsers render faster than real time; otherwise keep the window open while it records.
+
+![The Print / PDF dialog in TABS with tracks, page size, margins and scale](../../../assets/screenshots/tabs-print.webp)
 
 ## Change the sound
 

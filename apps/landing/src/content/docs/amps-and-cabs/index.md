@@ -77,7 +77,9 @@ Channels you don't hear use memory, but no processing power. During a change, th
 
 ## Model details
 
-**Model Details** (**IR Details** on a cab) in the inspector shows where the model came from: its TONE3000 page, the gear, its creator, tags and license. **Tone Variants** lists the other captures in the same pack, such as other gain settings or sizes, to **Download** and **Load**.
+![Model Details in two columns: the channels, controls and tone variants on the left, and a sample capture's picture and description on the right](../../../assets/screenshots/doc-model-details.webp)
+
+**Model Details** (**IR Details** on a cab) in the inspector shows where the model came from: its TONE3000 page, the gear, its creator, tags and license. **Tone Variants** lists the other captures in the same pack, such as other gain settings or sizes, to **Download** and **Load**. Turn on **Simple names** to leave out the words that all their names repeat; OpenAxe remembers it.
 
 ## Make your own
 

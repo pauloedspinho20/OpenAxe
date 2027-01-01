@@ -129,6 +129,16 @@ const EFFECT_SHOTS = [
   { id: 'effect-tremolo', label: 'Tremolo', row: 4, col: 5, alreadyPlaced: false },
 ]
 
+/** Taken last in RIG: some of them change the library or the selected block. */
+const RIG_DIALOG_IDS = [
+  'doc-copy-to-scenes',
+  'doc-metronome',
+  'doc-help-menu',
+  'doc-shortcuts',
+  'doc-search-by-audio',
+  'doc-model-details',
+]
+
 const RIG_PHASE_IDS = [
   'hero-rig',
   'workflow-grid',
@@ -154,6 +164,7 @@ const RIG_PHASE_IDS = [
   'tuner-mini-rail',
   'doc-output-dialog',
   'doc-global-mixer',
+  'doc-ai-rig-describe',
   'doc-ai-rig-builder',
   'doc-header-perf',
   'doc-amp-inspector',
@@ -161,6 +172,7 @@ const RIG_PHASE_IDS = [
   'doc-cab-inspector',
   'doc-tone3000',
   'doc-tone3000-library',
+  ...RIG_DIALOG_IDS,
   'doc-settings-audio',
   'doc-settings-sound',
   'doc-settings-midi',
@@ -179,7 +191,14 @@ const THEORY_PHASE_IDS = [
   'theory-ear',
   'theory-sheet',
 ]
-const TABS_PHASE_IDS = ['feature-tabs', 'tabs-fretboard', 'tabs-toolbox', 'tabs-export-video']
+const TABS_PHASE_IDS = [
+  'feature-tabs',
+  'tabs-fretboard',
+  'tabs-practice',
+  'tabs-toolbox',
+  'tabs-print',
+  'tabs-export-video',
+]
 const PLAYER_PHASE_IDS = ['feature-player', 'player-setlists', 'player-tonelink']
 const CAPTURE_PHASE_IDS = ['feature-capture', 'capture-source']
 const VISUALS_PHASE_IDS = [
@@ -929,7 +948,7 @@ async function captureRigShots(page) {
   }
 
   // AI rig builder, with a rig from a stand-in for the model
-  if (want('doc-ai-rig-builder')) {
+  if (want('doc-ai-rig-builder') || want('doc-ai-rig-describe')) {
     await page.evaluate(() => {
       globalThis.__openAxeAiTestBackend = {
         kind: 'webllm',
@@ -961,6 +980,24 @@ async function captureRigShots(page) {
         },
       }
     })
+    const aiDialog = page.getByRole('dialog', { name: 'AI RIG BUILDER' })
+    if (want('doc-ai-rig-describe')) {
+      await captureModalShot(
+        page,
+        'doc-ai-rig-describe',
+        async () => {
+          await page.getByRole('button', { name: 'AI RIG', exact: true }).click()
+          await aiDialog.getByRole('button', { name: 'Bass in 3 paths' }).click()
+        },
+        async () => {
+          await aiDialog.getByRole('button', { name: 'Close', exact: true }).click()
+          await aiDialog.waitFor({ state: 'hidden' })
+        },
+        { settleMs: 600, cropTarget: aiDialog.locator('> div'), padding: 16 },
+      )
+    }
+  }
+  if (want('doc-ai-rig-builder')) {
     const aiDialog = page.getByRole('dialog', { name: 'AI RIG BUILDER' })
     await captureModalShot(
       page,
@@ -1216,6 +1253,189 @@ async function captureRigShots(page) {
     await page.keyboard.press('Escape')
     await settingsDialog.waitFor({ state: 'hidden' })
   }
+
+  await captureRigDialogs(page)
+}
+
+/** The drawing on the sample capture's page in Model Details. */
+const SAMPLE_AMP_IMAGE = `data:image/svg+xml,${encodeURIComponent(
+  `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 360">
+    <rect width="640" height="360" fill="#26221d"/>
+    <rect x="90" y="40" width="460" height="290" rx="16" fill="#15130f" stroke="#3b352c" stroke-width="3"/>
+    <rect x="110" y="60" width="420" height="58" rx="6" fill="#b8ad97"/>
+    ${[150, 210, 270, 330, 390, 450].map((x) => `<circle cx="${x}" cy="89" r="15" fill="#1c1a16"/><path d="M${x} 89v-13" stroke="#e8dfcc" stroke-width="3"/>`).join('')}
+    <circle cx="505" cy="89" r="7" fill="#e8501f"/>
+    <rect x="110" y="132" width="420" height="180" rx="6" fill="#4a4234"/>
+    <circle cx="215" cy="222" r="72" fill="#332d23"/><circle cx="215" cy="222" r="26" fill="#211d17"/>
+    <circle cx="425" cy="222" r="72" fill="#332d23"/><circle cx="425" cy="222" r="26" fill="#211d17"/>
+  </svg>`,
+)}`
+
+/**
+ * TONE3000 needs an account, so Model Details shows a made-up capture that says it is a
+ * sample. Its file is one of Neural Amp Modeler's example models.
+ */
+const SAMPLE_TONE = {
+  id: 900001,
+  user_id: 'sample',
+  user: { id: 'sample', username: 'sample-creator', avatar_url: null, url: '' },
+  created_at: '2026-12-01T12:00:00Z',
+  updated_at: '2026-12-01T12:00:00Z',
+  title: 'Sample 2x12 Combo',
+  description:
+    'A sample capture for the OpenAxe docs: one combo amp at several gain settings, with the bright switch on and off.',
+  gear: 'amp',
+  images: [SAMPLE_AMP_IMAGE],
+  is_public: true,
+  links: null,
+  format: 'nam',
+  license: 'cc-by',
+  sizes: ['standard'],
+  makes: [{ name: 'Sample Make' }],
+  tags: [{ name: 'clean' }, { name: 'edge of breakup' }, { name: 'combo' }],
+  models_count: 8,
+  downloads_count: 128,
+  favorites_count: 16,
+  url: 'https://www.tone3000.com/',
+}
+const SAMPLE_MODELS = [2, 4, 6, 8]
+  .flatMap((gain) => ['Bright', 'Normal'].map((voice) => `Sample 2x12 Combo Gain ${gain} ${voice}`))
+  .map((name, i) => ({
+    id: 900100 + i,
+    created_at: SAMPLE_TONE.created_at,
+    updated_at: SAMPLE_TONE.updated_at,
+    user_id: 'sample',
+    model_url: `https://www.tone3000.com/api/v1/models/${900100 + i}/download`,
+    name,
+    size: 'standard',
+    architecture_version: '2',
+    tone_id: SAMPLE_TONE.id,
+  }))
+
+async function captureRigDialogs(page) {
+  if (!RIG_DIALOG_IDS.some(want)) return
+  await setFinish(page, 'dark')
+  const block = (name) =>
+    page.getByRole('button', {
+      name: `${name} block - click or Enter to edit, arrow keys to move`,
+    })
+
+  if (want('doc-copy-to-scenes')) {
+    await block('Delay').click({ button: 'right' })
+    await page.getByRole('menuitem', { name: /^Copy settings to scenes/ }).click()
+    const dialog = page.getByRole('dialog', { name: /^Copy .* settings/ })
+    await dialog.waitFor({ state: 'visible' })
+    await dialog.getByRole('group').getByRole('button').nth(1).click()
+    await captureElementShot(page, 'doc-copy-to-scenes', dialog.locator('> div'), 16, 300)
+    await page.keyboard.press('Escape')
+    await dialog.waitFor({ state: 'hidden' })
+  }
+  if (want('doc-metronome')) {
+    await page.getByRole('button', { name: 'Metro', exact: true }).click({ button: 'right' })
+    await captureElementShot(
+      page,
+      'doc-metronome',
+      page.getByRole('dialog', { name: 'Metronome options' }),
+      4,
+      250,
+    )
+    await page.keyboard.press('Escape')
+  }
+  if (want('doc-help-menu') || want('doc-shortcuts')) {
+    await page.getByRole('button', { name: 'Help & interactive tours' }).click()
+    const menu = page.getByRole('menu', { name: 'Help & Tours' })
+    if (want('doc-help-menu')) {
+      // The menu is as tall as the window; a lower one keeps the picture short.
+      await page.setViewportSize({ ...VIEWPORT, height: 600 })
+      await captureElementShot(page, 'doc-help-menu', '[aria-label="Help menu"]', 2, 250)
+      await page.setViewportSize(VIEWPORT)
+    }
+    await menu.getByRole('menuitem', { name: /^Keyboard Shortcuts/ }).click()
+    const shortcuts = page.getByRole('dialog', { name: 'KEYBOARD SHORTCUTS' })
+    await shortcuts.waitFor({ state: 'visible' })
+    if (want('doc-shortcuts'))
+      await captureElementShot(page, 'doc-shortcuts', shortcuts.locator('> div'), 16, 300)
+    await page.keyboard.press('Escape')
+    await shortcuts.waitFor({ state: 'hidden' })
+  }
+  if (!want('doc-search-by-audio') && !want('doc-model-details')) return
+
+  await block('Amp').click()
+  const catalog = page.getByRole('dialog', { name: 'Tone3000 catalog' })
+  const openCatalog = async () => {
+    await page
+      .locator('[data-tour="block-inspector"] button[title^="Browse Tone3000"]')
+      .first()
+      .click()
+    await catalog.waitFor({ state: 'visible', timeout: 10000 })
+  }
+  if (want('doc-search-by-audio')) {
+    await openCatalog()
+    await catalog.getByRole('button', { name: 'Search by Audio', exact: true }).click()
+    await catalog.getByLabel('Choose audio file').setInputFiles({
+      name: 'Backing Track.wav',
+      mimeType: 'audio/wav',
+      buffer: demoBackingTrackWav(),
+    })
+    await catalog.getByRole('button', { name: /find matching tones/i }).waitFor()
+    await captureElementShot(
+      page,
+      'doc-search-by-audio',
+      catalog.getByRole('region', { name: 'Search by Audio' }),
+      12,
+      500,
+    )
+    await catalog.getByRole('button', { name: 'Close', exact: true }).click()
+    await catalog.waitFor({ state: 'hidden' })
+  }
+  if (want('doc-model-details')) {
+    const model = await readFile(path.join(exampleModelsDir, 'wavenet.nam'), 'utf8')
+    const api = '**/api/v1/**'
+    await page.route(api, (route) => {
+      const { pathname } = new URL(route.request().url())
+      const list = (data) => ({
+        json: { data, page: 1, page_size: 50, total: data.length, total_pages: 1 },
+      })
+      if (pathname.endsWith('/download'))
+        return route.fulfill({ contentType: 'application/json', body: model })
+      if (pathname.endsWith('/tones/search')) return route.fulfill(list([SAMPLE_TONE]))
+      if (pathname.endsWith('/models')) return route.fulfill(list(SAMPLE_MODELS))
+      return route.fulfill({ status: 404, json: {} })
+    })
+    await page.evaluate(() =>
+      sessionStorage.setItem(
+        't3k_tokens',
+        JSON.stringify({ access_token: 'x', refresh_token: 'x', expires_at: Date.now() + 3.6e6 }),
+      ),
+    )
+    await openCatalog()
+    await catalog.getByRole('button', { name: 'BROWSE FULL CATALOG' }).click()
+    await catalog
+      .getByRole('button', { name: `View details for ${SAMPLE_TONE.title}` })
+      .first()
+      .click()
+    const details = page.getByRole('dialog', { name: 'Model Details' })
+    for (const { name } of SAMPLE_MODELS.slice(0, 3)) {
+      await details.getByRole('button', { name: `Download ${name}`, exact: true }).click()
+      await details
+        .getByRole('button', { name: `Download ${name}`, exact: true })
+        .waitFor({ state: 'hidden' })
+    }
+    await details.getByRole('button', { name: 'Load', exact: true }).first().click()
+    await catalog.waitFor({ state: 'hidden' })
+    const inspector = page.locator('[data-tour="block-inspector"]')
+    await inspector.getByRole('button', { name: 'Model Details', exact: true }).click()
+    await details.getByText('Tone Variants (8)').waitFor()
+    await page
+      .getByText(/^Downloaded/)
+      .first()
+      .waitFor({ state: 'hidden', timeout: 15000 })
+    await captureElementShot(page, 'doc-model-details', details, 16, 600)
+    await page.keyboard.press('Escape')
+    await details.waitFor({ state: 'hidden' })
+    await page.unroute(api)
+    await page.evaluate(() => sessionStorage.removeItem('t3k_tokens'))
+  }
 }
 
 /** TABS: the tab workspace with a demo song loaded and the DI still playing. */
@@ -1254,6 +1474,18 @@ async function captureTabs(page) {
     }
     await captureElementShot(page, 'tabs-fretboard', '[data-tour="tab-fretboard"]', 12, 300)
   }
+  if (want('tabs-practice')) {
+    const open = page.getByRole('button', { name: 'Practice controls', exact: true }).first()
+    await open.click()
+    await captureElementShot(
+      page,
+      'tabs-practice',
+      page.locator('[data-popover-surface][data-open="true"]'),
+      4,
+      300,
+    )
+    await page.keyboard.press('Escape')
+  }
   if (want('tabs-toolbox')) {
     const editBtn = page.getByRole('button', { name: /^Edit$/i }).first()
     if (await editBtn.isVisible().catch(() => false)) {
@@ -1261,6 +1493,15 @@ async function captureTabs(page) {
       await page.waitForTimeout(300)
     }
     await captureElementShot(page, 'tabs-toolbox', '[data-tour="tab-toolbox"]', 12, 300)
+  }
+  if (want('tabs-print')) {
+    await page.getByRole('button', { name: 'File', exact: true }).first().click()
+    await page.getByRole('button', { name: 'Print / PDF' }).click()
+    const printDialog = page.getByRole('dialog', { name: 'Print options' })
+    await printDialog.waitFor({ state: 'visible', timeout: 10000 })
+    await captureElementShot(page, 'tabs-print', printDialog.locator('> div'), 16, 300)
+    await page.keyboard.press('Escape')
+    await printDialog.waitFor({ state: 'hidden' })
   }
   if (want('tabs-export-video')) {
     await page.getByRole('button', { name: 'File', exact: true }).first().click()
