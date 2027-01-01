@@ -232,7 +232,7 @@ void TestSymbolMappedParamRoundTripAllEffectKinds() {
       {"flanger", {"rate", "depth", "delay", "feedback"}},
       {"phaser", {"rate", "script", "mix"}},
       {"tremolo", {"rate", "depth", "shape"}},
-      {"ring-mod", {"frequency", "drive", "mix"}},
+      {"ring-mod", {"frequency", "drive", "tone", "width", "mix"}},
       {"filter",
        {"type", "frequency", "q", "drive", "sensitivity", "mode", "lfo_rate", "depth", "env_attack",
         "env_release", "env_direction", "wah_voice", "slope", "mix"}},
@@ -250,8 +250,8 @@ void TestSymbolMappedParamRoundTripAllEffectKinds() {
 
   int next_id = 0;
   for (const auto& k : kinds) {
-    // effects.config.json can compile a kind out of this build (ring-mod,
-    // granular-delay, filter and pitch-shifter today); AddBlock then refuses
+    // effects.config.json can compile a kind out of this build (granular-delay
+    // today); AddBlock then refuses
     // it by design. Ask the core rather than hard-coding the list, so a kind
     // is checked again as soon as it is compiled back in.
     OpenAxeBlockKind core_kind{};

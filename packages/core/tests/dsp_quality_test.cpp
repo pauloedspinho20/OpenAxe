@@ -162,6 +162,7 @@ int main() {
   const Subject delay{"delay/digital", BlockKind::kDelay, {{"model", 0.0f}, {"time", 60.0f}, {"mix", 0.5f}}};
   const Subject ladder{"filter/ladder", BlockKind::kFilter,
                        {{"type", 2.0f}, {"frequency", 4000.0f}, {"drive", 1.0f}, {"mix", 1.0f}}};
+  const Subject ring{"ring-mod/drive", BlockKind::kRingMod, {{"frequency", 440.0f}, {"drive", 1.0f}, {"mix", 1.0f}}};
   const Subject rotary{"rotary/drive", BlockKind::kRotary, {{"speed", 0.0f}, {"drive", 1.0f}, {"mix", 1.0f}}};
   const Subject spring{"reverb/spring", BlockKind::kReverb,
                        {{"dry_level", 0.0f}, {"decay", 1.0f}, {"drive", 0.5f}}, ReverbAlgorithm::kSpring};
@@ -175,8 +176,9 @@ int main() {
   Aliasing(rotary);
   Aliasing(spring_hot);
 
-  for (const Subject* s : {&compressor, &multiband, &delay, &ladder, &rotary, &spring_hot}) OutputDc(*s);
+  for (const Subject* s : {&compressor, &multiband, &delay, &ladder, &ring, &rotary, &spring_hot}) OutputDc(*s);
 
+  StageSwitch(ring, "drive", 0.01f);
   StageSwitch(rotary, "drive", 0.01f);
   StageSwitch(spring, "drive", 0.01f);
   RotaryStop();

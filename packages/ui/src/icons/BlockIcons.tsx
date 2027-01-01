@@ -590,7 +590,7 @@ export function BlockIcon({ kind, ...rest }: { kind: BlockKind } & IconProps) {
         {...rest}
       >
         <circle cx="12" cy="12" r="8.5" />
-        <path d="M1 12h22M12 v13" />
+        <path d="M1 12h22M12 3.5v17" />
         <circle cx="12" cy="12" r="3.1" fill="currentColor" stroke="none" />
       </svg>
     )

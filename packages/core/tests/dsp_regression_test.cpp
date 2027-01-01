@@ -195,6 +195,8 @@ std::vector<Case> BuildCases() {
 
   add("ring-mod/clean", BlockKind::kRingMod, {{"frequency", 500.0f}, {"drive", 0.0f}, {"mix", 1.0f}});
   add("ring-mod/driven", BlockKind::kRingMod, {{"frequency", 1500.0f}, {"drive", 0.8f}, {"mix", 1.0f}});
+  add("ring-mod/tremolo-wide", BlockKind::kRingMod,
+      {{"frequency", 5.0f}, {"drive", 0.3f}, {"tone", 3000.0f}, {"width", 1.0f}, {"mix", 1.0f}});
 
   add("filter/wah", BlockKind::kFilter,
       {{"type", 0.0f}, {"frequency", 800.0f}, {"q", 4.0f}, {"mix", 1.0f}});

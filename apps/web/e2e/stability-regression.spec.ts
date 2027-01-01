@@ -166,8 +166,8 @@ test('builds a full FX chain, toggles every bypass, and tears it down without er
 
   // The compiled effect kinds (effects.config.json #313): the four
   // DSPark-backed ones (issue #22's last migration - Gate, Compressor, EQ,
-  // Tremolo) plus six that already run on packages/core. Filter/ring-mod/
-  // granular-delay/pitch-shifter are compiled out, so they must not appear
+  // Tremolo) plus six that already run on packages/core. Granular Delay is
+  // compiled out, so it must not appear
   // here - the palette (PALETTE_BLOCK_KINDS) won't offer them and the
   // menuitem lookup would time out.
   const FX_KINDS = [
@@ -182,6 +182,7 @@ test('builds a full FX chain, toggles every bypass, and tears it down without er
     'Phaser',
     'Delay',
     'Rotary',
+    'Ring Mod',
   ]
 
   // One block per column across the grid's 3 rows - well within GRID_ROWS x
