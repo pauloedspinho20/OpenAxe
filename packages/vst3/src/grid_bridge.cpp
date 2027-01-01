@@ -44,6 +44,7 @@ std::string KindToString(OpenAxeBlockKind k) {
     case OPENAXE_BLOCK_PHASER: return "phaser";
     case OPENAXE_BLOCK_TREMOLO: return "tremolo";
     case OPENAXE_BLOCK_RING_MOD: return "ring-mod";
+    case OPENAXE_BLOCK_GRANULAR_DELAY: return "granular-delay";
     case OPENAXE_BLOCK_DELAY: return "delay";
     case OPENAXE_BLOCK_REVERB: return "reverb";
     case OPENAXE_BLOCK_AMP: return "amp";
@@ -71,6 +72,7 @@ std::optional<OpenAxeBlockKind> StringToKind(const std::string& s) {
       {"phaser", OPENAXE_BLOCK_PHASER},
       {"tremolo", OPENAXE_BLOCK_TREMOLO},
       {"ring-mod", OPENAXE_BLOCK_RING_MOD},
+      {"granular-delay", OPENAXE_BLOCK_GRANULAR_DELAY},
       {"delay", OPENAXE_BLOCK_DELAY},
       {"reverb", OPENAXE_BLOCK_REVERB},
       {"amp", OPENAXE_BLOCK_AMP},

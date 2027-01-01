@@ -19,7 +19,7 @@
 #define OPENAXE_BLOCK_DELAY_COMPILED 1
 #define OPENAXE_BLOCK_REVERB_COMPILED 1
 #define OPENAXE_BLOCK_RING_MOD_COMPILED 1
-#define OPENAXE_BLOCK_GRANULAR_DELAY_COMPILED 0
+#define OPENAXE_BLOCK_GRANULAR_DELAY_COMPILED 1
 #define OPENAXE_BLOCK_FILTER_COMPILED 1
 #define OPENAXE_BLOCK_PITCH_SHIFTER_COMPILED 1
 #define OPENAXE_BLOCK_ROTARY_COMPILED 1
@@ -54,7 +54,7 @@ inline constexpr bool IsCompiled(graph::BlockKind kind) {
     case graph::BlockKind::kDelay: return true;
     case graph::BlockKind::kReverb: return true;
     case graph::BlockKind::kRingMod: return true;
-    case graph::BlockKind::kGranularDelay: return false;
+    case graph::BlockKind::kGranularDelay: return true;
     case graph::BlockKind::kFilter: return true;
     case graph::BlockKind::kPitchShifter: return true;
     case graph::BlockKind::kRotary: return true;
@@ -76,7 +76,7 @@ inline constexpr bool IsCompiled(graph::BlockKind kind) {
 
 // Whether the block palette offers `kind`. Independent of IsCompiled: a
 // kind can be built and still withheld from the picker while its quality is
-// being worked on (ring-mod, granular-delay today).
+// being worked on.
 inline constexpr bool IsInPalette(graph::BlockKind kind) {
   switch (kind) {
     case graph::BlockKind::kNoiseGate: return true;
@@ -90,7 +90,7 @@ inline constexpr bool IsInPalette(graph::BlockKind kind) {
     case graph::BlockKind::kDelay: return true;
     case graph::BlockKind::kReverb: return true;
     case graph::BlockKind::kRingMod: return true;
-    case graph::BlockKind::kGranularDelay: return false;
+    case graph::BlockKind::kGranularDelay: return true;
     case graph::BlockKind::kFilter: return true;
     case graph::BlockKind::kPitchShifter: return true;
     case graph::BlockKind::kRotary: return true;

@@ -626,7 +626,7 @@ constexpr double TailSilenceSecondsFor(graph::BlockKind kind) {
   switch (kind) {
     case graph::BlockKind::kReverb: return 0.5;         // pre-delay + reflections
     case graph::BlockKind::kDelay: return 1.5;          // 1 s between repeats
-    case graph::BlockKind::kGranularDelay: return 8.0;  // 2 s + a 4-6 s grain buffer
+    case graph::BlockKind::kGranularDelay: return 8.0;  // grains start up to 4 s back, 1 s apart
     default: return 0.0;
   }
 }

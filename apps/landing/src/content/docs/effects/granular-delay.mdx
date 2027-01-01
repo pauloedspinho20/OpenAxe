@@ -1,0 +1,34 @@
+---
+title: Granular Delay
+description: Repeats cut into tiny grains, for clouds, octave shimmer, glitches and held chords.
+sidebar:
+  order: 1
+---
+
+import EffectParams from '../../../components/EffectParams.astro'
+
+![Granular Delay Details console showing time, tempo sync, grain size, density, pitch, jitter, feedback, spread, character, freeze and mix](../../../assets/screenshots/effect-granular-delay.webp)
+
+**Granular Delay** repeats what you play in short, overlapping pieces called grains. Each grain can be shifted in pitch, moved in time and placed left or right on its own, so a repeat can be a clean echo, a cloud or a handful of fragments.
+
+## Controls
+
+<EffectParams kind="granular-delay" />
+
+## Grain Size and Density
+
+Together they set how many grains play at once. At the defaults, 80 ms and 25 per second, two always overlap and the sound is continuous. Make the grains short and few, such as 40 ms and 12 per second, and you hear the gaps between them. Above twelve at once, more Density changes nothing.
+
+## Freeze
+
+**Freeze** holds the last sound you played until you turn it off. New notes don't go into it, so you can play over the top. **Pitch**, **Grain Size** and **Jitter** still work on the held sound.
+
+- Let a chord ring before you press it. It holds up to the last 600 ms, and longer grains reach a little further back.
+- Assign it to a footswitch with [MIDI Learn](/docs/control/midi#map-a-knob-or-pedal-to-a-parameter).
+- A preset saved with Freeze on has nothing to hold yet, so it holds the first sound you play.
+
+## Tips
+
+- For shimmer, set **Pitch** to +12 and **Feedback** to 50% or more. Every repeat climbs another octave until it is too high to hear.
+- Shifted chords are cleanest with **Jitter** at 20% or less. Above that, the grains drift apart and the pitch gets looser.
+- Short **Time** with a high **Pitch** makes the grains shorter than you set, because a raised grain would catch up with what you are playing.
