@@ -93,6 +93,7 @@ const blockKinds: BlockKind[] = [
   'rotary',
   'synth',
   'poly-synth',
+  'fm-synth',
   'looper',
 ]
 

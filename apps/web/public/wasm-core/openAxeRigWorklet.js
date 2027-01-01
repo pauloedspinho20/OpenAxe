@@ -82,6 +82,7 @@ const REVERB_ALGORITHM = {
 }
 
 const BYTES_PER_FLOAT = 4
+const FM_OPERATORS = 6
 // Audio-interface channels the hardware input/output carry (issue #566);
 // matches RigWorkletNode.HARDWARE_CHANNELS and the core's 16-channel cap.
 const HW_CHANNELS = 16
@@ -174,8 +175,9 @@ class OpenAxeRigProcessor extends AudioWorkletProcessor {
       this.outPtrs = module._malloc(8)
       // Synth MIDI (#593): one message at a time, copied into this buffer.
       this.midiBytes = module._malloc(MIDI_BYTES)
-      // Out-params of openaxe_get_synth_block_tracking (#595): hz, confidence, gate.
-      this.trackingPtr = module._malloc(12)
+      // Out-params of openaxe_get_synth_block_tracking (#595: hz, confidence, gate)
+      // and openaxe_get_fm_operator_levels.
+      this.trackingPtr = module._malloc(FM_OPERATORS * 4)
       this.looperPtr = module._malloc(LOOPER_FIELDS * 4)
       module.HEAPU32.set([this.inL, this.inR], this.inPtrs >> 2)
       module.HEAPU32.set([this.outL, this.outR], this.outPtrs >> 2)
@@ -688,6 +690,45 @@ class OpenAxeRigProcessor extends AudioWorkletProcessor {
             )
           }
           if (reply) reply.ok = true
+          break
+        }
+        case 'setFmPatch': {
+          // An FM Synth's whole patch at once: a note must not start on half of it.
+          const ctx = this.graphContext(message, reply)
+          if (!ctx) break
+          const coreBlock = this.toCoreBlock(message.block, ctx.blocks)
+          const { fields, params } = message
+          const ptr = module._malloc((fields.length + params.length) * 4)
+          if (coreBlock !== null && coreBlock >= 0 && ptr) {
+            const paramsPtr = ptr + fields.length * 4
+            module.HEAP32.set(fields, ptr >> 2)
+            module.HEAPF32.set(params, paramsPtr >> 2)
+            module._openaxe_set_fm_synth_patch(
+              ctx.graph,
+              coreBlock,
+              ptr,
+              fields.length,
+              paramsPtr,
+              params.length,
+            )
+          }
+          if (ptr) module._free(ptr)
+          if (reply) reply.ok = true
+          break
+        }
+        case 'fmOperatorLevels': {
+          if (!reply) break
+          const coreBlock = this.blockByJs.get(message.block)
+          const p = this.trackingPtr
+          if (
+            coreBlock !== undefined &&
+            module._openaxe_get_fm_operator_levels(this.graph, coreBlock, p)
+          ) {
+            reply.fmLevels = Array.from(module.HEAPF32.subarray(p >> 2, (p >> 2) + FM_OPERATORS))
+            reply.ok = true
+          } else {
+            reply.error = 'not an FM Synth block'
+          }
           break
         }
         case 'synthMidi': {

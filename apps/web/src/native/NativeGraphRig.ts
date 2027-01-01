@@ -561,6 +561,13 @@ export class NativeGraphRig implements LooperRig, GraphRigControls, PresetRig, S
     }
   }
 
+  /** How loud each operator of an FM Synth is, 0..1, polled by its editor while open. */
+  async getFmOperatorLevels(id: string): Promise<number[] | null> {
+    if (this.getBlock(id)?.kind !== 'fm-synth') return null
+    const reply = await this.bridge.fmOperatorLevels({ blockId: id }).catch(() => null)
+    return reply?.levels ?? null
+  }
+
   /** The shell reads the pedals itself (midi_input.h, plugin.cpp); this is for what it cannot hear. */
   looperPedal({ action, pressed, hasRelease }: LooperPedal): void {
     const command = LOOPER_ACTIONS.indexOf(action)

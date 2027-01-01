@@ -1,5 +1,6 @@
 import { isSynthConfigKey, synthConfigCode } from '../effects/synthConfig'
 import type { EffectParams } from '../effects/Effect'
+import { sendFmPatch } from '../effects/fmPatch'
 import { orderedParamEntries } from '../effects/paramOrder'
 import { mapStringParam } from '../effects/stringParamMaps'
 import type { BlockKind } from './blocks/Block'
@@ -22,6 +23,8 @@ export class RigBlock implements PresetBlock {
   private readonly worklet: RigBlockPort
   private readonly id: string
   private params: EffectParams = {}
+  /** Whether the engine is known to have `params`. */
+  private sent = false
   private bypassed = false
   assets = new BlockAssets()
 
@@ -44,7 +47,9 @@ export class RigBlock implements PresetBlock {
     } = params as Record<string, unknown>
     void _slimSnake
     void _slimCamel
+    const last = this.sent ? this.params : null
     this.params = { ...(rest as EffectParams) }
+    this.sent = true
 
     // The Input/Output knobs are block I/O trims, not DSP params. They must not
     // go through setParam: the core's input_level/output_level params exist only
@@ -55,6 +60,15 @@ export class RigBlock implements PresetBlock {
     const outputTrim = typeof output === 'number' ? output : undefined
     if (inputTrim !== undefined || outputTrim !== undefined) {
       this.worklet.setTrim(this.id, inputTrim, outputTrim)
+    }
+
+    if (this.kind === 'fm-synth') {
+      sendFmPatch(last, params, {
+        patch: (patch) => this.worklet.setFmPatch(this.id, patch),
+        field: (field, value) => this.worklet.setSynthConfig(this.id, field, value),
+        param: (key, value) => this.worklet.setParam(this.id, key, value),
+      })
+      return
     }
 
     for (const [key, value] of orderedParamEntries(params)) {
@@ -209,6 +223,7 @@ export class RigBlock implements PresetBlock {
 
   restoreBlockState(snapshot: BlockSnapshot): void {
     this.params = { ...snapshot.params }
+    this.sent = true
     this.bypassed = snapshot.bypassed
     this.assets = snapshot.assets.clone()
   }

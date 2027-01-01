@@ -292,6 +292,15 @@ export interface OpenAxeBridge {
     value: number
     stage?: boolean
   }): Promise<OpenAxeOk>
+  /** An FM Synth's whole patch at once: every config field and every param, by index. */
+  setFmPatch(args: {
+    blockId: string
+    fields: number[]
+    params: number[]
+    stage?: boolean
+  }): Promise<OpenAxeOk>
+  /** How loud each operator of an FM Synth is, 0..1; live graph only. */
+  fmOperatorLevels(args: { blockId: string }): Promise<OpenAxeOk & { levels?: number[] }>
   /** The synth's pitch-tracking readout (#595); live graph only. */
   synthTracking(args: { blockId: string }): Promise<OpenAxeSynthTracking>
   /** A press on the rig's Looper, or its release (issue #716); `command` as in engine/looper.ts. */
@@ -737,6 +746,12 @@ class NativeBridge implements OpenAxeBridge {
   }
   setSynthConfig(args: { blockId: string; field: number; value: number; stage?: boolean }) {
     return this.call<OpenAxeOk>('setSynthConfig', args)
+  }
+  setFmPatch(args: { blockId: string; fields: number[]; params: number[]; stage?: boolean }) {
+    return this.call<OpenAxeOk>('setFmPatch', args)
+  }
+  fmOperatorLevels(args: { blockId: string }) {
+    return this.call<OpenAxeOk & { levels?: number[] }>('fmOperatorLevels', args)
   }
   synthTracking(args: { blockId: string }) {
     return this.call<OpenAxeSynthTracking>('synthTracking', args)

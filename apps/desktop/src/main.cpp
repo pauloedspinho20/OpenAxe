@@ -122,7 +122,7 @@ constexpr const char* kPlaceholderHtml = R"(<!doctype html>
         <option>amp-cab</option><option>pedal</option><option>outboard</option>
         <option>space</option><option>cab</option><option>mixer</option>
         <option>send</option><option>return</option>
-        <option>synth</option><option>poly-synth</option>
+        <option>synth</option><option>poly-synth</option><option>fm-synth</option>
       </select>
       <button id="add">Add block</button>
       <button id="wire">Wire IN &rarr; blocks &rarr; OUT</button>

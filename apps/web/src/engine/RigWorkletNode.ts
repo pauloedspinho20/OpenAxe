@@ -1,3 +1,4 @@
+import type { FmPatch } from '../effects/fmPatch'
 import type { SceneWrite } from './SceneWriter'
 import { reseeds } from '../effects/paramOrder'
 import { loadCoreWasm } from './coreWasm'
@@ -57,6 +58,7 @@ export const KIND_TO_CORE: Record<BlockKind, number> = {
   looper: 24,
   'multiband-compressor': 25,
   'poly-synth': 26,
+  'fm-synth': 27,
 }
 
 /** What the core reports about a loaded capture (`openaxe_block_model_info`). */
@@ -103,6 +105,8 @@ export interface RigBlockPort {
   setReverbAlgorithm(blockId: string, algorithm: string): void
   /** One synth config field (#592/#595; codes from effects/synthConfig.ts). */
   setSynthConfig(blockId: string, field: number, value: number): void
+  /** An FM Synth's whole patch at once (effects/fmPatch.ts). */
+  setFmPatch(blockId: string, patch: FmPatch): void
   /** A Send's bus, or the bus a Return reads (0 = unlinked) - issue #566. */
   setRelayLink(blockId: string, link: number): void
   /** A relay's audio-interface channel code (0 = none) - issue #566. */
@@ -152,6 +156,7 @@ interface WorkletReply {
   gainReductions?: Record<string, number>
   bandReductions?: Record<string, number[]>
   synthTracking?: SynthTracking
+  fmLevels?: number[]
   /** The core's OpenAxeLooperStatusField values, or null without a Looper. */
   looperStatus?: number[] | null
   /** loopTransfer's result, and what it read. */
@@ -445,6 +450,20 @@ export class RigWorkletNode {
    */
   setSynthConfig(blockId: string, field: number, value: number): void {
     this.send({ type: 'setSynthConfig', block: blockId, field, value })
+  }
+
+  setFmPatch(blockId: string, patch: FmPatch): void {
+    this.send({ type: 'setFmPatch', block: blockId, ...patch })
+  }
+
+  setFmPatchStaged(blockId: string, patch: FmPatch): void {
+    this.send({ type: 'setFmPatch', block: blockId, ...patch, stage: true })
+  }
+
+  /** How loud each operator of an FM Synth is, 0..1. */
+  async fmOperatorLevels(blockId: string): Promise<number[] | null> {
+    const reply = await this.request({ type: 'fmOperatorLevels', block: blockId })
+    return (reply.ok && reply.fmLevels) || null
   }
 
   /**

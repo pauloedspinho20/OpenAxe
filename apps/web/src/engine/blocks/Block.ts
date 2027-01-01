@@ -22,7 +22,9 @@ export type { EffectParams } from '../../effects/Effect'
  *
  * 'poly-synth' is the P-Synth, its eight-voice sibling: two oscillators a voice.
  *
+ * 'fm-synth' (epic #854): sixteen voices of six operators.
+ *
  * 'looper' (epic #710): only one fits in a rig (see engine/blocks/onePerRig.ts).
  */
 export type BlockKind =
-  EffectKind | Gear | 'mixer' | 'send' | 'return' | 'synth' | 'poly-synth' | 'looper'
+  EffectKind | Gear | 'mixer' | 'send' | 'return' | 'synth' | 'poly-synth' | 'fm-synth' | 'looper'

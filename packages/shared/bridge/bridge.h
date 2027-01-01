@@ -123,6 +123,8 @@ class StudioBridge {
   // Mono Synth (#595): one structured config field (Tier 1, no suspend;
   // stage-capable) and the pitch tracker's live readout for its panel.
   std::string HandleSetSynthConfig(const std::string& req);
+  std::string HandleSetFmPatch(const std::string& req);
+  std::string HandleFmOperatorLevels(const std::string& req);
   std::string HandleSynthTracking(const std::string& req);
   std::string HandleLooperPedal(const std::string& req);
   std::string HandleLooperStatus(const std::string& req);
