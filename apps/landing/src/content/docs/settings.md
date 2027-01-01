@@ -68,6 +68,7 @@ See [Camera control](/docs/control/camera).
 ![Settings → Tone3000 tab with account connection, Factory Pack and bulk library import](../../assets/screenshots/doc-settings-tone3000.webp)
 
 - **Tone3000 Account**: **Connect Tone3000** or **Disconnect**. Connect once to search the catalog and download models; models you've already downloaded load without it.
+- **Catalog**: **Browse All Models** opens the TONE3000 catalog on every type of model at once, with your library, favorites and own models. **Type** narrows it to one. **Simple tone variant names** lists a tone's files without the words all their names share.
 - **Factory Pack**: **Download Factory Pack** fetches the starter rig's captures.
 - **AI Rig Builder → Search for captures automatically**: lets the [AI rig builder](/docs/presets-and-scenes#captures-for-an-ai-rig) look in your own TONE3000 lists, then search the catalog, by itself for the captures a rig needs. Only the names of the gear are sent. Off until you turn it on here or in the builder.
 - **Import Account Tones**: bring your TONE3000 models into your library: **All**, **Downloaded**, **Favorited** or **My models**.

@@ -22,6 +22,7 @@ import type { GraphRig } from '../../../engine/GraphRig'
 import { useIsMobile } from '../../../hooks/useViewport'
 import { gainDb } from '../../../effects/paramSchema'
 import { applyPreset } from '../../../presets/apply'
+import { trackRigLoad } from '../../../state/rigLoadStore'
 import { savePreset } from '../../../presets/presetStore'
 import { useCurrentPresetStore } from '../../../state/currentPresetStore'
 import { useGraphStore } from '../../../state/graphStore'
@@ -245,7 +246,7 @@ export function AiRigDialog({ rig, context }: AiRigDialogProps) {
       }
 
       if (rig && context) {
-        const result = await applyPreset(context, preset, rig, useGraphStore)
+        const result = await trackRigLoad(applyPreset(context, preset, rig, useGraphStore))
         // Unsaved, it belongs to no preset: Save then asks for a name instead of
         // writing over the preset that was loaded before.
         useCurrentPresetStore.getState().setSaved(saveToBank ? preset : null)

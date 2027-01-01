@@ -50,7 +50,7 @@ export interface AccountImportOptions {
   signal?: AbortSignal | undefined
 }
 
-function inferSlot(tone: Tone): 'model' | 'ir' {
+export function inferSlot(tone: Pick<Tone, 'format' | 'gear'>): 'model' | 'ir' {
   return tone.format === 'ir' || tone.gear === 'cab' ? 'ir' : 'model'
 }
 

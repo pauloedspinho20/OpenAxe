@@ -15,6 +15,7 @@ import { CameraPanel } from './panels/CameraPanel'
 import { GeneralPanel } from './panels/GeneralPanel'
 import { Tone3000Panel } from './panels/Tone3000Panel'
 import { StoragePanel } from './panels/StoragePanel'
+import { useTone3000Browser } from '../../../tone3000/browserStore'
 import { useTone3000Jobs } from './panels/useTone3000Jobs'
 
 export interface SettingsDialogProps {
@@ -69,6 +70,8 @@ export function SettingsDialog({
   const tabs = SETTINGS_TABS.filter((id) => id !== 'camera' || getShellKind() !== 'plugin')
   const tab = tabs.includes(storedTab) ? storedTab : 'audio'
   const setTab = useSettingsStore((s) => s.setSettingsTab)
+  // The catalog opens above this dialog and closes on its own.
+  const browsing = useTone3000Browser((s) => s.open)
   const { theme, setTheme } = useTheme()
 
   useEffect(() => {
@@ -76,13 +79,13 @@ export function SettingsDialog({
   }, [open, clearTone3000Messages])
 
   useEffect(() => {
-    if (!open) return
+    if (!open || browsing) return
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') onClose()
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [open, onClose])
+  }, [open, browsing, onClose])
 
   // On a phone the tabs scroll: bring the open one into view.
   const tabsRef = useRef<HTMLDivElement | null>(null)
@@ -99,6 +102,7 @@ export function SettingsDialog({
     <Dialog
       open={open}
       onClose={onClose}
+      closeDisabled={browsing}
       title="Settings"
       className={styles.dialog}
       mobilePresentation="fullscreen"

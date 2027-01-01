@@ -27,7 +27,8 @@ export interface AudioSearchResult {
 }
 
 interface Props {
-  gear: Gear
+  /** Null for every type. */
+  gear: Gear | null
   context: AudioContext | null
   /** Optional pre-decoded clip seeded from Looper or CAPTURE. */
   seedClip?: SeedAudioClip | null | undefined
@@ -253,7 +254,7 @@ export function AudioSearchPanel({
         {
           embedding,
           limit: SIMILAR_LIMIT,
-          gear: [gear],
+          ...(gear ? { gear: [gear] } : {}),
         },
         controller.signal,
       )

@@ -3,9 +3,10 @@ import { useTone3000Auth } from '../../tone3000/authStore'
 import { useTone3000Browser, type BrowserPick } from '../../tone3000/browserStore'
 import { Tone3000Library, useTone3000Library } from '../../tone3000/library'
 import type { Tone3000LibraryEntry } from '../../tone3000/library'
-import { apiListCreatedTones, apiListFavoritedTones, apiSearchTones } from '../../tone3000/client'
+import { apiListCreatedTones, apiListFavoritedTones } from '../../tone3000/client'
+import { CATALOG_PAGE_SIZE, catalogPage, searchCatalog } from '../../tone3000/searchCatalog'
 import type { BlockLoadTarget } from '../../tone3000/importService'
-import type { SimilarModelMatch, Tone } from '../../tone3000/types'
+import type { Gear, SimilarModelMatch, Tone } from '../../tone3000/types'
 import { formatSimilarityPercent } from '../../tone3000/audioPrep'
 import { AudioSearchPanel, type AudioSearchResult } from './AudioSearchPanel'
 import type { Tone3000ToneSnapshot } from '../../tone3000/library'
@@ -19,6 +20,7 @@ import {
 import { bulkDownloadToneModels } from '../../tone3000/bulkDownload'
 import {
   importAccountTones,
+  inferSlot,
   type AccountImportProgress,
   type AccountImportScope,
 } from '../../tone3000/accountImport'
@@ -46,9 +48,6 @@ import { groupLibraryByTone } from '../../tone3000/libraryGroups'
 import type { LibraryGroup } from '../../tone3000/libraryGroups'
 import styles from './Tone3000Browser.module.css'
 import { CloseIcon } from '../../../../../packages/ui/src/icons/GeneraIcons'
-
-/** Max results /tones/search and /tones/favorited return per page (per API docs). */
-const SEARCH_PAGE_SIZE = 25
 
 interface Props {
   /** Loads an imported model/IR into the target Amp/Cab block (null = engine off). */
@@ -78,6 +77,20 @@ const GEAR_LABELS: Record<Tone['gear'], string> = {
   cab: 'CAB IR',
 }
 
+/** The types the catalog of everything can be narrowed to. */
+const GEAR_FILTERS: readonly { value: Gear; label: string }[] = [
+  { value: 'amp', label: 'Amps' },
+  { value: 'amp-cab', label: 'Amp+Cabs' },
+  { value: 'pedal', label: 'Pedals' },
+  { value: 'outboard', label: 'Outboard' },
+  { value: 'space', label: 'Spaces' },
+  { value: 'cab', label: 'Cab IRs' },
+]
+
+/** Files without tone data only say whether they are a model or an IR. */
+const isOfGear = (group: LibraryGroup, gear: Gear) =>
+  group.tone ? group.tone.gear === gear : gear === 'cab' && group.latest.kind === 'ir'
+
 function matchesQuery(text: string, query: string): boolean {
   return !query || text.toLowerCase().includes(query.trim().toLowerCase())
 }
@@ -93,7 +106,7 @@ export function Tone3000Browser({ target, context, rig = null }: Props) {
   const [search, setSearch] = useState<SearchState>(DEFAULT_SEARCH)
   const [debouncedQuery, setDebouncedQuery] = useState('')
   const [tones, setTones] = useState<Tone[]>([])
-  const [total, setTotal] = useState(0)
+  const [totalPages, setTotalPages] = useState(0)
   const [page, setPage] = useState(1)
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -117,6 +130,15 @@ export function Tone3000Browser({ target, context, rig = null }: Props) {
   const [confirmDeleteGroup, setConfirmDeleteGroup] = useState<LibraryGroup | null>(null)
   const [audioSearchOpen, setAudioSearchOpen] = useState(false)
   const [audioResult, setAudioResult] = useState<AudioSearchResult | null>(null)
+
+  // The catalog of everything, opened from Settings: on all types, or the one chosen in it.
+  const isCatalog = browser.previewGear === 'all'
+  const [gearFilter, setGearFilter] = useState<Gear | 'all'>('all')
+  const askedGear = (browser.target ?? browser.pick)?.gear ?? browser.previewGear
+  const shownGear = isCatalog ? gearFilter : askedGear
+  /** The one type on show; null for every type. */
+  const gear: Gear | null = shownGear === 'all' ? null : shownGear
+  const ofKind = gear ? GEAR_LABELS[gear] : 'every type'
 
   // Asked for a capture by something else: start on its search. Set while rendering, so the
   // picks of an empty search are never fetched first.
@@ -144,13 +166,14 @@ export function Tone3000Browser({ target, context, rig = null }: Props) {
 
   useEffect(() => {
     setPage(1)
-  }, [scope])
+  }, [scope, gearFilter])
 
   // Curated startup view (#535): ALL tab with no query and no filters. Any
   // typed query or filter leaves it immediately, so nothing is ever blocked.
   const isAudioSearchActive = scope === 'browse' && audioResult !== null
   const isPicksView =
     scope === 'browse' &&
+    !isCatalog &&
     !showAll &&
     !search.query &&
     !debouncedQuery &&
@@ -177,8 +200,7 @@ export function Tone3000Browser({ target, context, rig = null }: Props) {
   // from different endpoints, and Favorites/Created skip the free-text and
   // sort filters, which only the search endpoint supports.
   useEffect(() => {
-    const activeGear = (browser.target ?? browser.pick)?.gear ?? browser.previewGear
-    if (scope === 'library' || !browser.open || !activeGear) return
+    if (scope === 'library' || !browser.open || !askedGear) return
     // The picks view loads its own shelves; audio search supplies its own ranked matches.
     if (isPicksView || isAudioSearchActive) return
     // A typed query is still inside its debounce window: wait for it to settle
@@ -187,33 +209,22 @@ export function Tone3000Browser({ target, context, rig = null }: Props) {
     let cancelled = false
     setLoading(true)
     setError(null)
+    const ofGear = gear ? { gear } : {}
     const request =
       scope === 'favorites'
-        ? apiListFavoritedTones({
-            page,
-            pageSize: SEARCH_PAGE_SIZE,
-            gear: activeGear,
-          })
+        ? catalogPage(page, (at) => apiListFavoritedTones({ ...at, ...ofGear }))
         : scope === 'created'
-          ? apiListCreatedTones({
-              page,
-              pageSize: SEARCH_PAGE_SIZE,
-              gear: activeGear,
-            })
-          : apiSearchTones({
+          ? catalogPage(page, (at) => apiListCreatedTones({ ...at, ...ofGear }))
+          : searchCatalog(gear, page, {
               query: debouncedQuery,
-              page,
-              pageSize: SEARCH_PAGE_SIZE,
               sort: search.sort,
-              architecture: 2,
-              gears: [activeGear],
               ...(creatorFilter ? { creators: [creatorFilter] } : {}),
             })
     request
       .then((res) => {
         if (cancelled) return
         setTones(res.data)
-        setTotal(res.total)
+        setTotalPages(res.totalPages)
         setNeedsConnect(false)
       })
       .catch((err: unknown) => {
@@ -242,6 +253,7 @@ export function Tone3000Browser({ target, context, rig = null }: Props) {
     browser.target,
     browser.pick,
     browser.previewGear,
+    gear,
     search.sort,
     creatorFilter,
     isPicksView,
@@ -282,17 +294,18 @@ export function Tone3000Browser({ target, context, rig = null }: Props) {
   const loadedSourceUrl = loadedEntry?.sourceUrl ?? null
   const detailIsLoaded = detailTone !== null && loadedSourceUrl === detailTone.url
 
+  const slot: 'model' | 'ir' =
+    (browser.target ?? browser.pick)?.slot ?? (gear === 'cab' ? 'ir' : 'model')
+  /** What a tone's files are. Only the catalog of everything shows both kinds. */
+  const slotOf = (tone: Pick<Tone, 'format' | 'gear'>) => (isCatalog ? inferSlot(tone) : slot)
+
   const handleQuickDownloadAll = async (tone: Tone) => {
-    const activeGear = (browser.target ?? browser.pick)?.gear ?? browser.previewGear
-    if (!activeGear) return
-    const slot: 'model' | 'ir' =
-      (browser.target ?? browser.pick)?.slot ?? (activeGear === 'cab' ? 'ir' : 'model')
     setQuickDownloadingToneId(tone.id)
     setImportError(null)
     setImportNotice(null)
     try {
       const models = await listToneModels(tone.id)
-      const result = await bulkDownloadToneModels({ tone, models, slot })
+      const result = await bulkDownloadToneModels({ tone, models, slot: slotOf(tone) })
       if (result.failed > 0) {
         setImportError(
           `Download: ${result.ok} ok, ${result.skipped} skipped, ${result.failed} failed. ${result.errors.join('; ')}`,
@@ -394,7 +407,8 @@ export function Tone3000Browser({ target, context, rig = null }: Props) {
     setCreatorFilter('')
     setShowAll(false)
     setTones([])
-    setTotal(0)
+    setTotalPages(0)
+    setGearFilter('all')
     setPage(1)
     setError(null)
     setNeedsConnect(false)
@@ -406,31 +420,29 @@ export function Tone3000Browser({ target, context, rig = null }: Props) {
     setAudioResult(null)
   }
 
-  if (!browser.open || (!browser.target && !browser.pick && !browser.previewGear)) return null
+  if (!browser.open || !askedGear) return null
 
-  const gear: Tone['gear'] = (browser.target ?? browser.pick)?.gear ?? browser.previewGear ?? 'amp'
-  const slot: 'model' | 'ir' =
-    (browser.target ?? browser.pick)?.slot ?? (gear === 'cab' ? 'ir' : 'model')
   const isBrowseOnly = browser.target === null && browser.pick === null
-  const totalPages = Math.ceil(total / SEARCH_PAGE_SIZE)
   const listClass = viewMode === 'cards' ? styles.cardsGrid : styles.list
   const cardClass = `${styles.card} ${viewMode === 'cards' ? styles.cardVertical : ''}`
   // One card per tone, like the ALL tab; the details dialog lists its files.
-  const libraryGroups = groupLibraryByTone(library.filter((e) => e.kind === slot))
+  const libraryGroups = isCatalog
+    ? groupLibraryByTone(library).filter((g) => !gear || isOfGear(g, gear))
+    : groupLibraryByTone(library.filter((e) => e.kind === slot))
   const filteredLibrary = libraryGroups.filter(
     (g) =>
       matchesQuery(g.title, search.query) ||
       matchesQuery(g.creator, search.query) ||
       g.entries.some((e) => matchesQuery(e.name, search.query)),
   )
-  const LIBRARY_PAGE_SIZE = SEARCH_PAGE_SIZE
-  const libraryTotalPages = Math.ceil(filteredLibrary.length / LIBRARY_PAGE_SIZE)
+  const libraryTotalPages = Math.ceil(filteredLibrary.length / CATALOG_PAGE_SIZE)
   const pagedLibrary = filteredLibrary.slice(
-    (page - 1) * LIBRARY_PAGE_SIZE,
-    page * LIBRARY_PAGE_SIZE,
+    (page - 1) * CATALOG_PAGE_SIZE,
+    page * CATALOG_PAGE_SIZE,
   )
   const activeFilterCount = (search.sort !== 'trending' ? 1 : 0) + (creatorFilter ? 1 : 0)
   const backToPicks = () => {
+    setGearFilter('all')
     setShowAll(false)
     setCreatorFilter('')
     setSearch(DEFAULT_SEARCH)
@@ -455,6 +467,21 @@ export function Tone3000Browser({ target, context, rig = null }: Props) {
         return [...seen.values()].sort((a, b) => b.similarity - a.similarity)
       })()
     : []
+
+  const typeFilter = isCatalog && (
+    <Select
+      value={gearFilter}
+      onChange={(e) => setGearFilter(e.target.value as Gear | 'all')}
+      aria-label="Type"
+    >
+      <option value="all">All types</option>
+      {GEAR_FILTERS.map(({ value, label }) => (
+        <option key={value} value={value}>
+          {label}
+        </option>
+      ))}
+    </Select>
+  )
 
   const renderToneCard = (tone: Tone, className: string, similarity?: number) => {
     const inLibrary = library.some((e) => e.sourceUrl === tone.url)
@@ -522,7 +549,17 @@ export function Tone3000Browser({ target, context, rig = null }: Props) {
               else if (browser.pick) void handleQuickUse(tone)
               else void handleQuickDownloadAll(tone)
             }}
-            label={browser.pick ? 'USE' : isLoaded ? 'LOADED' : hasCached ? 'LOAD' : 'DOWNLOAD'}
+            label={
+              browser.pick
+                ? 'USE'
+                : isLoaded
+                  ? 'LOADED'
+                  : hasCached
+                    ? isCatalog
+                      ? 'DOWNLOADED'
+                      : 'LOAD'
+                    : 'DOWNLOAD'
+            }
             title={
               browser.pick
                 ? 'Use this capture'
@@ -530,7 +567,7 @@ export function Tone3000Browser({ target, context, rig = null }: Props) {
                   ? 'Loaded in the active block'
                   : hasCached
                     ? isBrowseOnly
-                      ? 'Place an Amp or Cab block to load models'
+                      ? 'In your library. To load it, open the catalog from a block'
                       : 'Load first cached file into active block'
                     : 'Download all files'
             }
@@ -544,8 +581,8 @@ export function Tone3000Browser({ target, context, rig = null }: Props) {
     <Dialog
       open={true}
       onClose={close}
-      title={`TONE3000 CATALOG · ${GEAR_LABELS[gear]}`}
-      width="min(1040px, 96vw)"
+      title={isCatalog || !gear ? 'TONE3000 CATALOG' : `TONE3000 CATALOG · ${GEAR_LABELS[gear]}`}
+      width="100%"
       // Above the dialog that asked for the capture.
       zIndex={browser.pick ? 360 : 300}
       loading={
@@ -652,25 +689,28 @@ export function Tone3000Browser({ target, context, rig = null }: Props) {
                 />
               )}
             </div>
-            {showBrowseFilters && (
+            {(showBrowseFilters || typeFilter) && (
               <div className={styles.filterRow}>
-                <Select
-                  value={search.sort}
-                  onChange={(e) =>
-                    setSearch((s) => ({ ...s, sort: e.target.value as SearchState['sort'] }))
-                  }
-                  aria-label="Sort"
-                >
-                  <option value="trending">Trending</option>
-                  <option value="newest">Newest</option>
-                  <option value="oldest">Oldest</option>
-                  <option value="downloads-all-time">Most downloaded</option>
-                  <option value="best-match">Best match</option>
-                </Select>
+                {typeFilter}
+                {showBrowseFilters && (
+                  <Select
+                    value={search.sort}
+                    onChange={(e) =>
+                      setSearch((s) => ({ ...s, sort: e.target.value as SearchState['sort'] }))
+                    }
+                    aria-label="Sort"
+                  >
+                    <option value="trending">Trending</option>
+                    <option value="newest">Newest</option>
+                    <option value="oldest">Oldest</option>
+                    <option value="downloads-all-time">Most downloaded</option>
+                    <option value="best-match">Best match</option>
+                  </Select>
+                )}
               </div>
             )}
 
-            {isPicksView && (
+            {isPicksView && gear && (
               <PicksToolbar
                 gear={gear}
                 onBrand={(brand) => setSearch((x) => ({ ...x, query: brand }))}
@@ -700,13 +740,13 @@ export function Tone3000Browser({ target, context, rig = null }: Props) {
 
           {scope === 'favorites' && (
             <p className={styles.hint}>
-              Tones you've favorited on tone3000.com - filtered by title, from {GEAR_LABELS[gear]}.
+              Tones you've favorited on tone3000.com - filtered by title, from {ofKind}.
             </p>
           )}
 
           {scope === 'created' && (
             <p className={styles.hint}>
-              Tones you've uploaded to tone3000.com - filtered by title, from {GEAR_LABELS[gear]}.
+              Tones you've uploaded to tone3000.com - filtered by title, from {ofKind}.
             </p>
           )}
 
@@ -720,11 +760,13 @@ export function Tone3000Browser({ target, context, rig = null }: Props) {
             </div>
           )}
 
-          {scope === 'browse' && !isPicksView && (
+          {scope === 'browse' && !isPicksView && (!isCatalog || audioResult) && (
             <div className={styles.picksBar}>
-              <OutlineButton onClick={backToPicks} title="Back to Picked by OpenAxe">
-                ← Picks
-              </OutlineButton>
+              {!isCatalog && (
+                <OutlineButton onClick={backToPicks} title="Back to Picked by OpenAxe">
+                  ← Picks
+                </OutlineButton>
+              )}
               {audioResult && (
                 <span className={`label ${styles.creatorChip}`}>
                   Audio match: {audioResult.filename} ({audioResult.startSec.toFixed(1)}s–
@@ -755,7 +797,7 @@ export function Tone3000Browser({ target, context, rig = null }: Props) {
             </div>
           )}
 
-          {isPicksView ? (
+          {isPicksView && gear ? (
             !needsConnect && (
               <PicksShelves
                 gear={gear}
@@ -804,13 +846,15 @@ export function Tone3000Browser({ target, context, rig = null }: Props) {
                   </p>
                   <p className={styles.hint}>
                     {scope === 'favorites'
-                      ? `Favorite ${GEAR_LABELS[gear].toLowerCase()}s on tone3000.com and they will show up here.`
+                      ? `Favorite ${gear ? `${GEAR_LABELS[gear].toLowerCase()}s` : 'tones'} on tone3000.com and they will show up here.`
                       : scope === 'created'
-                        ? `Tones you upload to tone3000.com appear here for ${GEAR_LABELS[gear].toLowerCase()}s.`
+                        ? `Tones you upload to tone3000.com appear here${gear ? ` for ${GEAR_LABELS[gear].toLowerCase()}s` : ''}.`
                         : 'Try different words or fewer filters.'}
                   </p>
                   {scope === 'browse' ? (
-                    <OutlineButton onClick={backToPicks}>Back to Picks</OutlineButton>
+                    <OutlineButton onClick={backToPicks}>
+                      {isCatalog ? 'Clear the search' : 'Back to Picks'}
+                    </OutlineButton>
                   ) : (
                     <OutlineButton onClick={() => setScope('browse')}>
                       Browse the catalog
@@ -857,6 +901,7 @@ export function Tone3000Browser({ target, context, rig = null }: Props) {
             )}
           </div>
           <div className={styles.filters}>
+            {typeFilter}
             <InputField
               type="text"
               placeholder="Filter your library"
@@ -873,7 +918,7 @@ export function Tone3000Browser({ target, context, rig = null }: Props) {
                 even offline.
               </p>
               <HardwareButton
-                label="Browse Picked by OpenAxe"
+                label={isCatalog ? 'Browse the catalog' : 'Browse Picked by OpenAxe'}
                 onClick={() => {
                   backToPicks()
                   setScope('browse')
@@ -932,17 +977,19 @@ export function Tone3000Browser({ target, context, rig = null }: Props) {
                     >
                       <MixerIcon size={16} />
                     </OutlineButton>
-                    <OutlineButton
-                      disabled={!target && !browser.pick}
-                      onClick={() => void reloadFromLibrary(latest)}
-                      title={
-                        fileCount > 1
-                          ? `Load ${latest.name} (latest download) - open details for the others`
-                          : `Load ${latest.name}`
-                      }
-                    >
-                      {browser.pick ? 'USE' : 'LOAD'}
-                    </OutlineButton>
+                    {!isCatalog && (
+                      <OutlineButton
+                        disabled={!target && !browser.pick}
+                        onClick={() => void reloadFromLibrary(latest)}
+                        title={
+                          fileCount > 1
+                            ? `Load ${latest.name} (latest download) - open details for the others`
+                            : `Load ${latest.name}`
+                        }
+                      >
+                        {browser.pick ? 'USE' : 'LOAD'}
+                      </OutlineButton>
+                    )}
                     <OutlineButton
                       variant="danger"
                       onClick={() => setConfirmDeleteGroup(group)}
@@ -1006,14 +1053,14 @@ export function Tone3000Browser({ target, context, rig = null }: Props) {
           onSelectTone={(nextTone) => setDetailTone(nextTone)}
           zIndex={browser.pick ? 380 : 340}
           onUse={browser.pick ? handBack : undefined}
-          kindLabel={GEAR_LABELS[gear] ?? gear}
+          kindLabel={GEAR_LABELS[gear ?? detailTone.gear]}
           loadedName={detailIsLoaded ? (loadedInTarget?.name ?? null) : null}
           entry={
             detailIsLoaded && loadedEntry
               ? loadedEntry
               : ({
-                  id: `tone3000:${slot}:${detailTone.id}`,
-                  kind: slot,
+                  id: `tone3000:${slotOf(detailTone)}:${detailTone.id}`,
+                  kind: slotOf(detailTone),
                   name: detailTone.title,
                   creator: detailTone.user.username,
                   sourceUrl: detailTone.url,
@@ -1024,7 +1071,7 @@ export function Tone3000Browser({ target, context, rig = null }: Props) {
                   model: null,
                 } as Tone3000LibraryEntry)
           }
-          slot={slot}
+          slot={slotOf(detailTone)}
           blockId={browser.target?.blockId ?? null}
           block={
             detailIsLoaded && browser.target && rig ? rig.getBlock(browser.target.blockId) : null

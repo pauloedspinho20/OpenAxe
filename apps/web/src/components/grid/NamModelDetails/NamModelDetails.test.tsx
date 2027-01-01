@@ -222,6 +222,91 @@ describe('NamModelDetails', () => {
     expect(screen.getByRole('button', { name: /^Download GA-9/ })).toBeInTheDocument()
   })
 
+  it('lists the variants without what their names share, and remembers the choice', async () => {
+    vi.mocked(t3kClient.apiListModels).mockResolvedValueOnce({
+      data: [
+        {
+          id: 501,
+          name: 'GA9_V2_TC8_PUSH_S',
+          size: 'standard',
+          architecture_version: '2',
+          model_url: 'https://www.tone3000.com/api/v1/models/501/download',
+          created_at: '',
+          updated_at: '',
+          user_id: '1',
+          tone_id: 101,
+        },
+        {
+          id: 502,
+          name: 'GA9_V2_TC7_WARM_S',
+          size: 'standard',
+          architecture_version: '2',
+          model_url: 'https://www.tone3000.com/api/v1/models/502/download',
+          created_at: '',
+          updated_at: '',
+          user_id: '1',
+          tone_id: 101,
+        },
+      ],
+      total: 1,
+      page: 1,
+      page_size: 50,
+      total_pages: 1,
+    })
+
+    render(
+      <NamModelDetails
+        open
+        onClose={vi.fn()}
+        kindLabel="Amp Model"
+        loadedName={null}
+        entry={{
+          id: 'tone3000:model:101',
+          kind: 'model',
+          name: 'Gibson GA-9',
+          creator: 'JOEBOR1776',
+          sourceUrl: 'https://www.tone3000.com/tones/101',
+          toneTitle: 'Gibson GA-9',
+          imageUrl: 'data:image/svg+xml,<svg xmlns="http://www.w3.org/2000/svg"/>',
+          importedAt: 1,
+          tone: {
+            id: 101,
+            title: 'Gibson GA-9',
+            description: 'Vintage tweed amp capture',
+            gear: 'amp',
+            format: 'nam',
+            license: 'CC0',
+            images: ['data:image/svg+xml,<svg xmlns="http://www.w3.org/2000/svg"/>'],
+            sizes: ['standard'],
+            makes: ['Gibson'],
+            tags: ['vintage'],
+            downloads_count: 782,
+            favorites_count: 42,
+            models_count: 1,
+            user: {
+              id: '1',
+              username: 'JOEBOR1776',
+              avatar_url: null,
+              url: 'https://www.tone3000.com/JOEBOR1776',
+            },
+            created_at: '2026-01-01T00:00:00Z',
+            url: 'https://www.tone3000.com/tones/101',
+          },
+          model: null,
+        }}
+      />,
+    )
+
+    expect(await screen.findByText('GA9_V2_TC8_PUSH_S')).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('switch', { name: 'Simple names' }))
+    expect(screen.getByText('TC8 PUSH')).toBeInTheDocument()
+    expect(screen.getByText('TC7 WARM')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Download GA9_V2_TC8_PUSH_S' })).toBeInTheDocument()
+    expect(JSON.parse(localStorage.getItem('openaxe-settings')!).state.simpleToneNames).toBe(true)
+    fireEvent.click(screen.getByRole('switch', { name: 'Simple names' }))
+    expect(screen.getByText('GA9_V2_TC7_WARM_S')).toBeInTheDocument()
+  })
+
   describe('Load', () => {
     const toneSnapshot = {
       id: 101,

@@ -38,11 +38,12 @@ export interface Tone3000BrowserState {
   open: boolean
   target: BrowserTarget | null
   pick: BrowserPick | null
-  previewGear: Gear | null
+  /** Opened without a block to load into: on this type of gear, or on every type. */
+  previewGear: Gear | 'all' | null
   seedAudio: SeedAudioClip | null
   openBrowser: (target: BrowserTarget) => void
   openPicker: (pick: BrowserPick) => void
-  openPreview: (gear?: Gear) => void
+  openPreview: (gear?: Gear | 'all') => void
   openAudioSearch: (seed: SeedAudioClip, targetOrGear?: BrowserTarget | Gear) => void
   clearSeedAudio: () => void
   closeBrowser: () => void

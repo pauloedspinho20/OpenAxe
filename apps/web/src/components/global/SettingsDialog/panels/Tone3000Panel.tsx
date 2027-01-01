@@ -9,6 +9,7 @@ import {
 } from '../../../../tone3000/importLoading'
 import { FactoryPackDisclosure } from '../../FactorySetupDialog/FactoryPackDisclosure'
 import { HardwareButton, HardwareSwitch, Select } from '@openaxe/ui'
+import { useTone3000Browser } from '../../../../tone3000/browserStore'
 import { useSettingsStore } from '../../../../state/settingsStore'
 import { PanelMessages } from './PanelMessages'
 import type { Tone3000Jobs } from './useTone3000Jobs'
@@ -19,6 +20,9 @@ export function Tone3000Panel({ jobs }: { jobs: Tone3000Jobs }) {
   const auth = useTone3000Auth()
   const aiToneSearch = useSettingsStore((s) => s.aiToneSearch)
   const setAiToneSearch = useSettingsStore((s) => s.setAiToneSearch)
+  const simpleToneNames = useSettingsStore((s) => s.simpleToneNames)
+  const setSimpleToneNames = useSettingsStore((s) => s.setSimpleToneNames)
+  const openPreview = useTone3000Browser((s) => s.openPreview)
   const [factoryConfirming, setFactoryConfirming] = useState(false)
   const {
     factoryBusy,
@@ -47,6 +51,30 @@ export function Tone3000Panel({ jobs }: { jobs: Tone3000Jobs }) {
             <HardwareButton label="Connect Tone3000" onClick={() => void auth.connect()} />
           )}
         </div>
+      </section>
+
+      <section className={styles.section}>
+        <span className={`label ${styles.sectionLabel}`}>Catalog</span>
+        <p className={styles.sectionHint}>
+          Every type of model in one place: amps, amp+cabs, pedals, outboard, spaces and cab IRs,
+          with your library, favorites and own models.
+        </p>
+        <div className={styles.actions}>
+          <HardwareButton label="Browse All Models" onClick={() => openPreview('all')} />
+        </div>
+        <div className={styles.row}>
+          <HardwareSwitch
+            label="Simple tone variant names"
+            labelPosition="left"
+            checked={simpleToneNames}
+            onChange={setSimpleToneNames}
+          />
+        </div>
+        <p className={styles.sectionHint}>
+          {simpleToneNames
+            ? 'Model details list the files of a tone without the words all their names share.'
+            : 'Model details list the files of a tone by their full names.'}
+        </p>
       </section>
 
       <section className={styles.section}>
