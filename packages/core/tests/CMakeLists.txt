@@ -498,6 +498,13 @@ if(OPENAXE_BLOCK_POLY_SYNTH)
   add_test(NAME poly_synth_test COMMAND poly_synth_test)
 endif()
 
+# FM Synth (epic #854): the voice engine and its block wrapper.
+if(OPENAXE_BLOCK_FM_SYNTH)
+  add_executable(fm_synth_test fm_synth_test.cpp)
+  target_link_libraries(fm_synth_test PRIVATE openaxe_core)
+  add_test(NAME fm_synth_test COMMAND fm_synth_test)
+endif()
+
 # Looper block (issue #715): the state table, timing, seams, undo, real-time
 # safety, and its place in the engine.
 if(OPENAXE_BLOCK_LOOPER)

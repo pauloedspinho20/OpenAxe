@@ -777,6 +777,79 @@ int main() {
     openaxe_graph_destroy(g);
   }
 
+  // ── FM Synth: one field, a whole patch, its readouts, and a reload ───────
+  if (openaxe::blocks::IsCompiled(openaxe::graph::BlockKind::kFmSynth)) {
+    OpenAxeGraph* g = openaxe_graph_create();
+    const int32_t synth = openaxe_add_block(g, OPENAXE_BLOCK_FM_SYNTH, 0, 0);
+    const int32_t other = openaxe_add_block(g, OPENAXE_BLOCK_POLY_SYNTH, 1, 0);
+    openaxe_reset(g, 48000.0, 128);
+    OPENAXE_EXPECT(openaxe_block_param_count(g, synth) == 30);
+    OPENAXE_EXPECT(openaxe_get_block_latency(g, synth) > 0);
+    OPENAXE_EXPECT(openaxe_get_synth_block_config(g, synth, OPENAXE_FM_SYNTH_SOURCE) == 2);
+    openaxe_set_synth_block_config(g, synth, OPENAXE_FM_SYNTH_ALGORITHM, 99);  // clamps
+    OPENAXE_EXPECT(openaxe_get_synth_block_config(g, synth, OPENAXE_FM_SYNTH_ALGORITHM) == 32);
+    openaxe_set_synth_block_config(g, synth, OPENAXE_FM_SYNTH_CONFIG_FIELD_COUNT, 1);  // unknown: no-op
+
+    std::vector<int32_t> fields(OPENAXE_FM_SYNTH_CONFIG_FIELD_COUNT);
+    std::vector<float> params(30);
+    for (int32_t f = 0; f < OPENAXE_FM_SYNTH_CONFIG_FIELD_COUNT; ++f) {
+      fields[static_cast<size_t>(f)] = openaxe_get_synth_block_config(g, synth, f);
+    }
+    for (int32_t i = 0; i < 30; ++i) params[static_cast<size_t>(i)] = openaxe_get_param(g, synth, i);
+    fields[OPENAXE_FM_SYNTH_ALGORITHM] = 5;
+    fields[2 * OPENAXE_FM_OPERATOR_FIELD_COUNT + OPENAXE_FM_SYNTH_OP_WAVE] = 3;
+    fields[5 * OPENAXE_FM_OPERATOR_FIELD_COUNT + OPENAXE_FM_SYNTH_OP_DETUNE] = -7;
+    fields[OPENAXE_FM_SYNTH_TRANSPOSE] = -99;  // clamps
+    fields[OPENAXE_FM_SYNTH_SOURCE] = 0;
+    params[2] = 42.0f;
+    const auto set_patch = [&](int32_t block, size_t field_count) {
+      return openaxe_set_fm_synth_patch(g, block, fields.data(), static_cast<int32_t>(field_count), params.data(), 30);
+    };
+    OPENAXE_EXPECT(set_patch(other, fields.size()) == 0);
+    OPENAXE_EXPECT(set_patch(999, fields.size()) == 0);
+    OPENAXE_EXPECT(set_patch(synth, fields.size() - 1) == 0);
+    params[3] = NAN;
+    OPENAXE_EXPECT(set_patch(synth, fields.size()) == 0);
+    OPENAXE_EXPECT(openaxe_get_synth_block_config(g, synth, OPENAXE_FM_SYNTH_ALGORITHM) == 32);
+    params[3] = 50.0f;
+    OPENAXE_EXPECT(set_patch(synth, fields.size()) == 1);
+    OPENAXE_EXPECT(openaxe_get_synth_block_config(g, synth, OPENAXE_FM_SYNTH_TRANSPOSE) == -24);
+    OPENAXE_EXPECT(GetParamBySymbol(g, synth, "op3_level") == 42.0f);
+
+    openaxe_connect(g, OPENAXE_IN_RAIL, 0, synth, 0);
+    openaxe_connect(g, synth, 0, OPENAXE_OUT_RAIL, 0);
+    const uint8_t chord[] = {0x90, 60, 100, 0x90, 64, 100, 0x90, 67, 100};
+    openaxe_synth_block_midi(g, chord, sizeof(chord), 0);
+    float in[128] = {}, l[128], r[128], peak = 0.0f;
+    const float* ins[1] = {in};
+    float* outs[2] = {l, r};
+    for (int b = 0; b < 40; ++b) {
+      openaxe_process(g, ins, 1, outs, 2, 128);
+      for (float v : l) peak = std::max(peak, std::fabs(v));
+    }
+    OPENAXE_EXPECT(peak > 0.05f && peak < 2.0f);
+    float levels[6] = {};
+    OPENAXE_EXPECT(openaxe_get_fm_operator_levels(g, synth, levels) == 1);
+    OPENAXE_EXPECT(levels[0] > 0.3f && levels[0] <= 1.0f);
+    OPENAXE_EXPECT(openaxe_get_fm_operator_levels(g, other, levels) == 0);
+
+    const int32_t needed = openaxe_serialize_state(g, nullptr, 0);
+    std::string doc(static_cast<size_t>(needed), '\0');
+    openaxe_serialize_state(g, doc.data(), needed);
+    doc.resize(std::strlen(doc.c_str()));
+    OPENAXE_EXPECT(doc.find("\"fm-synth\"") != std::string::npos);
+    OPENAXE_EXPECT(doc.find("\"half-squared\"") != std::string::npos);
+    OPENAXE_EXPECT(doc.find("\"op6Detune\"") != std::string::npos);
+    OpenAxeGraph* loaded = openaxe_graph_create();
+    OPENAXE_EXPECT(openaxe_load_state(loaded, doc.c_str()) == OPENAXE_LOAD_STATE_OK);
+    for (int32_t f = 0; f < OPENAXE_FM_SYNTH_CONFIG_FIELD_COUNT; ++f) {
+      OPENAXE_EXPECT(openaxe_get_synth_block_config(loaded, synth, f) == openaxe_get_synth_block_config(g, synth, f));
+    }
+    for (int32_t i = 0; i < 30; ++i) OPENAXE_EXPECT(openaxe_get_param(loaded, synth, i) == openaxe_get_param(g, synth, i));
+    openaxe_graph_destroy(loaded);
+    openaxe_graph_destroy(g);
+  }
+
   // ── Send/Return (issue #274, #566) serialize and restore ────────────────
   // The relays carry no params and no bypass; their document is their kind,
   // position and relay link. The implicit Send->Return hop is not a cable, so

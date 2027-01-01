@@ -77,6 +77,7 @@
 #endif
 // Unconditional: BlockState's config atomics are sized by it (header only;
 // the wrappers' sources are compiled only with their kinds).
+#include "openaxe/dsp/fm_synth_block.h"
 #include "openaxe/dsp/poly_synth_block.h"
 #include "openaxe/dsp/synth_block.h"
 #include "openaxe/dsp/smoothing.h"
@@ -452,6 +453,9 @@ using DspVariant = std::variant<std::monostate, dsp::NamAmp
 #if OPENAXE_BLOCK_POLY_SYNTH_COMPILED
                                 , dsp::PolySynthBlock
 #endif
+#if OPENAXE_BLOCK_FM_SYNTH_COMPILED
+                                , dsp::FmSynthBlock
+#endif
 #if OPENAXE_BLOCK_LOOPER_COMPILED
                                 , dsp::Looper
 #endif
@@ -584,6 +588,11 @@ constexpr dsp::ParamSmoothing kPolySynthSmoothing[] = {
 #include "dsp/generated/poly_synth_block_smoothing.inc"
 };
 #endif
+#if OPENAXE_BLOCK_FM_SYNTH_COMPILED
+constexpr dsp::ParamSmoothing kFmSynthSmoothing[] = {
+#include "dsp/generated/fm_synth_block_smoothing.inc"
+};
+#endif
 #if OPENAXE_BLOCK_LOOPER_COMPILED
 constexpr dsp::ParamSmoothing kLooperSmoothing[] = {
 #include "dsp/generated/looper_smoothing.inc"
@@ -599,17 +608,18 @@ void WithSynth(Dsp& dsp, Fn&& fn) {
 #if OPENAXE_BLOCK_POLY_SYNTH_COMPILED
   if (auto* synth = std::get_if<dsp::PolySynthBlock>(&dsp)) fn(*synth);
 #endif
+#if OPENAXE_BLOCK_FM_SYNTH_COMPILED
+  if (auto* synth = std::get_if<dsp::FmSynthBlock>(&dsp)) fn(*synth);
+#endif
   (void)dsp;
   (void)fn;
 }
 
-static_assert(dsp::kPolySynthFieldCount <= dsp::kSynthConfigFieldCount,
-              "SceneSettings::synth_config holds either synth's fields");
-
 // How many config fields a synth kind has, 0 for the others.
 int SynthFieldCount(graph::BlockKind kind) {
   if (kind == graph::BlockKind::kSynth) return dsp::kSynthConfigFieldCount;
-  return kind == graph::BlockKind::kPolySynth ? dsp::kPolySynthFieldCount : 0;
+  if (kind == graph::BlockKind::kPolySynth) return dsp::kPolySynthFieldCount;
+  return kind == graph::BlockKind::kFmSynth ? static_cast<int>(dsp::kFmFieldCount) : 0;
 }
 
 }  // namespace
@@ -762,9 +772,10 @@ struct AudioEngine::SceneSettings {
   std::atomic<float> input_trim{1.0f};
   std::atomic<float> output_trim{1.0f};
   std::atomic<bool> relay_muted{false};
-  // Synth blocks only: the structured settings, by dsp::SynthConfigField, or
-  // dsp::PolySynthField (the first kPolySynthFieldCount) on a Poly Synth.
-  std::array<std::atomic<int32_t>, dsp::kSynthConfigFieldCount> synth_config{};
+  // Synth blocks only, empty on others: the structured settings, by
+  // dsp::SynthConfigField, dsp::PolySynthField or dsp::FmField. Sized before the
+  // audio thread can see the block, and never again.
+  std::vector<std::atomic<int32_t>> synth_config;
 
   void CopyFrom(const SceneSettings& other) {
     const auto copy = [](auto& to, const auto& from) {
@@ -777,6 +788,9 @@ struct AudioEngine::SceneSettings {
     copy(input_trim, other.input_trim);
     copy(output_trim, other.output_trim);
     copy(relay_muted, other.relay_muted);
+    if (synth_config.size() != other.synth_config.size()) {
+      synth_config = std::vector<std::atomic<int32_t>>(other.synth_config.size());
+    }
     for (size_t i = 0; i < synth_config.size(); ++i) copy(synth_config[i], other.synth_config[i]);
     copy(type, other.type);
   }
@@ -1121,6 +1135,10 @@ struct AudioEngine::BlockState {
   std::atomic<uint32_t> synth_config_version{0};
   uint32_t synth_config_applied = 0;
   const SceneSettings* synth_config_scene = nullptr;  // whose settings those were
+  // Odd while SetSynthPatch writes: the audio thread then keeps the patch it has.
+  std::atomic<uint32_t> synth_patch_version{0};
+  uint32_t synth_patch_applied = 0;
+  std::array<std::atomic<float>, dsp::kFmOperators> fm_levels{};
   std::atomic<float> synth_hz{0.0f};
   std::atomic<float> synth_confidence{0.0f};
   std::atomic<bool> synth_gate{false};
@@ -1534,6 +1552,12 @@ void AudioEngine::SeedSmoothing(BlockState& state) {
     case graph::BlockKind::kPolySynth:
       table = kPolySynthSmoothing;
       count = dsp::PolySynthBlock::ParamCount();
+      break;
+#endif
+#if OPENAXE_BLOCK_FM_SYNTH_COMPILED
+    case graph::BlockKind::kFmSynth:
+      table = kFmSynthSmoothing;
+      count = dsp::FmSynthBlock::ParamCount();
       break;
 #endif
 #if OPENAXE_BLOCK_LOOPER_COMPILED
@@ -2086,6 +2110,7 @@ BlockId AudioEngine::AddBlock(graph::BlockKind kind, int row, int col) {
     state->Edit().lane.param_count.store(dsp::SynthBlock::ParamCount(), std::memory_order_relaxed);
     SeedParamsFromDsp(*state);
     const dsp::SynthConfig defaults;
+    state->Edit().scene.synth_config = std::vector<std::atomic<int32_t>>(dsp::kSynthConfigFieldCount);
     for (int f = 0; f < dsp::kSynthConfigFieldCount; ++f) {
       state->Edit().scene.synth_config[static_cast<size_t>(f)].store(dsp::GetSynthConfigField(defaults, f),
                                                         std::memory_order_relaxed);
@@ -2099,10 +2124,23 @@ BlockId AudioEngine::AddBlock(graph::BlockKind kind, int row, int col) {
     state->Edit().lane.param_count.store(dsp::PolySynthBlock::ParamCount(), std::memory_order_relaxed);
     SeedParamsFromDsp(*state);
     const dsp::PolySynthConfig defaults;
+    state->Edit().scene.synth_config = std::vector<std::atomic<int32_t>>(dsp::kPolySynthFieldCount);
     for (size_t f = 0; f < std::size(defaults.value); ++f) {
       state->Edit().scene.synth_config[f].store(defaults.value[f], std::memory_order_relaxed);
     }
     state->synth_config_version.fetch_add(1, std::memory_order_release);
+  }
+#endif
+#if OPENAXE_BLOCK_FM_SYNTH_COMPILED
+  else if (kind == graph::BlockKind::kFmSynth) {
+    state->Edit().lane.dsp.emplace<dsp::FmSynthBlock>();
+    state->Edit().lane.param_count.store(dsp::FmSynthBlock::ParamCount(), std::memory_order_relaxed);
+    SeedParamsFromDsp(*state);
+    const dsp::FmFields defaults = dsp::FmDefaultFields();
+    state->Edit().scene.synth_config = std::vector<std::atomic<int32_t>>(defaults.size());
+    for (size_t f = 0; f < defaults.size(); ++f) {
+      state->Edit().scene.synth_config[f].store(defaults[f], std::memory_order_relaxed);
+    }
   }
 #endif
 #if OPENAXE_BLOCK_LOOPER_COMPILED
@@ -2594,6 +2632,8 @@ void AudioEngine::ApplyRealtimeParams(BlockState& state) {
             state.lane->tone.SetGainDb(static_cast<dsp::ToneStack::Band>(band),
                                  state.lane->smoothed[static_cast<size_t>(kAmpBassParam + band)]);
           }
+        } else if constexpr (std::is_same_v<T, dsp::FmSynthBlock>) {
+          ApplyFmPatch(state, d);
         } else if constexpr (!std::is_same_v<T, std::monostate>) {
           if constexpr (std::is_same_v<T, dsp::SynthBlock> || std::is_same_v<T, dsp::PolySynthBlock>) {
             const uint32_t version = state.synth_config_version.load(std::memory_order_acquire);
@@ -2633,6 +2673,36 @@ void AudioEngine::ApplyRealtimeParams(BlockState& state) {
         }
       },
       state.lane->dsp);
+}
+
+// A whole patch at a time, or none of it while SetSynthPatch is writing one: a
+// note must not play half of each. Real-time safe.
+void AudioEngine::ApplyFmPatch(BlockState& state, dsp::FmSynthBlock& synth) {
+  const uint32_t version = state.synth_patch_version.load(std::memory_order_acquire);
+  if ((version & 1u) == 0) {
+    dsp::FmFields fields;
+    std::array<float, dsp::FmSynthBlock::kParams> params;
+    for (size_t f = 0; f < fields.size(); ++f) {
+      fields[f] = state.playing->synth_config[f].load(std::memory_order_relaxed);
+    }
+    for (size_t i = 0; i < params.size(); ++i) params[i] = state.values()[i].load(std::memory_order_relaxed);
+    std::atomic_thread_fence(std::memory_order_acquire);
+    if (state.synth_patch_version.load(std::memory_order_relaxed) == version) {
+      synth.Apply(fields, params.data(), version != state.synth_patch_applied || state.playing != state.synth_config_scene);
+      state.synth_patch_applied = version;
+      state.synth_config_scene = state.playing;
+    }
+  }
+  if (const core::BarClock* clock = bar_clock_.load(std::memory_order_relaxed)) {
+    synth.SetTempo(60.0 * sample_rate_ / clock->QuarterFrames());
+  }
+  for (size_t o = 0; o < state.fm_levels.size(); ++o) {
+    state.fm_levels[o].store(synth.OperatorLevel(static_cast<int>(o)), std::memory_order_relaxed);
+  }
+  const dsp::SynthTracking t = synth.Tracking();
+  state.synth_hz.store(t.hz, std::memory_order_relaxed);
+  state.synth_confidence.store(t.confidence, std::memory_order_relaxed);
+  state.synth_gate.store(t.gate, std::memory_order_relaxed);
 }
 
 // Run a cab block's post-IR cuts over the wet signal (issue #373). They shape
@@ -2808,6 +2878,8 @@ bool AudioEngine::MakesStereo(const BlockState& state, const std::vector<Routing
 #if OPENAXE_BLOCK_LOOPER_COMPILED
     case graph::BlockKind::kLooper: return std::get<dsp::Looper>(state.lane->dsp).PlaysStereo();
 #endif
+    case graph::BlockKind::kFmSynth:
+      return state.values()[dsp::FmSynthBlock::kSpreadParam].load(std::memory_order_relaxed) > 0.0f;
     case graph::BlockKind::kDelay:
       return state.values()[kDelayStereoModeParam].load(std::memory_order_relaxed) >= 0.5f;
     case graph::BlockKind::kMixer:
@@ -6277,8 +6349,9 @@ void AudioEngine::SetDelayModel(BlockId id, dsp::Delay::Model model) {
 void AudioEngine::SetSynthConfigField(BlockId id, int field, int32_t value) {
   BlockState* state = FindBlockThreadSafe(id);
   if (!state || field < 0 || field >= SynthFieldCount(state->kind)) return;
-  if (state->kind == graph::BlockKind::kPolySynth) {  // its fields don't constrain each other
-    const int32_t v = dsp::ClampPolySynthField(field, value);
+  if (state->kind != graph::BlockKind::kSynth) {  // fields that don't constrain each other
+    const int32_t v = state->kind == graph::BlockKind::kPolySynth ? dsp::ClampPolySynthField(field, value)
+                                                                  : dsp::ClampFmField(field, value);
     if (state->Edit().scene.synth_config[static_cast<size_t>(field)].exchange(v, std::memory_order_relaxed) != v) {
       state->synth_config_version.fetch_add(1, std::memory_order_release);
     }
@@ -6306,6 +6379,33 @@ void AudioEngine::SetSynthConfigField(BlockId id, int field, int32_t value) {
 #else
   (void)value;
 #endif
+}
+
+// Tier 1. One writer at a time, as the other setters.
+bool AudioEngine::SetSynthPatch(BlockId id, const int32_t* fields, int field_count, const float* params,
+                                int param_count) {
+  BlockState* state = FindBlockThreadSafe(id);
+  if (!state || state->kind != graph::BlockKind::kFmSynth || !fields || !params ||
+      field_count != dsp::kFmFieldCount || param_count != dsp::FmSynthBlock::kParams ||
+      !std::all_of(params, params + param_count, [](float v) { return std::isfinite(v); })) {
+    return false;
+  }
+  state->synth_patch_version.fetch_add(1, std::memory_order_relaxed);
+  std::atomic_thread_fence(std::memory_order_release);
+  auto& stored = state->Edit().scene.synth_config;
+  for (int f = 0; f < field_count; ++f) {
+    stored[static_cast<size_t>(f)].store(dsp::ClampFmField(f, fields[f]), std::memory_order_relaxed);
+  }
+  for (int i = 0; i < param_count; ++i) SetParam(id, i, params[i]);
+  state->synth_patch_version.fetch_add(1, std::memory_order_release);
+  return true;
+}
+
+bool AudioEngine::GetFmOperatorLevels(BlockId id, float* levels) const {
+  const BlockState* state = FindBlockThreadSafe(id);
+  if (!state || !levels || state->kind != graph::BlockKind::kFmSynth) return false;
+  for (size_t o = 0; o < state->fm_levels.size(); ++o) levels[o] = state->fm_levels[o].load(std::memory_order_relaxed);
+  return true;
 }
 
 int32_t AudioEngine::GetSynthConfigField(BlockId id, int field) const {
