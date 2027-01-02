@@ -35,6 +35,7 @@ export const COMPILED_BLOCK_KINDS: ReadonlySet<BlockKind> = new Set<BlockKind>([
   'return',
   'synth',
   'poly-synth',
+  'fm-synth',
   'looper',
 ])
 
@@ -66,5 +67,6 @@ export const PALETTE_BLOCK_KINDS: ReadonlySet<BlockKind> = new Set<BlockKind>([
   'return',
   'synth',
   'poly-synth',
+  'fm-synth',
   'looper',
 ])

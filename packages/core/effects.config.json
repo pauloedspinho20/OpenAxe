@@ -154,6 +154,13 @@
       "inPalette": true,
       "cppFile": "poly_synth_block.cpp"
     },
+    "$comment_fm-synth": "The FM Synth block (epic #854): 16 voices of six operators. fm_synth_block.cpp is the block wrapper; the voices (fm_synth.cpp) and the pitch tracker are plain core sources.",
+    "fm-synth": {
+      "enumName": "kFmSynth",
+      "compiled": true,
+      "inPalette": true,
+      "cppFile": "fm_synth_block.cpp"
+    },
     "$comment_looper": "The Looper block (epic #710). One fits in a rig, see AudioEngine::AddBlock.",
     "looper": {
       "enumName": "kLooper",

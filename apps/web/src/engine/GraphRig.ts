@@ -191,6 +191,17 @@ export class GraphRig implements GraphRigControls, PresetRig, StageCapableRig, L
     return this.worklet.synthTracking(id)
   }
 
+  /** How loud each operator of an FM Synth is, 0..1, polled by its editor while open. */
+  getFmOperatorLevels(id: string): Promise<number[] | null> {
+    if (this.blocks.get(id)?.block.kind !== 'fm-synth') return Promise.resolve(null)
+    return this.worklet.fmOperatorLevels(id)
+  }
+
+  /** Hear one operator (0..5) alone while editing; -1 ends it. Never saved. */
+  setFmSolo(id: string, op: number): void {
+    if (this.blocks.get(id)?.block.kind === 'fm-synth') this.worklet.setFmSolo(id, op)
+  }
+
   looperPedal({ action, pressed, hasRelease, timeStamp }: LooperPedal): void {
     const frame = timeStamp === undefined ? undefined : this.pressClock.frameOf(timeStamp)
     this.worklet.looperPedal(LOOPER_ACTIONS.indexOf(action), pressed, hasRelease, frame)

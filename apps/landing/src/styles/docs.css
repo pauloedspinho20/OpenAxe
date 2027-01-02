@@ -260,3 +260,14 @@ site-search dialog {
   width: 288px;
   margin-inline: auto;
 }
+
+/* So are these menus. */
+.sl-markdown-content img:is([src*='/doc-help-menu'], [src*='/doc-metronome']) {
+  width: 300px;
+  margin-inline: auto;
+}
+
+.sl-markdown-content img[src*='/doc-shortcuts'] {
+  width: 480px;
+  margin-inline: auto;
+}

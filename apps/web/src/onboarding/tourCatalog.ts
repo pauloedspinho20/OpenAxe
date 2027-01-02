@@ -87,6 +87,12 @@ export const TOUR_CATALOG: readonly TourDefinition[] = [
     category: 'topic',
   },
   {
+    id: 'fm-synth',
+    title: 'FM Synth Console',
+    description: 'Play and Edit tabs, operators and algorithms, guitar input, and DX7 import',
+    category: 'topic',
+  },
+  {
     id: 'looper',
     title: 'Looper',
     description: 'Record, overdub, tempo sync, saved loops, and footswitch control',

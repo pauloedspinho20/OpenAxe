@@ -66,6 +66,7 @@ function paletteGroupForKind(kind: BlockKind): PaletteGroup {
     // the otherwise unused core token.
     case 'synth':
     case 'poly-synth':
+    case 'fm-synth':
       return 'core'
     default:
       return 'utility'

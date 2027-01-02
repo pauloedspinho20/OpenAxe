@@ -39,7 +39,7 @@ The web app also runs in the browser on phones and tablets, with nothing to inst
 - On a phone, the six views are along the bottom and the grid runs top to bottom. Tap an empty **+** cell to place a block, tap a block to edit it, or hold one to move it. See [Grid & cabling](/docs/rig/grid-and-cabling).
 - Use headphones or an audio interface, so the speaker doesn't feed back into the microphone.
 
-There is also an early Android app on the [download page](/download?os=android), installed from a file rather than the Play Store. There is no iPhone or iPad app yet; it is on the [roadmap](/roadmap).
+There is also an early [Android app](/docs/getting-started/android), installed from a file rather than the Play Store. There is no iPhone or iPad app yet; it is on the [roadmap](/roadmap).
 
 ## What differs between browsers
 

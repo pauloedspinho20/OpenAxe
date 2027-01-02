@@ -3183,6 +3183,312 @@
         }
       ]
     },
+    "fm-synth": {
+      "$comment": "No smoothing here: the synth eases its own knobs, so that a new note never starts on a mix of two patches.",
+      "cppFile": "fm_synth_block.cpp",
+      "params": [
+        {
+          "symbol": "op1_level",
+          "label": "Op 1",
+          "min": 0,
+          "max": 99,
+          "unit": "",
+          "smoothing": {
+            "mode": "none"
+          }
+        },
+        {
+          "symbol": "op2_level",
+          "label": "Op 2",
+          "min": 0,
+          "max": 99,
+          "unit": "",
+          "smoothing": {
+            "mode": "none"
+          }
+        },
+        {
+          "symbol": "op3_level",
+          "label": "Op 3",
+          "min": 0,
+          "max": 99,
+          "unit": "",
+          "smoothing": {
+            "mode": "none"
+          }
+        },
+        {
+          "symbol": "op4_level",
+          "label": "Op 4",
+          "min": 0,
+          "max": 99,
+          "unit": "",
+          "smoothing": {
+            "mode": "none"
+          }
+        },
+        {
+          "symbol": "op5_level",
+          "label": "Op 5",
+          "min": 0,
+          "max": 99,
+          "unit": "",
+          "smoothing": {
+            "mode": "none"
+          }
+        },
+        {
+          "symbol": "op6_level",
+          "label": "Op 6",
+          "min": 0,
+          "max": 99,
+          "unit": "",
+          "smoothing": {
+            "mode": "none"
+          }
+        },
+        {
+          "symbol": "brightness",
+          "label": "Brightness",
+          "min": -1,
+          "max": 1,
+          "unit": "x",
+          "smoothing": {
+            "mode": "none"
+          }
+        },
+        {
+          "symbol": "feedback",
+          "label": "Feedback",
+          "min": 0,
+          "max": 7,
+          "unit": "",
+          "smoothing": {
+            "mode": "none"
+          }
+        },
+        {
+          "symbol": "attack",
+          "label": "Attack",
+          "min": -1,
+          "max": 1,
+          "unit": "x",
+          "smoothing": {
+            "mode": "none"
+          }
+        },
+        {
+          "symbol": "decay",
+          "label": "Decay",
+          "min": -1,
+          "max": 1,
+          "unit": "x",
+          "smoothing": {
+            "mode": "none"
+          }
+        },
+        {
+          "symbol": "release",
+          "label": "Release",
+          "min": -1,
+          "max": 1,
+          "unit": "x",
+          "smoothing": {
+            "mode": "none"
+          }
+        },
+        {
+          "symbol": "input_mod",
+          "label": "Input Mod",
+          "min": 0,
+          "max": 1,
+          "unit": "x",
+          "smoothing": {
+            "mode": "none"
+          }
+        },
+        {
+          "symbol": "character",
+          "label": "Character",
+          "min": 0,
+          "max": 1,
+          "unit": "x",
+          "smoothing": {
+            "mode": "none"
+          }
+        },
+        {
+          "symbol": "lfo_rate",
+          "label": "LFO Rate",
+          "min": 0.05,
+          "max": 50,
+          "unit": "Hz",
+          "smoothing": {
+            "mode": "none"
+          }
+        },
+        {
+          "symbol": "lfo_pitch",
+          "label": "LFO Pitch",
+          "min": 0,
+          "max": 99,
+          "unit": "",
+          "smoothing": {
+            "mode": "none"
+          }
+        },
+        {
+          "symbol": "lfo_amp",
+          "label": "LFO Amp",
+          "min": 0,
+          "max": 99,
+          "unit": "",
+          "smoothing": {
+            "mode": "none"
+          }
+        },
+        {
+          "symbol": "cutoff",
+          "label": "Cutoff",
+          "min": 20,
+          "max": 20000,
+          "unit": "Hz",
+          "smoothing": {
+            "mode": "none"
+          }
+        },
+        {
+          "symbol": "resonance",
+          "label": "Resonance",
+          "min": 0,
+          "max": 1,
+          "unit": "x",
+          "smoothing": {
+            "mode": "none"
+          }
+        },
+        {
+          "symbol": "filter_env",
+          "label": "Filter Env",
+          "min": -1,
+          "max": 1,
+          "unit": "x",
+          "smoothing": {
+            "mode": "none"
+          }
+        },
+        {
+          "symbol": "f_attack",
+          "label": "Filter Attack",
+          "min": 1,
+          "max": 5000,
+          "unit": "ms",
+          "smoothing": {
+            "mode": "none"
+          }
+        },
+        {
+          "symbol": "f_decay",
+          "label": "Filter Decay",
+          "min": 5,
+          "max": 10000,
+          "unit": "ms",
+          "smoothing": {
+            "mode": "none"
+          }
+        },
+        {
+          "symbol": "f_sustain",
+          "label": "Filter Sustain",
+          "min": 0,
+          "max": 1,
+          "unit": "x",
+          "smoothing": {
+            "mode": "none"
+          }
+        },
+        {
+          "symbol": "f_release",
+          "label": "Filter Release",
+          "min": 5,
+          "max": 10000,
+          "unit": "ms",
+          "smoothing": {
+            "mode": "none"
+          }
+        },
+        {
+          "symbol": "unison_detune",
+          "label": "Unison Detune",
+          "min": 0,
+          "max": 50,
+          "unit": "cents",
+          "smoothing": {
+            "mode": "none"
+          }
+        },
+        {
+          "symbol": "spread",
+          "label": "Spread",
+          "min": 0,
+          "max": 1,
+          "unit": "x",
+          "smoothing": {
+            "mode": "none"
+          }
+        },
+        {
+          "symbol": "glide",
+          "label": "Glide",
+          "min": 0,
+          "max": 2,
+          "unit": "s",
+          "smoothing": {
+            "mode": "none"
+          }
+        },
+        {
+          "symbol": "velocity",
+          "label": "Velocity",
+          "min": 0,
+          "max": 1,
+          "unit": "x",
+          "smoothing": {
+            "mode": "none"
+          }
+        },
+        {
+          "symbol": "tracking_sens",
+          "label": "Tracking Sens",
+          "min": 0,
+          "max": 1,
+          "unit": "x",
+          "smoothing": {
+            "mode": "none"
+          }
+        },
+        {
+          "symbol": "blend",
+          "label": "Blend",
+          "min": 0,
+          "max": 1,
+          "unit": "x",
+          "smoothing": {
+            "mode": "none"
+          }
+        },
+        {
+          "symbol": "level",
+          "label": "Level",
+          "min": -24,
+          "max": 24,
+          "unit": "dB",
+          "smoothing": {
+            "mode": "none"
+          }
+        }
+      ]
+    },
     "poly-synth": {
       "cppFile": "poly_synth_block.cpp",
       "params": [

@@ -208,12 +208,12 @@ test('picks, copies, swaps and clears channels by keyboard', async ({ page }) =>
     expect((await box(quick)).x + (await box(quick)).width).toBeLessThanOrEqual(models.x)
     expect((await box(quick)).height).toBeLessThanOrEqual((await box(panel)).height)
     const { height } = await box(panel)
-    // The same for every block (block-inspector-height.spec.ts).
-    expect(height, `panel height at width ${width}`).toBe(128)
+    // The same for every block (block-inspector-height.spec.ts). Firefox can report 128.00002.
+    expect(height, `panel height at width ${width}`).toBeCloseTo(128, 2)
     await panel
       .locator('[data-tour="channel-selector"]')
       .evaluate((e: HTMLElement) => (e.style.display = 'none'))
-    expect((await box(panel)).height).toBe(height)
+    expect((await box(panel)).height).toBeCloseTo(height, 2)
     await panel
       .locator('[data-tour="channel-selector"]')
       .evaluate((e: HTMLElement) => (e.style.display = ''))

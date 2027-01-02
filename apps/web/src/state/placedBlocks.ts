@@ -25,6 +25,11 @@ export function placementMark(): number {
   return placements
 }
 
+/** Whether a block was placed after a mark was taken. */
+export function wasPlacedSince(id: string, mark: number): boolean {
+  return (placedAt.get(id) ?? 0) > mark
+}
+
 /** The free cell closest to the wanted one, preferring its row. */
 function nearestFreeCell(
   blocks: readonly BlockInstance[],
@@ -56,7 +61,7 @@ export function replaceKeepingPlaced(
   mark: number,
   replace: () => void,
 ): Set<string> {
-  const placed = store.getState().blocks.filter((b) => (placedAt.get(b.id) ?? 0) > mark)
+  const placed = store.getState().blocks.filter((b) => wasPlacedSince(b.id, mark))
   replace()
   const kept = new Set<string>()
   for (const block of placed) {

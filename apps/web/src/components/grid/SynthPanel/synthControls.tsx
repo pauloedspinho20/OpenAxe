@@ -157,7 +157,7 @@ export function synthControls({
       <div key={field.key} className={styles.switchCell} title={field.description}>
         <HardwareSwitch
           label={labelOverride ?? field.label}
-          checked={values[field.key] === 'on'}
+          checked={(values[field.key] ?? field.defaultValue) === 'on'}
           onChange={(next) => setParam(field.key, next ? 'on' : 'off')}
         />
       </div>

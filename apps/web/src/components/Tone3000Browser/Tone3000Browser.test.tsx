@@ -76,6 +76,7 @@ function setTarget() {
     open: true,
     target: { blockId: 'b1', slot: 'model', gear: 'amp' },
     pick: null,
+    previewGear: null,
   })
 }
 
@@ -296,6 +297,50 @@ describe('components/Tone3000Browser', () => {
     expect(screen.queryByRole('button', { name: 'Card view' })).not.toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: /browse full catalog/i }))
     expect(await screen.findByRole('button', { name: 'Card view' })).toBeInTheDocument()
+  })
+
+  describe('the catalog of everything', () => {
+    const entry = (id: string, kind: string, gear: string) => ({
+      id,
+      kind,
+      name: id,
+      creator: 'c',
+      sourceUrl: `https://example.com/${id}`,
+      toneTitle: id,
+      imageUrl: null,
+      importedAt: 1,
+      model: null,
+      tone: { id, title: id, gear, format: kind === 'ir' ? 'ir' : 'nam', user: { username: 'c' } },
+    })
+    const choose = (option: string) => {
+      fireEvent.click(screen.getByRole('combobox', { name: 'Type' }))
+      fireEvent.click(screen.getByRole('option', { name: option }))
+    }
+
+    it('searches every type, and can be narrowed to one', async () => {
+      useTone3000Browser.getState().openPreview('all')
+      render(<Tone3000Browser target={null} context={null} />)
+      expect(screen.getByRole('dialog', { name: 'TONE3000 CATALOG' })).toBeInTheDocument()
+      expect(await screen.findByText('Test Tone')).toBeInTheDocument()
+      const gears = () => vi.mocked(client.apiSearchTones).mock.calls.map(([p]) => p?.gears)
+      expect(gears()).toEqual([undefined, ['cab']])
+
+      vi.mocked(client.apiSearchTones).mockClear()
+      choose('Pedals')
+      await waitFor(() => expect(gears()).toEqual([['pedal']]))
+    })
+
+    it('lists models and IRs together in the library', () => {
+      libraryState.entries = [entry('Plexi', 'model', 'amp'), entry('V30', 'ir', 'cab')]
+      useTone3000Browser.getState().openPreview('all')
+      render(<Tone3000Browser target={null} context={null} />)
+      fireEvent.click(screen.getByRole('button', { name: 'LIBRARY (2)' }))
+      expect(screen.getByText('Plexi')).toBeInTheDocument()
+      expect(screen.getByText('V30')).toBeInTheDocument()
+      choose('Cab IRs')
+      expect(screen.queryByText('Plexi')).toBeNull()
+      expect(screen.getByText('V30')).toBeInTheDocument()
+    })
   })
 
   it('fetches favorited tones when the FAVORITES tab is selected', async () => {

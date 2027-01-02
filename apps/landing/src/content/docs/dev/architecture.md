@@ -52,7 +52,7 @@ survives WASM, FFI, JNI, and a plugin host equally well.
 Topology (`add_block`/`connect`/`move_block`, with validation), params by index
 plus metadata (`block_param_info`), NAM model load/unload, reverb algorithm
 choice **and** the user-facing reverb control mapping (`set_reverb_control`),
-delay models, the Synth and P-Synth blocks' structured config, sample-accurate
+delay models, the Synth, P-Synth and FM Synth blocks' structured config, sample-accurate
 MIDI note queue and live audio-to-MIDI pitch-tracking readout
 (`openaxe_set_synth_block_config`, `openaxe_synth_block_midi`,
 `openaxe_get_synth_block_tracking`, epic #588), the Looper's timed commands

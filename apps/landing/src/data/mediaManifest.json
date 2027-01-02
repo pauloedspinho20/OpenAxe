@@ -168,6 +168,38 @@
       ]
     },
     {
+      "id": "feature-fm-synth",
+      "file": "apps/landing/src/assets/screenshots/feature-fm-synth.webp",
+      "mediaType": "image",
+      "scope": "modal",
+      "view": "rig",
+      "group": "rig",
+      "selector": "[role=\"dialog\"][aria-label=\"FM Synth Details\"]",
+      "alt": "The FM Synth block's Play tab: note source, voices, the algorithm with its six operators, tone, filter, LFO and output",
+      "spots": [
+        {
+          "file": "apps/landing/src/content/docs/fm-synth.md",
+          "kind": "markdown"
+        }
+      ]
+    },
+    {
+      "id": "fm-synth-edit",
+      "file": "apps/landing/src/assets/screenshots/fm-synth-edit.webp",
+      "mediaType": "image",
+      "scope": "modal",
+      "view": "rig",
+      "group": "rig",
+      "selector": "[role=\"dialog\"][aria-label=\"FM Synth Details\"]",
+      "alt": "The FM Synth block's Edit tab: the algorithm, the pitch envelope, and one operator with its envelope and keyboard curve",
+      "spots": [
+        {
+          "file": "apps/landing/src/content/docs/fm-synth.md",
+          "kind": "markdown"
+        }
+      ]
+    },
+    {
       "id": "feature-theory",
       "file": "apps/landing/src/assets/screenshots/feature-theory.webp",
       "mediaType": "image",
@@ -379,6 +411,24 @@
       ]
     },
     {
+      "id": "doc-copy-to-scenes",
+      "file": "apps/landing/src/assets/screenshots/doc-copy-to-scenes.webp",
+      "mediaType": "image",
+      "scope": "modal",
+      "view": "rig",
+      "group": "docs",
+      "selector": "[role=\"dialog\"][aria-label=\"Copy Delay settings\"]",
+      "padding": 16,
+      "alt": "The dialog that copies a Delay block's settings to other scenes, with one scene chosen",
+      "spots": [
+        {
+          "file": "apps/landing/src/content/docs/presets-and-scenes.md",
+          "kind": "markdown",
+          "section": "## Set up a scene"
+        }
+      ]
+    },
+    {
       "id": "tuner-mini-rail",
       "file": "apps/landing/src/assets/screenshots/tuner-mini-rail.webp",
       "mediaType": "image",
@@ -436,6 +486,23 @@
       ]
     },
     {
+      "id": "doc-metronome",
+      "file": "apps/landing/src/assets/screenshots/doc-metronome.webp",
+      "mediaType": "image",
+      "scope": "component",
+      "view": "rig",
+      "group": "docs",
+      "selector": "[role=\"dialog\"][aria-label=\"Metronome options\"]",
+      "padding": 16,
+      "alt": "The metronome menu with its tempo, tap, volume and time signature",
+      "spots": [
+        {
+          "file": "apps/landing/src/content/docs/rig/global-mixer.md",
+          "kind": "markdown"
+        }
+      ]
+    },
+    {
       "id": "doc-ai-rig-builder",
       "file": "apps/landing/src/assets/screenshots/doc-ai-rig-builder.webp",
       "mediaType": "image",
@@ -447,9 +514,25 @@
       "alt": "The AI rig builder with a bass rig split into three paths, and the captures for its overdrive pedal at the side",
       "spots": [
         {
-          "file": "apps/landing/src/content/docs/presets-and-scenes.md",
-          "kind": "markdown",
-          "section": "## Build a rig with local AI"
+          "file": "apps/landing/src/content/docs/rig/ai-rig-builder.md",
+          "kind": "markdown"
+        }
+      ]
+    },
+    {
+      "id": "doc-ai-rig-describe",
+      "file": "apps/landing/src/assets/screenshots/doc-ai-rig-describe.webp",
+      "mediaType": "image",
+      "scope": "modal",
+      "view": "rig",
+      "group": "docs",
+      "selector": "[role=\"dialog\"][aria-label=\"AI RIG BUILDER\"]",
+      "padding": 16,
+      "alt": "The AI rig builder before the first rig: the description box, examples and the AI model",
+      "spots": [
+        {
+          "file": "apps/landing/src/content/docs/rig/ai-rig-builder.md",
+          "kind": "markdown"
         }
       ]
     },
@@ -526,6 +609,24 @@
       ]
     },
     {
+      "id": "doc-search-by-audio",
+      "file": "apps/landing/src/assets/screenshots/doc-search-by-audio.webp",
+      "mediaType": "image",
+      "scope": "component",
+      "view": "rig",
+      "group": "docs",
+      "selector": "section[aria-label=\"Search by Audio\"]",
+      "padding": 16,
+      "alt": "The Search by Audio panel with a clip loaded and its waveform ready to trim",
+      "spots": [
+        {
+          "file": "apps/landing/src/content/docs/amps-and-cabs/tone3000.md",
+          "kind": "markdown",
+          "section": "## Search by Audio (Tone2Vec)"
+        }
+      ]
+    },
+    {
       "id": "doc-amp-inspector",
       "file": "apps/landing/src/assets/screenshots/doc-amp-inspector.webp",
       "mediaType": "image",
@@ -561,6 +662,24 @@
         {
           "file": "apps/landing/src/content/docs/amps-and-cabs/index.md",
           "kind": "markdown"
+        }
+      ]
+    },
+    {
+      "id": "doc-model-details",
+      "file": "apps/landing/src/assets/screenshots/doc-model-details.webp",
+      "mediaType": "image",
+      "scope": "modal",
+      "view": "rig",
+      "group": "docs",
+      "selector": "[role=\"dialog\"][aria-label=\"Model Details\"]",
+      "padding": 16,
+      "alt": "Model Details in two columns: the channels, controls and tone variants, and the capture's picture and description",
+      "spots": [
+        {
+          "file": "apps/landing/src/content/docs/amps-and-cabs/index.md",
+          "kind": "markdown",
+          "section": "## Model details"
         }
       ]
     },
@@ -690,7 +809,7 @@
       "group": "docs",
       "selector": "[role=\"dialog\"][aria-label=\"Settings\"]",
       "padding": 16,
-      "alt": "Settings → Tone3000 tab with account connection, Factory Pack and bulk library import",
+      "alt": "Settings → Tone3000 tab with the account connection, the catalog of every model type and the AI Rig Builder",
       "spots": [
         {
           "file": "apps/landing/src/content/docs/settings.md",
@@ -736,6 +855,40 @@
           "file": "apps/landing/src/content/docs/getting-started/first-sound.md",
           "kind": "markdown",
           "section": "## 1. Power on"
+        }
+      ]
+    },
+    {
+      "id": "doc-help-menu",
+      "file": "apps/landing/src/assets/screenshots/doc-help-menu.webp",
+      "mediaType": "image",
+      "scope": "component",
+      "view": "rig",
+      "group": "docs",
+      "selector": "[aria-label=\"Help menu\"]",
+      "padding": 16,
+      "alt": "The Help menu with guided tours and the keyboard shortcuts",
+      "spots": [
+        {
+          "file": "apps/landing/src/content/docs/help/index.mdx",
+          "kind": "markdown"
+        }
+      ]
+    },
+    {
+      "id": "doc-shortcuts",
+      "file": "apps/landing/src/assets/screenshots/doc-shortcuts.webp",
+      "mediaType": "image",
+      "scope": "modal",
+      "view": "rig",
+      "group": "docs",
+      "selector": "[role=\"dialog\"][aria-label=\"KEYBOARD SHORTCUTS\"]",
+      "padding": 16,
+      "alt": "The Keyboard Shortcuts dialog with its search box",
+      "spots": [
+        {
+          "file": "apps/landing/src/content/docs/practice/shortcuts.md",
+          "kind": "markdown"
         }
       ]
     },
@@ -822,6 +975,24 @@
       ]
     },
     {
+      "id": "tabs-practice",
+      "file": "apps/landing/src/assets/screenshots/tabs-practice.webp",
+      "mediaType": "image",
+      "scope": "component",
+      "view": "tabs",
+      "group": "docs",
+      "selector": "[data-popover-surface][data-open=\"true\"]",
+      "padding": 16,
+      "alt": "The Practice panel in TABS with count-in, speed presets, pitch, the A-B loop and the speed trainer",
+      "spots": [
+        {
+          "file": "apps/landing/src/content/docs/practice/tabs.md",
+          "kind": "markdown",
+          "section": "## Play and practise"
+        }
+      ]
+    },
+    {
       "id": "tabs-toolbox",
       "file": "apps/landing/src/assets/screenshots/tabs-toolbox.webp",
       "mediaType": "image",
@@ -836,6 +1007,24 @@
           "file": "apps/landing/src/content/docs/practice/tabs.md",
           "kind": "markdown",
           "section": "## Write and edit"
+        }
+      ]
+    },
+    {
+      "id": "tabs-print",
+      "file": "apps/landing/src/assets/screenshots/tabs-print.webp",
+      "mediaType": "image",
+      "scope": "modal",
+      "view": "tabs",
+      "group": "docs",
+      "selector": "[role=\"dialog\"][aria-label=\"Print options\"]",
+      "padding": 16,
+      "alt": "The Print / PDF dialog in TABS with tracks, page size, margins and scale",
+      "spots": [
+        {
+          "file": "apps/landing/src/content/docs/practice/tabs.md",
+          "kind": "markdown",
+          "section": "## Export"
         }
       ]
     },
@@ -1539,6 +1728,10 @@
         {
           "file": "apps/landing/src/pages/press.astro",
           "kind": "data"
+        },
+        {
+          "file": "apps/landing/src/content/docs/getting-started/android.md",
+          "kind": "markdown"
         }
       ]
     },

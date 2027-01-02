@@ -3,6 +3,7 @@
 #include <nlohmann/json.hpp>
 
 #include <algorithm>
+#include <array>
 #include <cctype>
 #include <chrono>
 #include <cmath>
@@ -1011,6 +1012,78 @@ std::string StudioBridge::HandleSetSynthConfig(const std::string& req) {
   }
 }
 
+// An FM Synth's whole patch at once: a note must not start on half of it.
+std::string StudioBridge::HandleSetFmPatch(const std::string& req) {
+  try {
+    const json args = ParseArgs(req);
+    const json& o = args.empty() ? json::object() : args[0];
+    const std::string js_id = o.value("blockId", "");
+    const auto fields = o.value("fields", std::vector<int32_t>{});
+    const auto params = o.value("params", std::vector<float>{});
+    const bool stage = o.value("stage", false);
+    std::string error;
+    Call([&] {
+      MutationTarget target;
+      error = ResolveTarget(stage, &target);
+      if (!error.empty()) return;
+      const auto it = target.blocks->find(js_id);
+      if (it == target.blocks->end()) {
+        error = "unknown block: " + js_id;
+        return;
+      }
+      if (!openaxe_set_fm_synth_patch(target.graph, it->second.core_id, fields.data(),
+                                      static_cast<int32_t>(fields.size()), params.data(),
+                                      static_cast<int32_t>(params.size()))) {
+        error = "refused for " + js_id;
+      }
+    });
+    if (!error.empty()) return JsonError("setFmPatch: " + error);
+    return (json{{"ok", true}}).dump();
+  } catch (const std::exception& e) {
+    return JsonError(std::string("setFmPatch: ") + e.what());
+  }
+}
+
+std::string StudioBridge::HandleSetFmSolo(const std::string& req) {
+  try {
+    const json args = ParseArgs(req);
+    const json& o = args.empty() ? json::object() : args[0];
+    const std::string js_id = o.value("blockId", "");
+    const int32_t op = o.value("op", -1);
+    int32_t core_id = -1;
+    Call([&] {
+      const auto it = blocks_.find(js_id);
+      if (it != blocks_.end()) core_id = it->second.core_id;
+    });
+    if (core_id < 0 || !openaxe_set_fm_solo(graph_, core_id, op)) {
+      return JsonError("setFmSolo: not an FM Synth: " + js_id);
+    }
+    return (json{{"ok", true}}).dump();
+  } catch (const std::exception& e) {
+    return JsonError(std::string("setFmSolo: ") + e.what());
+  }
+}
+
+std::string StudioBridge::HandleFmOperatorLevels(const std::string& req) {
+  try {
+    const json args = ParseArgs(req);
+    const json& o = args.empty() ? json::object() : args[0];
+    const std::string js_id = o.value("blockId", "");
+    int32_t core_id = -1;
+    Call([&] {
+      const auto it = blocks_.find(js_id);
+      if (it != blocks_.end()) core_id = it->second.core_id;
+    });
+    std::array<float, 6> levels{};
+    if (core_id < 0 || !openaxe_get_fm_operator_levels(graph_, core_id, levels.data())) {
+      return JsonError("fmOperatorLevels: not an FM Synth: " + js_id);
+    }
+    return (json{{"ok", true}, {"levels", levels}}).dump();
+  } catch (const std::exception& e) {
+    return JsonError(std::string("fmOperatorLevels: ") + e.what());
+  }
+}
+
 // The Looper's buttons on screen, and a pedal only the UI can hear (the camera).
 std::string StudioBridge::HandleLooperPedal(const std::string& req) {
   try {
@@ -1568,6 +1641,7 @@ std::string StudioBridge::HandleScenes(const std::string& req) {
       {"setReverbAlgorithm", &StudioBridge::HandleSetReverbAlgorithm},
       {"setDelayModel", &StudioBridge::HandleSetDelayModel},
       {"setSynthConfig", &StudioBridge::HandleSetSynthConfig},
+      {"setFmPatch", &StudioBridge::HandleSetFmPatch},
       {"setRelayMuted", &StudioBridge::HandleSetRelayMuted},
   };
   // Channels (issue #730): which one the block is on, and the settings of one.

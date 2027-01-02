@@ -87,6 +87,12 @@ const ALL_BLOCK_OPTIONS: BlockOption[] = [
     group: 'Synthesizers',
     vendor: 'packages/core (C++ WASM)',
   },
+  {
+    kind: 'fm-synth',
+    label: 'FM Synth',
+    group: 'Synthesizers',
+    vendor: 'packages/core (C++ WASM)',
+  },
   { kind: 'send', label: 'Send', group: 'Core', vendor: 'Native routing (no DSP)' },
   { kind: 'return', label: 'Return', group: 'Core', vendor: 'Native routing (no DSP)' },
   {

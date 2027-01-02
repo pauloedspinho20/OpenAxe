@@ -2,6 +2,7 @@
 // changes all blocks in one buffer without a click, dropout or allocation, and a
 // rig that never asks for scenes is the same to the bit.
 #include "openaxe/dsp/synth_block.h"
+#include "openaxe/dsp/fm_synth_block.h"
 #include "openaxe/dsp/poly_synth_block.h"
 #include "openaxe/engine.h"
 
@@ -67,6 +68,7 @@ const Kind kKinds[] = {
     {"cab", BlockKind::kCab},            {"mixer", BlockKind::kMixer},
     {"amp", BlockKind::kAmp},            {"synth", BlockKind::kSynth},
     {"multiband", BlockKind::kMultibandCompressor}, {"poly synth", BlockKind::kPolySynth},
+    {"fm synth", BlockKind::kFmSynth},
 };
 
 struct Rig {
@@ -168,6 +170,13 @@ void Randomize(Rig& rig, const std::vector<BlockKind>& kinds, std::mt19937& rng)
           }
         }
       }
+      if (kinds[b] == BlockKind::kFmSynth) {
+        for (int f = 0; f < openaxe::dsp::kFmSource; ++f) {
+          const auto range = openaxe::dsp::FmRange(f);
+          const auto span = static_cast<unsigned>(range.max - range.min + 1);
+          rig.engine.SetSynthConfigField(id, f, range.min + static_cast<int>(rng() % span));
+        }
+      }
       for (int i = 0; i < rig.engine.ParamCount(id); ++i) {
         if (IsShared(kinds[b], i)) continue;
         const auto info = *rig.engine.ParamInfo(id, i);
@@ -228,8 +237,12 @@ void TestEachKindChangesCleanly() {
     }
     const size_t from = rig.out.size();
     for (int i = 0; i < 300; ++i) {
+      const size_t change = rig.out.size();
       rig.engine.RecallScene(static_cast<int>(rng() % kSceneCount));
       rig.Run(10 + static_cast<int>(rng() % 20));
+      // An FM note ends with its patch, so the scenes above were heard without one:
+      // what notes sound like is known only from here on, clear of the change.
+      if (k.kind == BlockKind::kFmSynth) steady = std::max(steady, rig.Roughness(change + 960, rig.out.size()));
     }
     const float ratio = rig.Roughness(from, rig.out.size()) / steady;
     std::printf("%-11s scene changes %6.2f x steady\n", k.name, static_cast<double>(ratio));

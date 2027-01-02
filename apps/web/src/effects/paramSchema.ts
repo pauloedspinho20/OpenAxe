@@ -8,7 +8,8 @@ import type { BlockInstance, EdgeInstance } from '../state/graphStore'
 import { blockInstanceLabel } from '../components/grid/blockOptions'
 import { isReturnKind, relayLinkOf, sendForBus } from '../engine/blocks/relays'
 import type { KnobTaper } from './knobTaper'
-import { synthConfigFields, type SynthKind } from './synthConfig'
+import { FM_OPERATORS, FM_PARAM_DEFAULTS, type FmParam } from './fmConfig'
+import { FM_SYNTH_CONFIG_FIELDS, synthConfigFields, type SynthKind } from './synthConfig'
 
 interface KnobField {
   key: string
@@ -2011,7 +2012,7 @@ function synthSelect(
   kind: SynthKind = 'synth',
 ): SelectField {
   const def = synthConfigFields(kind)[key]
-  if (!def) throw new Error(`paramSchema: no ${kind} config field ${key}`)
+  if (!def || !('options' in def)) throw new Error(`paramSchema: no ${kind} choice ${key}`)
   return {
     key,
     label: def.label,
@@ -2714,9 +2715,255 @@ const POLY_SYNTH_FIELDS: ParamFieldSchema[] = [
   ),
 ]
 
+// ── FM Synth (epic #854) ───────────────────────────────────────────────
+// 30 knobs for playing and automating, and the 158 settings of fmConfig.ts.
+// The details dialog lays them out as Play and Edit (FmSynthDetailsPanel).
+
+const fmKnob = (
+  key: FmParam,
+  f: Omit<SynthKnob, 'key' | 'defaultValue'>,
+  main = false,
+): KnobField => synthKnob({ key, defaultValue: FM_PARAM_DEFAULTS[key], ...f }, main, 'fm-synth')
+const signedPercent = (v: number) =>
+  `${v > 0 ? '+' : v < 0 ? '−' : ''}${Math.abs(Math.round(v * 100))}%`
+const whole = (v: number) => String(Math.round(v))
+
+/** Under which heading a setting is listed. */
+function fmGroup(key: string): string {
+  const op = /^op(\d)/.exec(key)
+  if (op) return `Operator ${op[1]}`
+  if (key.startsWith('pitchRate') || key.startsWith('pitchLevel')) return 'Pitch Envelope'
+  if (key.startsWith('lfo')) return 'LFO'
+  if (key.startsWith('filter')) return 'Filter'
+  return ['algorithm', 'oscSync', 'inputTarget'].includes(key) ? 'Tone' : 'Play'
+}
+
+const FM_SYNTH_FIELDS: ParamFieldSchema[] = [
+  ...Object.entries(FM_SYNTH_CONFIG_FIELDS).map(([key, def]): ParamFieldSchema =>
+    'options' in def
+      ? synthSelect(key, fmGroup(key), key === 'source', 'fm-synth')
+      : {
+          key,
+          label: def.label,
+          control: 'knob',
+          min: def.min,
+          max: def.max,
+          step: 1,
+          defaultValue: def.defaultValue,
+          formatValue: def.format ?? whole,
+          group: fmGroup(key),
+          description: def.description,
+          detailsOnly: true,
+        },
+  ),
+  ...FM_OPERATORS.map((op) =>
+    fmKnob(`op${op}_level`, {
+      label: `Op ${op} Level`,
+      group: `Operator ${op}`,
+      step: 1,
+      formatValue: whole,
+      description:
+        'Output level. On an operator you hear it is loudness; on one that modulates another it is brightness.',
+    }),
+  ),
+  fmKnob(
+    'brightness',
+    {
+      label: 'Brightness',
+      group: 'Tone',
+      step: 0.01,
+      formatValue: signedPercent,
+      description: 'Turns every modulator up or down together. 0 is the patch as written.',
+    },
+    true,
+  ),
+  fmKnob('feedback', {
+    label: 'Feedback',
+    group: 'Tone',
+    step: 0.1,
+    formatValue: (v) => v.toFixed(1),
+    description: 'How much the looped operator modulates itself: from a sine to a buzz to noise.',
+  }),
+  fmKnob('attack', {
+    label: 'Attack',
+    group: 'Tone',
+    step: 0.01,
+    formatValue: signedPercent,
+    description: "Lengthens or shortens every operator's attack. 0 is the patch as written.",
+  }),
+  fmKnob('decay', {
+    label: 'Decay',
+    group: 'Tone',
+    step: 0.01,
+    formatValue: signedPercent,
+    description: "Lengthens or shortens every operator's decay. 0 is the patch as written.",
+  }),
+  fmKnob(
+    'release',
+    {
+      label: 'Release',
+      group: 'Tone',
+      step: 0.01,
+      formatValue: signedPercent,
+      description: 'Lengthens or shortens how notes fade. 0 is the patch as written.',
+    },
+    true,
+  ),
+  fmKnob(
+    'input_mod',
+    {
+      label: 'Input Mod',
+      group: 'Tone',
+      step: 0.01,
+      formatValue: percent,
+      description:
+        'Your instrument at the input modulates the operators, so playing it changes the tone of held notes.',
+    },
+    true,
+  ),
+  fmKnob(
+    'character',
+    {
+      label: 'Character',
+      group: 'Tone',
+      step: 0.01,
+      formatValue: percent,
+      description: 'From clean to the grain and stepped levels of an early digital synth.',
+    },
+    true,
+  ),
+  fmKnob('lfo_rate', {
+    label: 'LFO Rate',
+    group: 'LFO',
+    step: 0.01,
+    taper: 'log',
+    formatValue: hzPrecise,
+    description: 'Speed of the LFO while LFO Tempo is on Free.',
+  }),
+  fmKnob('lfo_pitch', {
+    label: 'LFO Pitch',
+    group: 'LFO',
+    step: 1,
+    formatValue: whole,
+    description: 'Vibrato. A MIDI mod wheel adds to it.',
+  }),
+  fmKnob('lfo_amp', {
+    label: 'LFO Amp',
+    group: 'LFO',
+    step: 1,
+    formatValue: whole,
+    description: "Tremolo or wah, on the operators whose own LFO Amp isn't 0.",
+  }),
+  fmKnob('cutoff', {
+    label: 'Cutoff',
+    group: 'Filter',
+    step: 1,
+    taper: 'log',
+    formatValue: hz,
+    description: 'Where the 24 dB filter starts closing. Needs Filter on.',
+  }),
+  fmKnob('resonance', {
+    label: 'Resonance',
+    group: 'Filter',
+    step: 0.01,
+    formatValue: percent,
+    description: 'Emphasis at the cutoff. Near the top the filter sings on its own.',
+  }),
+  fmKnob('filter_env', {
+    label: 'Filter Env',
+    group: 'Filter',
+    step: 0.01,
+    formatValue: signedPercent,
+    description: 'How far the filter envelope moves the cutoff, up to six octaves either way.',
+  }),
+  ...(
+    [
+      ['f_attack', 'Filter Attack', 'Time the filter envelope takes to rise.'],
+      ['f_decay', 'Filter Decay', 'Time the filter envelope takes to fall to its sustain level.'],
+      ['f_release', 'Filter Release', 'Time the filter envelope takes to fade after a note ends.'],
+    ] as const
+  ).map(([key, label, description]) =>
+    fmKnob(key, {
+      label,
+      group: 'Filter',
+      step: 1,
+      taper: 'log',
+      formatValue: msOrS,
+      description,
+    }),
+  ),
+  fmKnob('f_sustain', {
+    label: 'Filter Sustain',
+    group: 'Filter',
+    step: 0.01,
+    formatValue: percent,
+    description: 'Level the filter envelope holds while a note is down.',
+  }),
+  fmKnob('unison_detune', {
+    label: 'Unison Detune',
+    group: 'Play',
+    step: 0.1,
+    formatValue: (v) => `${v.toFixed(1)}¢`,
+    description: 'How far apart the four voices of a note are with Unison on.',
+  }),
+  fmKnob('spread', {
+    label: 'Spread',
+    group: 'Play',
+    step: 0.01,
+    formatValue: percent,
+    description: 'Places the voices across the stereo field. 0 is mono.',
+  }),
+  fmKnob('glide', {
+    label: 'Glide',
+    group: 'Play',
+    step: 0.001,
+    taper: 'cubic',
+    formatValue: seconds,
+    description: 'Time a note takes to slide from the last one.',
+  }),
+  fmKnob('velocity', {
+    label: 'Velocity',
+    group: 'Play',
+    step: 0.01,
+    formatValue: percent,
+    description: 'How much playing harder matters. 100% is as the patch says.',
+  }),
+  fmKnob('tracking_sens', {
+    label: 'Sensitivity',
+    group: 'Play',
+    step: 0.01,
+    formatValue: percent,
+    description:
+      'How quiet a note the pitch tracker still follows. Higher picks up softer playing, and more noise.',
+  }),
+  fmKnob(
+    'blend',
+    {
+      label: 'Blend',
+      group: 'Output',
+      step: 0.01,
+      formatValue: percent,
+      description: 'Synth against your dry signal. 100% is synth only.',
+    },
+    true,
+  ),
+  fmKnob(
+    'level',
+    {
+      label: 'Level',
+      group: 'Output',
+      step: 0.1,
+      formatValue: dbFmt,
+      description: 'Output level of the synth.',
+    },
+    true,
+  ),
+]
+
 export const BLOCK_PARAM_SCHEMAS: Partial<Record<BlockKind, ParamFieldSchema[]>> = {
   synth: SYNTH_FIELDS,
   'poly-synth': POLY_SYNTH_FIELDS,
+  'fm-synth': FM_SYNTH_FIELDS,
   looper: [
     {
       key: 'level',

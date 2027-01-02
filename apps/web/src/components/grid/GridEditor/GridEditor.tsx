@@ -3,7 +3,9 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } fr
 import type { AudioEngineActions, AudioEngineState } from '@/hooks/useAudioEngine'
 import { isGraphLoad, planRelocation, useGraphStore } from '../../../state/graphStore'
 import { isRestoringHistory } from '../../../state/historyStore'
+import { wasPlacedSince } from '../../../state/placedBlocks'
 import { noteMoves } from '../glide'
+import { useGridLoading } from '../useGridLoading'
 import { cardLetter } from '../ChannelSelector/channelText'
 import { useIOStore } from '../../../state/ioStore'
 import { minRequiredChannels } from '../../../state/channelRouting'
@@ -56,10 +58,15 @@ export interface GridEditorProps {
   outputSelectionSupported: boolean
   context: AudioContext | null
   engine: AudioEngineState & AudioEngineActions
+  /** The engine is starting or opening its first rig. */
+  restoring?: boolean
 }
 
 const formatTrimValue = (v: number) => `${Math.round(v * 100)}%`
 const formatMasterValue = (v: number) => v.toFixed(2)
+
+/** No cables are drawn while a rig loads. */
+const NO_EDGES: never[] = []
 
 /** A phone's rails are one button high. */
 const PHONE_KNOB = 30
@@ -115,6 +122,7 @@ export function GridEditor({
   outputSelectionSupported,
   context,
   engine,
+  restoring = false,
 }: GridEditorProps) {
   const blocksLayoutKey = useGraphStore((s) =>
     s.blocks
@@ -179,7 +187,14 @@ export function GridEditor({
     [],
   )
 
-  const outHasCable = edges.some((e) => e.to.blockId === OUT_RAIL)
+  const loadingSince = useGridLoading(restoring)
+  const loading = loadingSince !== null
+  // A card that goes while it is held can't say that the drag ended.
+  useEffect(() => {
+    if (loading) setBlockDrag(null)
+  }, [loading])
+
+  const outHasCable = !loading && edges.some((e) => e.to.blockId === OUT_RAIL)
 
   const clearPending = () => {
     setPendingJackId(null)
@@ -409,6 +424,10 @@ export function GridEditor({
       ? cableSource
       : null
 
+  // While a rig loads, only the blocks placed since then show: they will be in it.
+  const isHidden = (blockId: string) =>
+    loadingSince !== null && !wasPlacedSince(blockId, loadingSince)
+
   const cells = []
   for (let row = 0; row < GRID_ROWS; row++) {
     for (let col = 0; col < GRID_COLS; col++) {
@@ -426,10 +445,18 @@ export function GridEditor({
         <div
           key={`${row}-${col}`}
           className={styles.cell}
-          style={{ gridRow: visualRow, gridColumn: visualCol }}
+          style={
+            {
+              gridRow: visualRow,
+              gridColumn: visualCol,
+              '--wave': visualRow + visualCol,
+            } as React.CSSProperties
+          }
           data-held={(block && blockDrag?.held && blockDrag.id === block.id) || undefined}
         >
-          {block ? (
+          {block && isHidden(block.id) ? (
+            <div className={styles.addCell} />
+          ) : block ? (
             <BlockCard
               key={block.id}
               instance={block}
@@ -579,7 +606,7 @@ export function GridEditor({
       >
         <div className={styles.boardInner} {...{ [CABLE_ROOT_ATTR]: '' }}>
           <CableLayer
-            edges={shownEdges}
+            edges={loading ? NO_EDGES : shownEdges}
             recomputeKey={cableRecomputeKey}
             dragPreview={dragPreview}
             pendingConnection={
@@ -705,11 +732,16 @@ export function GridEditor({
             ref={gridRef}
             className={styles.grid}
             data-grid-bounds
+            data-loading={loading || undefined}
+            aria-busy={loading}
             data-tour="signal-grid"
             data-transposed={isMobile ? 'true' : 'false'}
           >
             {cells}
           </div>
+          <span className={styles.loadingStatus} role="status">
+            {loading ? 'Loading rig' : ''}
+          </span>
 
           <div className={`${styles.rail} ${styles.railOut}`} data-tour="rail-output">
             {cabling && (

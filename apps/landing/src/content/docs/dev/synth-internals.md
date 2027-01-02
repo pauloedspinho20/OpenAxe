@@ -156,3 +156,28 @@ Pitch tracker (1) ────┴─► Voice allocation / unison ─► 8 × [ 
 - **CPU.** With eight voices sounding at 48 kHz and 128 frames on Apple Silicon, MIDI only: about 2.2% of one core native and 2.8% in WASM (measured in Node). With the pitch tracker running too, about 4.2% in WASM.
 
 The user-facing page is [P-Synth](https://openaxe-site.pages.dev/docs/p-synth).
+
+---
+
+## 7. FM Synth
+
+**FM Synth** has sixteen voices of six operators (`fm_synth.h`, wrapped by `fm_synth_block.h`). It shares the other synths' pitch tracker, MIDI path and console components.
+
+```
+MIDI (up to 16 notes) ─┐
+Pitch tracker (1) ─────┴─► Voice allocation / unison ─► 16 × [ 6 operators in 1 of 32 algorithms ─► 24 dB LPF (optional) ] ─► Blend ─► Level
+                                                                 ▲                        ▲
+Instrument input ─► Input Mod ───────────────────────────────────┘                        │
+                                       LFO (free or at the tempo) ─► pitch, operator levels
+                                       Pitch envelope ─► all operators      Filter envelope
+```
+
+- **What it is based on.** The algorithms, 0 to 99 scales, envelope rates and keyboard scaling are the DX7's, following Google's [music-synthesizer-for-android](https://github.com/google/music-synthesizer-for-android) (Apache-2.0, in `THIRD_PARTY_NOTICES.md`). LFO speeds of imported voices use Jamie Bullock's measurements, as published in [hexter](https://github.com/smbolton/hexter). Operator waveforms, the filter, unison, tempo sync and the input modulation are additions.
+- **A patch is set as a whole.** A patch is 158 settings and 30 parameters. `openaxe_set_fm_synth_patch` swaps them together, so no audio is ever rendered with half of one patch and half of another. Notes that are sounding fade out on the patch they started with; edits to a patch are heard on them at once.
+- **Automation.** The 30 parameters (operator levels, tone, envelope and filter macros, LFO, output) can be automated and mapped to MIDI. The rest is edited in the console and saved with scenes and presets.
+- **Solo** in the Edit tab is for listening only: it is never saved.
+- **DX7 files.** `apps/web/src/blockPresets/dx7Import.ts` reads single voices and 32-voice banks. An imported voice keeps the block's note source, **Blend** and **Level**, uses sine waves, has the filter off and sets **Character** to 50%. There is no export, because the additions have no DX7 equivalent.
+- **Character** goes from clean (0%) to the DX7's coarser converters. At 0% the factory patches stay more than 60 dB clear of aliasing up to C7 (`fmSynthPatches.integration.test.ts`).
+- **CPU.** With sixteen voices sounding at 48 kHz and 128 frames on Apple Silicon: about 3.2% in WASM from MIDI, and 8.2% with the filter and the pitch tracker running too (measured in Chromium).
+
+The user-facing page is [FM Synth](https://openaxe-site.pages.dev/docs/fm-synth).

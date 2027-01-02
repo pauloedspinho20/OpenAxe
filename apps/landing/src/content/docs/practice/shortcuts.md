@@ -5,6 +5,8 @@ description: Every keyboard shortcut in OpenAxe, by view.
 
 In the app, open **Help** (**?**) → **Keyboard Shortcuts** for this list, and search it by action or key. On a Mac, <kbd>⌘</kbd> replaces <kbd>Ctrl</kbd>. Shortcuts don't fire while you're typing in a text field or during a guided tour. With a dialog open, a key can close that dialog but not open another one.
 
+![The Keyboard Shortcuts dialog with its search box](../../../assets/screenshots/doc-shortcuts.webp)
+
 ## Everywhere
 
 | Keys                                                                          | Action                                             |

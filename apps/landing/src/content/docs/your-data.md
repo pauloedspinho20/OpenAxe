@@ -5,7 +5,7 @@ description: Everything you make in OpenAxe stays on your computer. Here's where
 
 ![Settings → Storage panel for model/IR cache management and full backup export/import](../../assets/screenshots/doc-settings-storage.webp)
 
-OpenAxe has no accounts and no server. Your presets, scenes, MIDI mappings, models and impulse responses are stored on your own computer, and the app sends nothing about you anywhere. The only online service it talks to is [TONE3000](https://www.tone3000.com), and only if you connect it, to browse and download captures — or, when you explicitly click **Find matching tones** in **Search by Audio**, to upload the selected audio clip so Tone2Vec can find similar NAM A2 models. The [AI rig builder](/docs/presets-and-scenes#captures-for-an-ai-rig) can also read your own TONE3000 lists and search the catalog by itself for the gear in a rig, but only after you say yes. It sends the names of the gear, such as "Boss Metal Zone".
+OpenAxe has no accounts and no server. Your presets, scenes, MIDI mappings, models and impulse responses are stored on your own computer, and the app sends nothing about you anywhere. The only online service it talks to is [TONE3000](https://www.tone3000.com), and only if you connect it, to browse and download captures — or, when you explicitly click **Find matching tones** in **Search by Audio**, to upload the selected audio clip so Tone2Vec can find similar NAM A2 models. The [AI rig builder](/docs/rig/ai-rig-builder#captures-for-an-ai-rig) can also read your own TONE3000 lists and search the catalog by itself for the gear in a rig, but only after you say yes. It sends the names of the gear, such as "Boss Metal Zone".
 
 ## Where it's stored
 

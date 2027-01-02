@@ -10,10 +10,13 @@
 #include "Core/AudioSpec.h"
 #include "Core/DenormalGuard.h"
 #include "Core/Oversampling.h"
+#include "internal/synth_voice_parts.h"
 
 namespace openaxe::dsp {
 
 namespace {
+
+using namespace internal;
 
 // The voices run at 2x, as MonoSynth's do and with the same oversampler: the
 // mixer drive, the filter's saturation and audio-rate poly-mod all make
@@ -36,25 +39,6 @@ constexpr float kMaxResonance = 4.3f;        // feedback at 1; the loop oscillat
 constexpr float kVoiceGain = 0.6f;
 constexpr float kUnisonGain = 0.45f;         // against 8 near-uncorrelated voices
 constexpr float kPi = 3.14159265358979f;
-
-uint32_t XorShift(uint32_t& s) {
-  s ^= s << 13;
-  s ^= s >> 17;
-  s ^= s << 5;
-  return s;
-}
-float Uniform(uint32_t& s) { return static_cast<float>(XorShift(s) >> 8) * (2.0f / 16777216.0f) - 1.0f; }
-
-// tanh to within 3%, bounded to +-1.
-float Saturate(float x) {
-  x = std::clamp(x, -3.0f, 3.0f);
-  const float x2 = x * x;
-  return x * (27.0f + x2) / (27.0f + 9.0f * x2);
-}
-
-float Coeff(double seconds, double rate) {
-  return seconds <= 0.0 ? 1.0f : static_cast<float>(1.0 - std::exp(-1.0 / (seconds * rate)));
-}
 
 // One phase accumulator giving saw, triangle and pulse at once. Every step and
 // corner is band-limited with the two-point polyBLEP/polyBLAMP residual, put
@@ -144,68 +128,9 @@ struct Vco {
   }
 };
 
-// Four one-pole low-passes in a zero-delay feedback loop. The input stage
-// saturates, which bounds self-oscillation; the lows thin out as the resonance
-// rises, only partly made up for, as in the four-pole chips of the time.
-struct Filter {
-  float s[4] = {};
-
-  float Next(float in, float g, float k) {
-    const float G = g / (1.0f + g);
-    const float a = 1.0f - G;  // each stage: y = G * x + a * s
-    const float state = a * (s[3] + G * (s[2] + G * (s[1] + G * s[0])));
-    const float G2 = G * G;
-    float x = Saturate((in * (1.0f + 0.25f * k) - k * state) / (1.0f + k * G2 * G2));
-    for (float& z : s) {
-      const float v = (x - z) * G;
-      x = v + z;
-      z = x + v;
-    }
-    return x;
-  }
-  void Clear() { std::fill(std::begin(s), std::end(s), 0.0f); }
-};
-
-struct EnvRates {
-  float attack = 1.0f, decay = 1.0f, sustain = 1.0f, release = 1.0f;
-};
-
-// Exponential segments: the attack aims past the top and is cut off there, so
-// it lasts exactly its time; decay and release are within 1% after theirs.
-struct Envelope {
-  enum Stage : uint8_t { kIdle, kAttack, kDecay, kRelease } stage = kIdle;
-  float value = 0.0f;
-
-  void On() { stage = kAttack; }  // from wherever it is, so a stolen voice doesn't click
-  void Off() {
-    if (stage != kIdle) stage = kRelease;
-  }
-  float Tick(const EnvRates& r) {
-    switch (stage) {
-      case kIdle: break;
-      case kAttack:
-        value += r.attack * (1.5819767f - value);
-        if (value >= 1.0f) {
-          value = 1.0f;
-          stage = kDecay;
-        }
-        break;
-      case kDecay: value += r.decay * (r.sustain - value); break;
-      case kRelease:
-        value -= r.release * value;
-        if (value < 1e-4f) {
-          value = 0.0f;
-          stage = kIdle;
-        }
-        break;
-    }
-    return value;
-  }
-};
-
 struct Voice {
   Vco a, b;
-  Filter filter;
+  Ladder filter;
   Envelope fenv, aenv;
   int key = -1;          // MIDI note, -1 for a tracked one
   bool gate = false;

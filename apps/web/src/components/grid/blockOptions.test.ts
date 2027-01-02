@@ -19,7 +19,7 @@ describe('blockOptions grouping (issue #274)', () => {
       'Effects',
     ])
     const synths = BLOCK_OPTIONS.filter((o) => o.group === 'Synthesizers')
-    expect(synths.map((o) => o.kind)).toEqual(['synth', 'poly-synth'])
+    expect(synths.map((o) => o.kind)).toEqual(['synth', 'poly-synth', 'fm-synth'])
   })
 
   it('keeps Mixer and the Send/Return relays in Core', () => {
@@ -33,6 +33,7 @@ describe('blockOptions grouping (issue #274)', () => {
     expect(BLOCK_KIND_LABELS['return']).toBe('Return')
     expect(BLOCK_KIND_LABELS['synth']).toBe('Synth')
     expect(BLOCK_KIND_LABELS['poly-synth']).toBe('P-Synth')
+    expect(BLOCK_KIND_LABELS['fm-synth']).toBe('FM Synth')
   })
 
   it('numbers placed relays only once two or more of a kind exist (#566)', () => {

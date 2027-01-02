@@ -1,0 +1,193 @@
+.head,
+.toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sp-2);
+}
+
+/* The same width in both tabs, so that switching doesn't move anything. */
+.panel {
+  inline-size: 1200px;
+  max-inline-size: 100%;
+}
+
+.dropping {
+  outline: 2px dashed var(--ink-2);
+  outline-offset: 4px;
+}
+
+.voices {
+  flex: 0 1 260px;
+  min-inline-size: 176px;
+}
+
+.presetBar {
+  flex: 1 1 320px;
+}
+
+.stack {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: var(--sp-2);
+  min-inline-size: 0;
+}
+
+.diagramBox {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  justify-content: center;
+  block-size: 164px;
+  min-inline-size: 240px;
+}
+
+.operators {
+  display: flex;
+  flex: 1;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-around;
+  gap: var(--sp-3);
+}
+
+.levels {
+  display: grid;
+  grid-template-columns: repeat(3, auto);
+  gap: var(--sp-2);
+}
+
+.macros {
+  display: grid;
+  grid-template-columns: repeat(4, auto);
+  gap: var(--sp-2);
+  align-items: center;
+  justify-items: center;
+}
+
+.filter,
+.diagramRow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-around;
+  gap: var(--sp-2);
+}
+
+/* Two columns on a computer, one under the other where that is too narrow. */
+.edit {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sp-2);
+}
+
+.side {
+  display: flex;
+  flex: 1 1 330px;
+  flex-direction: column;
+  gap: var(--sp-2);
+  min-inline-size: 0;
+}
+
+.main {
+  display: flex;
+  flex: 3 1 700px;
+  flex-direction: column;
+  gap: var(--sp-2);
+  min-inline-size: 0;
+}
+
+.edit > section {
+  flex: 3 1 700px;
+}
+
+.frequency {
+  margin-inline-start: auto;
+  font-family: var(--font-display);
+  font-size: 14px;
+  font-variant-numeric: tabular-nums;
+  color: var(--ink-1);
+}
+
+.graph,
+.pitchGraph {
+  display: flex;
+  flex: 1;
+  padding-block: 10px;
+}
+
+.graph {
+  min-block-size: 140px;
+}
+
+.numbers {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: var(--sp-1) var(--sp-2);
+}
+
+.numberCell {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-1);
+}
+
+.number {
+  inline-size: 100%;
+  min-inline-size: 38px;
+  block-size: 26px;
+  text-align: center;
+  appearance: textfield;
+}
+
+.number::-webkit-inner-spin-button {
+  appearance: none;
+}
+
+.numberCaption {
+  flex-shrink: 0;
+  order: -1;
+  font-size: 10px;
+  color: var(--ink-2);
+}
+
+.picker {
+  display: grid;
+  flex: 1;
+  grid-template-columns: repeat(auto-fill, minmax(88px, 1fr));
+  gap: var(--sp-1);
+}
+
+.choice {
+  position: relative;
+  block-size: 104px;
+  padding: var(--sp-1);
+  color: var(--ink-2);
+  background: var(--panel);
+  border: 1px solid var(--seam-strong);
+  border-radius: var(--r-sm);
+  cursor: pointer;
+}
+
+.choice:hover {
+  background: var(--state-hover);
+}
+
+.choice[aria-pressed='true'] {
+  color: var(--ink-1);
+  background: var(--state-selected);
+  border-color: var(--state-selected-border);
+}
+
+.choice:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+.choiceNumber {
+  position: absolute;
+  inset: 2px auto auto 5px;
+  font-family: var(--font-display);
+  font-size: 10px;
+}

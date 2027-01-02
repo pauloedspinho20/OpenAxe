@@ -73,7 +73,7 @@ export function PicksShelves({ gear, renderCard, onSeeAll, onNeedsConnect }: Pro
     onSeeAllClick?: () => void,
     uncapped = false,
     soFar: Tone[] = [],
-    expected = 4,
+    expected = 8,
   ): ReactNode => {
     if (state === 'failed' || (Array.isArray(state) && state.length === 0)) return null
     return (
@@ -95,7 +95,8 @@ export function PicksShelves({ gear, renderCard, onSeeAll, onNeedsConnect }: Pro
           </ul>
         ) : state === 'loading' ? (
           <div className={styles.skeletonRow} aria-busy="true" aria-label={`Loading ${title}`}>
-            {[0, 1, 2, 3].map((i) => (
+            {/* As many as the widest shelf shows. */}
+            {Array.from({ length: 8 }, (_, i) => (
               <CardSkeleton key={i} />
             ))}
           </div>

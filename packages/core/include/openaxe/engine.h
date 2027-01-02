@@ -39,6 +39,10 @@
 // kinds). kCab/kMixer pass audio through unchanged rather than
 // erroring - none of them are a DSP effect kind, so a full rig is
 // buildable/testable today with no gap to fill in.
+namespace openaxe::dsp {
+class FmSynthBlock;
+}
+
 namespace openaxe::engine {
 
 // Int ids only at this layer - portable across C/WASM/FFI, no string
@@ -632,14 +636,24 @@ class AudioEngine {
   ReverbAlgorithm GetReverbAlgorithm(BlockId id) const;
   dsp::Delay::Model GetDelayModel(BlockId id) const;
 
-  // Mono Synth block config (#592): one field of dsp::SynthConfig at a time,
-  // by dsp::SynthConfigField ordinal. Tier 1: the config lives in per-block
+  // Synth block config (#592): one field at a time, by dsp::SynthConfigField,
+  // dsp::PolySynthField or dsp::FmField ordinal. Tier 1: the config lives in per-block
   // atomics that the audio thread applies at the start of its next block, so
   // these may be called from any thread while Process() runs. The value is
   // sanitized (clamped; a hex input mode falls back to rig for now). No-op /
   // 0 for other kinds, unknown ids and unknown fields.
   void SetSynthConfigField(BlockId id, int field, int32_t value);
   int32_t GetSynthConfigField(BlockId id, int field) const;
+  // An FM Synth's whole patch: every dsp::FmField and every param. The audio thread
+  // takes it in one piece, as another patch: what sounds fades out on the old one.
+  // Tier 1. False, with nothing changed, for another kind, unknown ids, wrong
+  // counts or a param that is not a number.
+  bool SetSynthPatch(BlockId id, const int32_t* fields, int field_count, const float* params, int param_count);
+  // How loud each of an FM Synth's six operators is in the loudest voice, 0..1
+  // over 90 dB, as of the last processed block. Tier 1.
+  bool GetFmOperatorLevels(BlockId id, float* levels) const;
+  // Hear one operator (0..5) alone, or none (-1). Never saved. Tier 1.
+  bool SetFmSolo(BlockId id, int op);
   // The tracker's view of a synth block's input, as of the last processed
   // block: frequency (0 if nothing confident), confidence 0..1 and whether a
   // tracked note is sounding. Tier 1. False for other kinds/unknown ids.
@@ -1127,6 +1141,7 @@ class AudioEngine {
   void AdoptLoadedModel(BlockState& state, dsp::NamAmp& amp);
   static void SeedModelParams(BlockState& state, const dsp::NamAmp& amp);
   void ApplyRealtimeParams(BlockState& state);
+  void ApplyFmPatch(BlockState& state, dsp::FmSynthBlock& synth);
   void RunDsp(BlockState& state, int start, int num_frames);
   struct SceneSettings;
   struct ChannelSettings;

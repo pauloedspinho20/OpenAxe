@@ -10,6 +10,8 @@ import {
   toneSnapshot,
 } from '../../../tone3000/importTone'
 import { formatSimilarityPercent } from '../../../tone3000/audioPrep'
+import { simpleToneNames } from '../../../tone3000/simpleNames'
+import { useSettingsStore } from '../../../state/settingsStore'
 import { bulkDownloadToneModels } from '../../../tone3000/bulkDownload'
 import { useTone3000Browser } from '../../../tone3000/browserStore'
 import type {
@@ -23,6 +25,7 @@ import {
   ChevronLeftIcon,
   Dialog,
   HardwareButton,
+  HardwareSwitch,
   HelpIcon,
   OutlineButton,
   Spinner,
@@ -366,10 +369,20 @@ export function NamModelDetails({
     return showAllVariants ? displayModels : displayModels.slice(0, VARIANT_LIMIT)
   }, [displayModels, showAllVariants])
 
+  const simpleNames = useSettingsStore((s) => s.simpleToneNames)
+  const setSimpleNames = useSettingsStore((s) => s.setSimpleToneNames)
+  /** What each file is listed as, by id. All of them count, also the ones not shown yet. */
+  const shownNames = useMemo(() => {
+    const models = displayModels ?? []
+    const names = models.map((m) => m.name)
+    const shown = simpleNames ? simpleToneNames(names) : names
+    return new Map(models.map((m, i) => [m.id, shown[i]!]))
+  }, [displayModels, simpleNames])
+
   const showVariantsSection = Boolean(
     modelsLoading || modelsError || (displayModels && displayModels.length > 0),
   )
-  const heroSingle = !(heroImage && showVariantsSection)
+  const hasControls = open && block && blockId && !relatedTone
 
   return (
     <Dialog
@@ -378,7 +391,7 @@ export function NamModelDetails({
       title="Model Details"
       // Set here, not inherited: opened from the catalog, this dialog renders inside the
       // catalog's and would pick up its wider --dialog-w.
-      width="min(760px, 100%)"
+      width="100%"
       mobilePresentation="sheet"
       data-tour="nam-model-details"
       zIndex={zIndex}
@@ -408,50 +421,50 @@ export function NamModelDetails({
         </div>
       }
     >
-      {relatedTone && (
-        <div>
-          <HardwareButton
-            size="small"
-            icon={<ChevronLeftIcon size={14} />}
-            label="Back"
-            title="Back to this block's tone"
-            onClick={() => setRelatedTone(null)}
-          />
-        </div>
-      )}
-      {open && block && blockId && !relatedTone && (
-        <>
-          <ChannelSelector
-            blockId={blockId}
-            rig={rig ?? null}
-            context={audioContext ?? null}
-            variant="list"
-          />
-          <div data-tour="block-preset-bar">
-            <LiveBlockPresetBar kind={block.kind} blockId={blockId} block={block} />
-          </div>
-          <div className={styles.controlsRow}>
-            <div className={styles.controls}>
-              <EffectParamsPanel inDetails key={blockId} blockId={blockId} block={block} />
-            </div>
-            <div className={styles.group} data-tour="block-monitor">
-              <BlockMonitorControls
-                active={open}
-                blockId={blockId}
-                block={block}
-                rig={rig}
-                label={kindLabel}
+      <div
+        className={`${styles.columns} ${hasControls || relatedTone || showVariantsSection ? styles.two : ''}`}
+      >
+        <div className={styles.column}>
+          {relatedTone && (
+            <div>
+              <HardwareButton
+                size="small"
+                icon={<ChevronLeftIcon size={14} />}
+                label="Back"
+                title="Back to this block's tone"
+                onClick={() => setRelatedTone(null)}
               />
             </div>
-          </div>
-        </>
-      )}
-      {(heroImage || showVariantsSection) && (
-        <div className={`${styles.hero} ${heroSingle ? styles.heroSingle : ''}`}>
-          {heroImage && <img src={heroImage} alt="" className={styles.heroImage} loading="lazy" />}
-
+          )}
+          {hasControls && (
+            <>
+              <ChannelSelector
+                blockId={blockId}
+                rig={rig ?? null}
+                context={audioContext ?? null}
+                variant="list"
+              />
+              <div data-tour="block-preset-bar">
+                <LiveBlockPresetBar kind={block.kind} blockId={blockId} block={block} />
+              </div>
+              <div className={styles.controlsRow}>
+                <div className={styles.controls}>
+                  <EffectParamsPanel inDetails key={blockId} blockId={blockId} block={block} />
+                </div>
+                <div className={styles.group} data-tour="block-monitor">
+                  <BlockMonitorControls
+                    active={open}
+                    blockId={blockId}
+                    block={block}
+                    rig={rig}
+                    label={kindLabel}
+                  />
+                </div>
+              </div>
+            </>
+          )}
           {showVariantsSection && (
-            <div className={styles.section}>
+            <div className={`${styles.section} ${styles.variants}`}>
               <div className={styles.sectionHeader}>
                 <span className={`label ${styles.sectionLabel}`}>
                   {displayModels ? `Tone Variants (${displayModels.length})` : 'Tone Variants'}
@@ -466,6 +479,18 @@ export function NamModelDetails({
                   />
                 )}
               </div>
+              {displayModels && displayModels.length > 1 && (
+                <div className={styles.namesSwitch}>
+                  <HardwareSwitch
+                    label="Simple names"
+                    labelPosition="left"
+                    size="small"
+                    description="Leave out the words that all the names share"
+                    checked={simpleNames}
+                    onChange={setSimpleNames}
+                  />
+                </div>
+              )}
               {bulkSummary && (
                 <p className={`label ${styles.bulkSummary}`} role="status">
                   {bulkSummary}
@@ -481,7 +506,9 @@ export function NamModelDetails({
                     return (
                       <li key={m.id} className={styles.variantRow}>
                         <span className={styles.modelInfo}>
-                          <span className={styles.modelName}>{m.name}</span>
+                          <span className={styles.modelName} title={m.name}>
+                            {shownNames.get(m.id)}
+                          </span>
                           <span className={`label ${styles.modelMeta}`}>
                             {m.size} · A{m.architecture_version}
                           </span>
@@ -531,154 +558,160 @@ export function NamModelDetails({
             </div>
           )}
         </div>
-      )}
+        <div className={styles.column} ref={titleRef}>
+          {heroImage && <img src={heroImage} alt="" className={styles.heroImage} loading="lazy" />}
+          <div>
+            <div className={styles.toneTitle}>{title}</div>
+            <div className={styles.badgeRow}>
+              <span className={styles.badge}>
+                {tone ? (GEAR_LABELS[tone.gear] ?? kindLabel) : kindLabel}
+              </span>
+              {tone?.format && <span className={styles.badge}>{tone.format.toUpperCase()}</span>}
+              {model && (
+                <span className={styles.badge}>
+                  {model.size} · A{model.architecture_version}
+                </span>
+              )}
+            </div>
+          </div>
 
-      <div ref={titleRef}>
-        <div className={styles.toneTitle}>{title}</div>
-        <div className={styles.badgeRow}>
-          <span className={styles.badge}>
-            {tone ? (GEAR_LABELS[tone.gear] ?? kindLabel) : kindLabel}
-          </span>
-          {tone?.format && <span className={styles.badge}>{tone.format.toUpperCase()}</span>}
-          {model && (
-            <span className={styles.badge}>
-              {model.size} · A{model.architecture_version}
-            </span>
+          {entry && (
+            <div className={styles.creatorRow}>
+              {tone?.user?.avatar_url && (
+                <img src={tone.user.avatar_url} alt="" className={styles.avatar} />
+              )}
+              <span className={styles.creatorName}>Captured by {entry.creator}</span>
+              {uploadedOn && <span className={`label ${styles.uploadDate}`}>· {uploadedOn}</span>}
+            </div>
+          )}
+
+          {tone && (
+            <div className={styles.metrics}>
+              <div className={styles.metric}>
+                <span className={styles.metricValue}>{tone.downloads_count ?? 0}</span>
+                <span className={`label ${styles.metricLabel}`}>Downloads</span>
+              </div>
+              <div className={styles.metric}>
+                <span className={styles.metricValue}>{tone.favorites_count ?? 0}</span>
+                <span className={`label ${styles.metricLabel}`}>Likes</span>
+              </div>
+              <div className={styles.metric}>
+                <span className={styles.metricValue}>{tone.models_count ?? 0}</span>
+                <span className={`label ${styles.metricLabel}`}>Models</span>
+              </div>
+            </div>
+          )}
+
+          {tone?.description && <p className={styles.description}>{tone.description}</p>}
+
+          {!displayModels && model && (
+            <div className={styles.section}>
+              <span className={`label ${styles.sectionLabel}`}>This Block's Model</span>
+              <div className={styles.modelRow}>
+                <span className={styles.modelName}>{model.name}</span>
+                <span className={`label ${styles.modelMeta}`}>
+                  {model.size} · Architecture {model.architecture_version}
+                </span>
+              </div>
+            </div>
+          )}
+
+          {tone && (tone.sizes?.length ?? 0) > 0 && (
+            <div className={styles.section}>
+              <span className={`label ${styles.sectionLabel}`}>Available Sizes</span>
+              <div className={styles.chips}>
+                {tone.sizes.map((size) => (
+                  <span key={size} className={styles.chip}>
+                    {size}
+                  </span>
+                ))}
+              </div>
+            </div>
+          )}
+
+          {tone && (tone.makes?.length ?? 0) > 0 && (
+            <div className={styles.section}>
+              <span className={`label ${styles.sectionLabel}`}>Gear</span>
+              <div className={styles.chips}>
+                {tone.makes.map((make) => (
+                  <span key={make} className={styles.chip}>
+                    {make}
+                  </span>
+                ))}
+              </div>
+            </div>
+          )}
+
+          {tone && (tone.tags?.length ?? 0) > 0 && (
+            <div className={styles.section}>
+              <span className={`label ${styles.sectionLabel}`}>Tags</span>
+              <div className={styles.chips}>
+                {tone.tags.map((tag) => (
+                  <span key={tag} className={styles.chip}>
+                    {tag}
+                  </span>
+                ))}
+              </div>
+            </div>
+          )}
+
+          {tone?.license && (
+            <div className={styles.section}>
+              <span className={`label ${styles.sectionLabel}`}>License</span>
+              <p className={styles.licenseText}>{tone.license}</p>
+            </div>
+          )}
+
+          {!entry && (
+            <p className={styles.note}>
+              Loaded from a local file - no Tone3000 data is available for it.
+            </p>
+          )}
+          {entry && !tone && (
+            <p className={styles.note}>
+              Full details weren't cached for this import - re-import the model from the Tone3000
+              catalog to see everything.
+            </p>
+          )}
+
+          {relatedMatches.length > 0 && (
+            <div className={styles.section}>
+              <span className={`label ${styles.sectionLabel}`}>Related Tones · Tone2Vec</span>
+              <ul className={styles.relatedGrid}>
+                {relatedMatches.map((match) => (
+                  <li key={match.tone.id}>
+                    <button
+                      type="button"
+                      className={styles.relatedCard}
+                      onClick={() => selectRelatedTone(match.tone)}
+                    >
+                      <RelatedThumb
+                        gear={match.tone.gear}
+                        imageUrl={match.tone.images?.[0] ?? null}
+                      />
+                      <span className={styles.relatedInfo}>
+                        <span className={styles.relatedTitle}>{match.tone.title}</span>
+                        <span className={styles.relatedMeta}>
+                          {formatSimilarityPercent(match.similarity)} match ·{' '}
+                          {match.tone.user.username}
+                        </span>
+                      </span>
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
+
+          {entry?.sourceUrl && /^https:\/\//i.test(entry.sourceUrl) && (
+            <div className={styles.footer}>
+              <a href={entry.sourceUrl} target="_blank" rel="noreferrer" className={styles.link}>
+                View on Tone3000 →
+              </a>
+            </div>
           )}
         </div>
       </div>
-
-      {entry && (
-        <div className={styles.creatorRow}>
-          {tone?.user?.avatar_url && (
-            <img src={tone.user.avatar_url} alt="" className={styles.avatar} />
-          )}
-          <span className={styles.creatorName}>Captured by {entry.creator}</span>
-          {uploadedOn && <span className={`label ${styles.uploadDate}`}>· {uploadedOn}</span>}
-        </div>
-      )}
-
-      {tone && (
-        <div className={styles.metrics}>
-          <div className={styles.metric}>
-            <span className={styles.metricValue}>{tone.downloads_count ?? 0}</span>
-            <span className={`label ${styles.metricLabel}`}>Downloads</span>
-          </div>
-          <div className={styles.metric}>
-            <span className={styles.metricValue}>{tone.favorites_count ?? 0}</span>
-            <span className={`label ${styles.metricLabel}`}>Likes</span>
-          </div>
-          <div className={styles.metric}>
-            <span className={styles.metricValue}>{tone.models_count ?? 0}</span>
-            <span className={`label ${styles.metricLabel}`}>Models</span>
-          </div>
-        </div>
-      )}
-
-      {tone?.description && <p className={styles.description}>{tone.description}</p>}
-
-      {!displayModels && model && (
-        <div className={styles.section}>
-          <span className={`label ${styles.sectionLabel}`}>This Block's Model</span>
-          <div className={styles.modelRow}>
-            <span className={styles.modelName}>{model.name}</span>
-            <span className={`label ${styles.modelMeta}`}>
-              {model.size} · Architecture {model.architecture_version}
-            </span>
-          </div>
-        </div>
-      )}
-
-      {tone && (tone.sizes?.length ?? 0) > 0 && (
-        <div className={styles.section}>
-          <span className={`label ${styles.sectionLabel}`}>Available Sizes</span>
-          <div className={styles.chips}>
-            {tone.sizes.map((size) => (
-              <span key={size} className={styles.chip}>
-                {size}
-              </span>
-            ))}
-          </div>
-        </div>
-      )}
-
-      {tone && (tone.makes?.length ?? 0) > 0 && (
-        <div className={styles.section}>
-          <span className={`label ${styles.sectionLabel}`}>Gear</span>
-          <div className={styles.chips}>
-            {tone.makes.map((make) => (
-              <span key={make} className={styles.chip}>
-                {make}
-              </span>
-            ))}
-          </div>
-        </div>
-      )}
-
-      {tone && (tone.tags?.length ?? 0) > 0 && (
-        <div className={styles.section}>
-          <span className={`label ${styles.sectionLabel}`}>Tags</span>
-          <div className={styles.chips}>
-            {tone.tags.map((tag) => (
-              <span key={tag} className={styles.chip}>
-                {tag}
-              </span>
-            ))}
-          </div>
-        </div>
-      )}
-
-      {tone?.license && (
-        <div className={styles.section}>
-          <span className={`label ${styles.sectionLabel}`}>License</span>
-          <p className={styles.licenseText}>{tone.license}</p>
-        </div>
-      )}
-
-      {!entry && (
-        <p className={styles.note}>
-          Loaded from a local file - no Tone3000 data is available for it.
-        </p>
-      )}
-      {entry && !tone && (
-        <p className={styles.note}>
-          Full details weren't cached for this import - re-import the model from the Tone3000
-          catalog to see everything.
-        </p>
-      )}
-
-      {relatedMatches.length > 0 && (
-        <div className={styles.section}>
-          <span className={`label ${styles.sectionLabel}`}>Related Tones · Tone2Vec</span>
-          <ul className={styles.relatedGrid}>
-            {relatedMatches.map((match) => (
-              <li key={match.tone.id}>
-                <button
-                  type="button"
-                  className={styles.relatedCard}
-                  onClick={() => selectRelatedTone(match.tone)}
-                >
-                  <RelatedThumb gear={match.tone.gear} imageUrl={match.tone.images?.[0] ?? null} />
-                  <span className={styles.relatedInfo}>
-                    <span className={styles.relatedTitle}>{match.tone.title}</span>
-                    <span className={styles.relatedMeta}>
-                      {formatSimilarityPercent(match.similarity)} match · {match.tone.user.username}
-                    </span>
-                  </span>
-                </button>
-              </li>
-            ))}
-          </ul>
-        </div>
-      )}
-
-      {entry?.sourceUrl && /^https:\/\//i.test(entry.sourceUrl) && (
-        <div className={styles.footer}>
-          <a href={entry.sourceUrl} target="_blank" rel="noreferrer" className={styles.link}>
-            View on Tone3000 →
-          </a>
-        </div>
-      )}
     </Dialog>
   )
 }

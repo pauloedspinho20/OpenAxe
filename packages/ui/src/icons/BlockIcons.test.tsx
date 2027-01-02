@@ -29,6 +29,7 @@ const KINDS: Record<BlockKind, true> = {
   'granular-delay': true,
   rotary: true,
   synth: true,
+  'fm-synth': true,
   'poly-synth': true,
   looper: true,
 }

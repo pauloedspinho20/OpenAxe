@@ -1,6 +1,7 @@
 /**
- * The structured settings of the Mono Synth (#592's OpenAxeSynthConfigField)
- * and the P-Synth (OpenAxePolySynthConfigField): oscillator ranges and
+ * The structured settings of the Mono Synth (#592's OpenAxeSynthConfigField),
+ * the P-Synth (OpenAxePolySynthConfigField) and the FM Synth (fmConfig.ts,
+ * where most are numbers): oscillator ranges and
  * waveforms, the note source, MIDI channel, tracking profile and so on. In the UI and the graph store they are ordinary string
  * select params on the block (`osc1Wave: 'saw'`), so they persist with the
  * rig and replay through bindGraphRig like every other param. The block
@@ -16,6 +17,7 @@
  * The hex-pickup fields (#597) are not here yet.
  */
 import type { BlockKind } from '../engine/blocks/Block'
+import { buildFmConfigFields, type FmConfigField } from './fmConfig'
 
 export interface SynthConfigOption {
   value: string
@@ -31,6 +33,17 @@ export interface SynthConfigField {
   options: SynthConfigOption[]
   defaultValue: string
   description: string
+}
+
+/** A setting that is a whole number rather than a choice. */
+export interface SynthNumberField {
+  field: number
+  label: string
+  min: number
+  max: number
+  defaultValue: number
+  description: string
+  format?: (value: number) => string
 }
 
 const RANGES: SynthConfigOption[] = [
@@ -347,14 +360,20 @@ export const POLY_SYNTH_CONFIG_FIELDS: Readonly<Record<string, SynthConfigField>
   octave: { ...SYNTH_CONFIG_FIELDS.octave!, field: 16 },
 }
 
-export type SynthKind = 'synth' | 'poly-synth'
+export const FM_SYNTH_CONFIG_FIELDS: Readonly<Record<string, FmConfigField>> =
+  buildFmConfigFields(SYNTH_CONFIG_FIELDS)
+
+export type SynthKind = 'synth' | 'poly-synth' | 'fm-synth'
 
 export const isSynthKind = (kind: BlockKind | undefined): kind is SynthKind =>
-  kind === 'synth' || kind === 'poly-synth'
+  kind === 'synth' || kind === 'poly-synth' || kind === 'fm-synth'
 
 /** A kind's structured settings; none for a kind that isn't a synth. */
-export function synthConfigFields(kind: BlockKind): Readonly<Record<string, SynthConfigField>> {
+export function synthConfigFields(
+  kind: BlockKind,
+): Readonly<Record<string, SynthConfigField | SynthNumberField>> {
   if (kind === 'synth') return SYNTH_CONFIG_FIELDS
+  if (kind === 'fm-synth') return FM_SYNTH_CONFIG_FIELDS
   return kind === 'poly-synth' ? POLY_SYNTH_CONFIG_FIELDS : {}
 }
 
@@ -374,7 +393,12 @@ export function synthConfigCode(
 ): { field: number; code: number } | undefined {
   const fields = synthConfigFields(kind)
   const def = Object.hasOwn(fields, key) ? fields[key] : undefined
-  if (!def || typeof value !== 'string') return undefined
+  if (!def) return undefined
+  if (!('options' in def)) {
+    if (typeof value !== 'number' || !Number.isFinite(value)) return undefined
+    return { field: def.field, code: Math.min(def.max, Math.max(def.min, Math.round(value))) }
+  }
+  if (typeof value !== 'string') return undefined
   const index = def.options.findIndex((o) => o.value === value)
   if (index < 0) return undefined
   return { field: def.field, code: def.options[index]?.code ?? index }

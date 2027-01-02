@@ -1,3 +1,4 @@
+import type { FmPatch } from '../effects/fmPatch'
 import { hasChannelsKind } from '../presets/channels'
 import { defaultParams, ownParams, PRESET_SCENE_COUNT } from '../presets/scenes'
 import type { SceneBlockSettings } from '../presets/types'
@@ -24,6 +25,9 @@ class CollectingPort implements RigBlockPort {
   }
   setSynthConfig(block: string, field: number, value: number): void {
     this.writes.push({ type: 'setSynthConfig', block, field, value })
+  }
+  setFmPatch(block: string, patch: FmPatch): void {
+    this.writes.push({ type: 'setFmPatch', block, ...patch })
   }
   setRelayMuted(block: string, muted: boolean): void {
     this.writes.push({ type: 'setRelayMuted', block, muted })

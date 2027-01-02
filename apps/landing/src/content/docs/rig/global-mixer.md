@@ -29,6 +29,8 @@ Each source has:
 
 The metronome fader and the volume in the tempo menu (right-click the metronome) are the same control.
 
+![The metronome menu with its tempo, tap, volume and time signature](../../../assets/screenshots/doc-metronome.webp)
+
 :::note[Three levels, three jobs]
 The **Preset** knob on the output rail is saved with each preset, so use it to match your presets to each other. The mixer stays the same when you change preset: use it to balance the rig with the click and the track. An output's own **Lvl**, in the Output dialog, sets what goes to that output.
 :::

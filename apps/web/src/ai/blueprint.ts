@@ -9,8 +9,8 @@ export const CHANNEL_LETTERS: readonly ChannelLetter[] = ['A', 'B', 'C', 'D']
 
 /**
  * Block kinds the AI rig generator is allowed to place.
- * Excludes `send`, `return`, `looper` and `poly-synth`, which depend on the player's hardware
- * (the last on a MIDI keyboard for its chords) or live use, and `mixer`, which the compiler adds itself when a rig has paths.
+ * Excludes `send`, `return`, `looper`, `poly-synth` and `fm-synth`, which depend on the player's hardware
+ * (the last two on a MIDI keyboard for its chords) or live use, and `mixer`, which the compiler adds itself when a rig has paths.
  */
 export const AI_ALLOWED_BLOCK_KINDS: readonly BlockKind[] = [
   ...Array.from(EFFECT_KINDS),

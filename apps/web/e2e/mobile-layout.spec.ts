@@ -558,12 +558,12 @@ test('Phase 4 mobile modals and browsers fit cleanly on small phone (375x812)', 
   await expect(detailsDialog.getByText(/Vintage tweed combo capture/)).toBeVisible()
   // One evaluate, not two boundingBox() calls: the sheet may still be sliding in,
   // and separate reads would compare positions from different frames.
-  const listBelowHero = await detailsDialog.evaluate(
+  const heroBelowList = await detailsDialog.evaluate(
     (el) =>
-      el.querySelector('ul')!.getBoundingClientRect().top -
-      el.querySelector('img')!.getBoundingClientRect().bottom,
+      el.querySelector('img')!.getBoundingClientRect().top -
+      el.querySelector('ul')!.getBoundingClientRect().bottom,
   )
-  expect(listBelowHero).toBeGreaterThan(-1)
+  expect(heroBelowList).toBeGreaterThan(-1)
   await assertZeroOverflow()
 
   await detailsDialog.getByRole('button', { name: 'Close' }).click()

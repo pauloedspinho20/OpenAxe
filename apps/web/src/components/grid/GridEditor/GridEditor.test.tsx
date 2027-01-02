@@ -3,6 +3,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { act, render, screen, fireEvent } from '@testing-library/react'
 import { GridEditor } from './GridEditor'
 import { useGraphStore } from '../../../state/graphStore'
+import { trackRigLoad } from '../../../state/rigLoadStore'
+import { LOADING_DELAY_MS } from '../useGridLoading'
 import { useIOStore } from '../../../state/ioStore'
 import { getShellKind } from '../../../native/openaxe'
 
@@ -62,6 +64,68 @@ describe('components/GridEditor', () => {
     expect(screen.getByRole('button', { name: /^Amp block, channel C - / })).toBeInTheDocument()
     act(() => useGraphStore.getState().selectScene(1))
     expect(screen.getByRole('button', { name: /^Amp block, channel A - / })).toBeInTheDocument()
+  })
+
+  describe('while a rig loads', () => {
+    const amp = () => screen.queryByRole('button', { name: /^Amp block/ })
+
+    afterEach(() => vi.useRealTimers())
+
+    it('shows empty cells instead of the blocks, until the new rig is in', async () => {
+      vi.useFakeTimers()
+      useGraphStore.getState().addBlock('amp', 0, 0)
+      const { container } = render(<GridEditor {...baseProps} />)
+      const grid = container.querySelector('[data-grid-bounds]')!
+      let finish = () => {}
+      let load = Promise.resolve()
+      act(() => {
+        load = trackRigLoad(new Promise<void>((resolve) => (finish = resolve)))
+      })
+
+      // Not at once: a quick load goes straight to the new rig.
+      act(() => void vi.advanceTimersByTime(LOADING_DELAY_MS - 1))
+      expect(amp()).toBeInTheDocument()
+      act(() => void vi.advanceTimersByTime(1))
+      expect(amp()).toBeNull()
+      expect(grid).toHaveAttribute('aria-busy', 'true')
+      expect(screen.getByText('Loading rig')).toBeInTheDocument()
+
+      await act(async () => {
+        finish()
+        await load
+      })
+      expect(amp()).toBeInTheDocument()
+      expect(grid).toHaveAttribute('aria-busy', 'false')
+    })
+
+    it('shows the blocks again when the load fails', async () => {
+      vi.useFakeTimers()
+      useGraphStore.getState().addBlock('amp', 0, 0)
+      render(<GridEditor {...baseProps} />)
+      let fail = () => {}
+      let load = Promise.resolve()
+      act(() => {
+        load = trackRigLoad(
+          new Promise<void>((_, reject) => (fail = () => reject(new Error('no')))),
+        )
+      })
+      act(() => void vi.advanceTimersByTime(LOADING_DELAY_MS))
+      expect(amp()).toBeNull()
+      await act(async () => {
+        fail()
+        await load.catch(() => {})
+      })
+      expect(amp()).toBeInTheDocument()
+    })
+
+    it('shows it at once while the engine starts, and keeps a block placed meanwhile', () => {
+      useGraphStore.getState().addBlock('amp', 0, 0)
+      render(<GridEditor {...baseProps} restoring />)
+      expect(amp()).toBeNull()
+      act(() => void useGraphStore.getState().addBlock('delay', 1, 1))
+      expect(screen.getByRole('button', { name: /^Delay block/ })).toBeInTheDocument()
+      expect(amp()).toBeNull()
+    })
   })
 
   it('toggles master mute through the graph store', () => {

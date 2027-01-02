@@ -1,3 +1,4 @@
+import type { FmPatch } from '../effects/fmPatch'
 import type { BlockKind } from './blocks/Block'
 import type { Jack } from './gridConfig'
 import { canConnect, type ValidatableBlock } from './graphValidation'
@@ -44,6 +45,10 @@ class StagedWorkletPort implements RigBlockPort {
 
   setSynthConfig(blockId: string, field: number, value: number): void {
     this.worklet.setSynthConfigStaged(blockId, field, value)
+  }
+
+  setFmPatch(blockId: string, patch: FmPatch): void {
+    this.worklet.setFmPatchStaged(blockId, patch)
   }
 
   setRelayLink(blockId: string, link: number): void {
