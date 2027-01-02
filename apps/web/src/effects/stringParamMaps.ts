@@ -23,7 +23,6 @@ const EQ_BAND_TYPE_MAP: Record<string, number> = {
   'high-shelf': 2,
   notch: 3,
 }
-const FREEZE_MAP: Record<string, number> = { off: 0, on: 1 }
 const SPEED_MAP: Record<string, number> = { stop: 0, chorale: 1, tremolo: 2 }
 const SHAPE_MAP: Record<string, number> = { sine: 0, triangle: 1, square: 2 }
 // Delay's ping-pong routing (#314) - orthogonal to its `model` character.
@@ -64,8 +63,6 @@ function enumFor(kind: BlockKind, key: string): Record<string, number> | undefin
     case 'band1_type':
     case 'band2_type':
       return EQ_BAND_TYPE_MAP
-    case 'freeze':
-      return FREEZE_MAP
     case 'speed':
       return SPEED_MAP
     case 'shape':
@@ -81,8 +78,8 @@ function enumFor(kind: BlockKind, key: string): Record<string, number> | undefin
     case 'through_zero':
       return THROUGH_ZERO_MAP
     case 'character':
-      // The compressor's modes; on a synth it is a plain knob.
-      return isSynthKind(kind) ? undefined : CHARACTER_MAP
+      // The compressors' modes; on a synth or a granular delay it is a plain knob.
+      return isSynthKind(kind) || kind === 'granular-delay' ? undefined : CHARACTER_MAP
     case 'mode':
       return MODE_MAP[kind]
     default:

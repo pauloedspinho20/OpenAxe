@@ -17,6 +17,8 @@ export const EFFECT_SUMMARIES: Partial<Record<BlockKind, string>> = {
   flanger: 'Jet-plane sweeps with feedback, free-running or in time.',
   phaser: 'A Phase 90-style phaser with the Script and Block voicings.',
   tremolo: 'Volume tremolo in sine, triangle or square, with a harmonic mode.',
+  'granular-delay': 'Repeats made of tiny grains: clouds, octave shimmer, glitches and freeze.',
+  'ring-mod': 'Bell tones, robot buzz and rough tremolo, with drive and stereo width.',
   delay: 'Digital, tape and analog delays with ping-pong, tape wow and tempo sync.',
   reverb: 'Hall, room, plate, spring and early reflections, with ducking.',
   filter: 'Wah, envelope and LFO auto-wah, and a ladder filter.',

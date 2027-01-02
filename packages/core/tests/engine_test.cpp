@@ -2011,6 +2011,41 @@ void TestFilterReportsAndAlignsLatency() {
 }
 #endif
 
+#if OPENAXE_BLOCK_RING_MOD_COMPILED
+// The ring modulator's oversampler delays its wet path (issue #723). The dry side
+// of its own mix, and a path in parallel with it, have to wait for that.
+void TestRingModReportsAndAlignsLatency() {
+  AudioEngine eng;
+  const BlockId ring = eng.AddBlock(BlockKind::kRingMod, 0, 0);
+  const BlockId mixer = eng.AddBlock(BlockKind::kMixer, 0, 1);
+  OPENAXE_EXPECT(eng.Connect(kInRailId, 0, ring, 0).ok);
+  OPENAXE_EXPECT(eng.Connect(ring, 0, mixer, 0).ok);
+  OPENAXE_EXPECT(eng.Connect(kInRailId, 0, mixer, 1).ok);
+  OPENAXE_EXPECT(eng.Connect(mixer, 0, kOutRailId, 0).ok);
+  eng.SetParam(ring, EngineMixIndex(eng, ring), 0.0f);
+  eng.Reset(48000.0, kFrames);
+  const int latency = eng.BlockLatencySamples(ring);
+  OPENAXE_EXPECT(latency > 0);
+  SettleMono(eng, 0.0f, 300);  // the mix ramps there
+
+  // At mix 0 both paths carry the same impulse, so they meet on one sample.
+  std::vector<float> out;
+  for (int done = 0; done < latency + 4 * kFrames; done += kFrames) {
+    std::vector<float> input(kFrames, 0.0f), block(kFrames, 0.0f);
+    if (done == 0) input[0] = 1.0f;
+    const float* in_ptrs[1] = {input.data()};
+    float* out_ptrs[1] = {block.data()};
+    eng.Process(in_ptrs, 1, out_ptrs, 1, kFrames);
+    out.insert(out.end(), block.begin(), block.end());
+  }
+  const float both = out[static_cast<size_t>(latency)];
+  OPENAXE_EXPECT(both > 0.5f);
+  for (size_t i = 0; i < out.size(); ++i) {
+    if (static_cast<int>(i) != latency) OPENAXE_EXPECT(std::fabs(out[i]) < 1e-4f);
+  }
+}
+#endif
+
 // A rig switch keeps what is known of each footswitch: without it a held one counts as
 // let go at once.
 static void TestSessionStateKeepsHasRelease() {
@@ -2031,6 +2066,9 @@ int main() {
   TestSessionStateKeepsHasRelease();
 #if OPENAXE_BLOCK_FILTER_COMPILED
   TestFilterReportsAndAlignsLatency();
+#endif
+#if OPENAXE_BLOCK_RING_MOD_COMPILED
+  TestRingModReportsAndAlignsLatency();
 #endif
 #if OPENAXE_BLOCK_PITCH_SHIFTER_COMPILED
   TestPitchShifterReportsAndAlignsLatency();

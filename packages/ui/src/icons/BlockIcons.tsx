@@ -192,12 +192,15 @@ const GLYPHS: Record<BlockKind, ReactNode> = {
       <path d="M12 14v7" />
     </>
   ),
+  // Delay's shrinking dots, with the repeats broken into grains.
   'granular-delay': (
     <>
-      <rect x="3" y="9" width="18" height="6" rx="1" />
-      <Dot cx="7" cy="12" r={0.7} />
-      <Dot cx="12" cy="12" r={0.7} />
-      <Dot cx="17" cy="12" r={0.7} />
+      <Dot cx="5" cy="12" r={5} />
+      <Dot cx="14" cy="10" r={1.9} />
+      <Dot cx="14.6" cy="14.6" r={1.6} />
+      <Dot cx="18" cy="12.4" r={1.4} />
+      <Dot cx="21.6" cy="8.8" r={1.2} />
+      <Dot cx="22.2" cy="15.2" r={1.1} />
     </>
   ),
   rotary: (
@@ -599,7 +602,7 @@ export function BlockIcon({ kind, ...rest }: { kind: BlockKind } & IconProps) {
         {...rest}
       >
         <circle cx="12" cy="12" r="8.5" />
-        <path d="M1 12h22M12 v13" />
+        <path d="M1 12h22M12 3.5v17" />
         <circle cx="12" cy="12" r="3.1" fill="currentColor" stroke="none" />
       </svg>
     )

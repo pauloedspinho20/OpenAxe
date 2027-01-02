@@ -112,7 +112,7 @@ export const TREMOLO_PARAMS = Object.freeze({
   crossover: 7,
 })
 
-export const RINGMOD_PARAMS = Object.freeze({ frequency: 0, drive: 1 })
+export const RINGMOD_PARAMS = Object.freeze({ frequency: 0, drive: 1, tone: 2, width: 3 })
 
 export const FILTER_PARAMS = Object.freeze({
   type: 0,

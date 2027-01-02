@@ -1286,6 +1286,40 @@
       ]
     },
     {
+      "id": "effect-ring-mod",
+      "file": "apps/landing/src/assets/screenshots/effect-ring-mod.webp",
+      "mediaType": "image",
+      "scope": "modal",
+      "view": "rig",
+      "group": "effects",
+      "selector": "[role=\"dialog\"][aria-label=\"Ring Mod Details\"]",
+      "padding": 16,
+      "alt": "Ring Mod Details console showing frequency, drive, tone, width and mix",
+      "spots": [
+        {
+          "file": "apps/landing/src/content/docs/effects/ring-mod.mdx",
+          "kind": "markdown"
+        }
+      ]
+    },
+    {
+      "id": "effect-granular-delay",
+      "file": "apps/landing/src/assets/screenshots/effect-granular-delay.webp",
+      "mediaType": "image",
+      "scope": "modal",
+      "view": "rig",
+      "group": "effects",
+      "selector": "[role=\"dialog\"][aria-label=\"Granular Delay Details\"]",
+      "padding": 16,
+      "alt": "Granular Delay Details console showing time, tempo sync, grain size, density, pitch, jitter, feedback, spread, character, freeze and mix",
+      "spots": [
+        {
+          "file": "apps/landing/src/content/docs/effects/granular-delay.mdx",
+          "kind": "markdown"
+        }
+      ]
+    },
+    {
       "id": "effect-rotary",
       "file": "apps/landing/src/assets/screenshots/effect-rotary.webp",
       "mediaType": "image",

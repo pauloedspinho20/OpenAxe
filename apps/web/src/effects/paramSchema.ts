@@ -173,6 +173,7 @@ const percentRaw = (value: number) => `${Math.round(value)}%`
 const degrees = (value: number) => `${Math.round(value)}°`
 const hzPrecise = (value: number) => `${value.toFixed(1)}Hz`
 
+const semisWhole = (v: number) => `${Math.round(v)}st`
 const signedDb = (value: number) => `${value > 0 ? '+' : ''}${value.toFixed(1)}dB`
 
 /** The multiband compressor's bands, low to high: what their param keys start with. */
@@ -1075,10 +1076,12 @@ export const EFFECT_PARAM_SCHEMAS: Record<EffectKind, ParamFieldSchema[]> = {
       label: 'Frequency',
       control: 'knob',
       ...range('ring-mod', 'frequency'),
-      step: 5,
+      step: 0.1,
+      taper: 'log',
       defaultValue: 400,
-      formatValue: hz,
-      description: 'Centre frequency. Sets where the effect is focused.',
+      formatValue: (value) => (value < 100 ? hzPrecise(value) : hz(value)),
+      description:
+        'Pitch of the tone your signal is multiplied by. High is bell-like, low is a rough buzz, and below about 20 Hz it pulses like a tremolo.',
     },
     {
       key: 'drive',
@@ -1086,9 +1089,31 @@ export const EFFECT_PARAM_SCHEMAS: Record<EffectKind, ParamFieldSchema[]> = {
       control: 'knob',
       ...range('ring-mod', 'drive'),
       step: 0.01,
+      defaultValue: 0.2,
+      formatValue: percent,
+      description: 'Adds grit to the effect without making it louder.',
+    },
+    {
+      key: 'tone',
+      label: 'Tone',
+      control: 'knob',
+      ...range('ring-mod', 'tone'),
+      step: 10,
+      taper: 'log',
+      defaultValue: 20000,
+      formatValue: (value) => (value >= 20000 ? 'Off' : hz(value)),
+      description:
+        'Cuts the highs of the effect, to soften its edge. Your dry signal is untouched.',
+    },
+    {
+      key: 'width',
+      label: 'Width',
+      control: 'knob',
+      ...range('ring-mod', 'width'),
+      step: 0.01,
       defaultValue: 0.3,
       formatValue: percent,
-      description: 'Saturation/drive. Adds grit before or inside the effect.',
+      description: 'Spreads the effect between left and right. 0 is mono.',
     },
     {
       key: 'mix',
@@ -1332,21 +1357,32 @@ export const EFFECT_PARAM_SCHEMAS: Record<EffectKind, ParamFieldSchema[]> = {
       key: 'time',
       label: 'Time',
       control: 'knob',
+      visible: (v) => !isTempoSynced(v),
       ...range('granular-delay', 'time'),
-      step: 10,
+      step: 1,
       defaultValue: 400,
       formatValue: msRaw,
-      description: 'Base time/delay. Sets repeat/spacing.',
+      description:
+        'How long until the sound comes back. With Freeze on, it sets how much sound is held, up to 600 ms.',
+    },
+    {
+      key: TEMPO_SYNC_KEY,
+      label: 'Sync',
+      control: 'select',
+      options: TEMPO_SYNC_OPTIONS,
+      defaultValue: 'off',
+      description: 'Lock Time to the global tempo (header BPM). Off = free-running.',
     },
     {
       key: 'grain_size',
       label: 'Grain Size',
       control: 'knob',
+      taper: 'log',
       ...range('granular-delay', 'grain_size'),
-      step: 5,
+      step: 1,
       defaultValue: 80,
       formatValue: msRaw,
-      description: 'Grain window length. Small = grainy, large = smooth.',
+      description: 'Length of each piece of sound. Short is choppy, long is smooth.',
     },
     {
       key: 'density',
@@ -1354,9 +1390,9 @@ export const EFFECT_PARAM_SCHEMAS: Record<EffectKind, ParamFieldSchema[]> = {
       control: 'knob',
       ...range('granular-delay', 'density'),
       step: 1,
-      defaultValue: 8,
+      defaultValue: 25,
       formatValue: hz,
-      description: 'Grains per second. Higher = denser cloud.',
+      description: 'Grains per second. Low leaves gaps between short grains, high fills them.',
     },
     {
       key: 'pitch',
@@ -1365,8 +1401,9 @@ export const EFFECT_PARAM_SCHEMAS: Record<EffectKind, ParamFieldSchema[]> = {
       ...range('granular-delay', 'pitch'),
       step: 1,
       defaultValue: 0,
-      formatValue: plain,
-      description: 'Pitch shift in semitones.',
+      formatValue: semisWhole,
+      description:
+        'Shifts the grains in semitones. Every repeat shifts again, so with Feedback up they climb or fall.',
     },
     {
       key: 'jitter',
@@ -1374,9 +1411,9 @@ export const EFFECT_PARAM_SCHEMAS: Record<EffectKind, ParamFieldSchema[]> = {
       control: 'knob',
       ...range('granular-delay', 'jitter'),
       step: 0.01,
-      defaultValue: 0.2,
+      defaultValue: 0.1,
       formatValue: percent,
-      description: 'Random scatter between grains. 0 = tight, 1 = loose.',
+      description: 'Scatters the grains around Time. 0 is a clean echo, 100% a loose cloud.',
     },
     {
       key: 'feedback',
@@ -1386,7 +1423,7 @@ export const EFFECT_PARAM_SCHEMAS: Record<EffectKind, ParamFieldSchema[]> = {
       step: 0.01,
       defaultValue: 0.3,
       formatValue: percent,
-      description: 'Regeneration around the effect. Adds thickness or resonance.',
+      description: 'How much of each repeat comes round again. It always fades away.',
     },
     {
       key: 'spread',
@@ -1396,7 +1433,7 @@ export const EFFECT_PARAM_SCHEMAS: Record<EffectKind, ParamFieldSchema[]> = {
       step: 0.01,
       defaultValue: 0.5,
       formatValue: percent,
-      description: 'Stereo spread of grains/repeats.',
+      description: 'Places the grains between left and right, and moves repeats across.',
     },
     {
       key: 'character',
@@ -1406,18 +1443,18 @@ export const EFFECT_PARAM_SCHEMAS: Record<EffectKind, ParamFieldSchema[]> = {
       step: 0.01,
       defaultValue: 0,
       formatValue: percent,
-      description: 'Tone/character model. Changes saturation and response.',
+      description: 'Makes each repeat darker and rougher than the one before.',
     },
     {
       key: 'freeze',
       label: 'Freeze',
-      control: 'select',
-      options: [
-        { value: 'off', label: 'Off' },
-        { value: 'on', label: 'On' },
-      ],
-      defaultValue: 'off',
-      description: 'Freeze when On: loops current buffer infinitely.',
+      control: 'toggle',
+      buttonLabel: 'On',
+      ariaLabel: 'Freeze the sound',
+      ...range('granular-delay', 'freeze'),
+      defaultValue: 0,
+      description:
+        'Holds the last sound you played for as long as it is on, so you can play over it.',
     },
     {
       key: 'mix',
@@ -1426,9 +1463,9 @@ export const EFFECT_PARAM_SCHEMAS: Record<EffectKind, ParamFieldSchema[]> = {
       min: 0,
       max: 1,
       step: 0.01,
-      defaultValue: 0.3,
+      defaultValue: 0.4,
       formatValue: percent,
-      description: 'Dry/wet blend. 0 = dry, 1 = fully wet.',
+      description: 'Effect level on top of your dry signal. 100% is the effect alone.',
     },
   ],
   rotary: [
@@ -1956,7 +1993,6 @@ const msOrS = (v: number) =>
 const seconds = (v: number) => (v < 1 ? `${Math.round(v * 1000)}ms` : `${v.toFixed(2)}s`)
 const onOffFmt = (v: number) => (v >= 0.5 ? 'On' : 'Off')
 const kbdFmt = (v: number) => ['Off', '1/3', '2/3', 'Full'][Math.round(v * 3)] ?? percent(v)
-const semisWhole = (v: number) => `${Math.round(v)}st`
 const dbFmt = (v: number) => `${v > 0 ? '+' : ''}${v.toFixed(1)}dB`
 const modMixFmt = (v: number) =>
   v <= 0.01 ? 'Osc 3' : v >= 0.99 ? 'Noise' : `${Math.round((1 - v) * 100)}/${Math.round(v * 100)}`

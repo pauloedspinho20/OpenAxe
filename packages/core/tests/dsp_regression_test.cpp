@@ -195,6 +195,8 @@ std::vector<Case> BuildCases() {
 
   add("ring-mod/clean", BlockKind::kRingMod, {{"frequency", 500.0f}, {"drive", 0.0f}, {"mix", 1.0f}});
   add("ring-mod/driven", BlockKind::kRingMod, {{"frequency", 1500.0f}, {"drive", 0.8f}, {"mix", 1.0f}});
+  add("ring-mod/tremolo-wide", BlockKind::kRingMod,
+      {{"frequency", 5.0f}, {"drive", 0.3f}, {"tone", 3000.0f}, {"width", 1.0f}, {"mix", 1.0f}});
 
   add("filter/wah", BlockKind::kFilter,
       {{"type", 0.0f}, {"frequency", 800.0f}, {"q", 4.0f}, {"mix", 1.0f}});
@@ -209,8 +211,11 @@ std::vector<Case> BuildCases() {
       {{"mode", 1.0f}, {"pitch", 7.0f}, {"mix", 1.0f}});
 
   add("granular-delay/default", BlockKind::kGranularDelay,
-      {{"time", 300.0f}, {"grain_size", 80.0f}, {"density", 12.0f}, {"feedback", 0.4f},
+      {{"time", 300.0f}, {"grain_size", 80.0f}, {"density", 25.0f}, {"feedback", 0.4f},
        {"mix", 1.0f}});
+  add("granular-delay/shimmer", BlockKind::kGranularDelay,
+      {{"time", 200.0f}, {"grain_size", 120.0f}, {"density", 25.0f}, {"pitch", 12.0f},
+       {"jitter", 0.1f}, {"feedback", 0.6f}, {"character", 0.5f}, {"mix", 1.0f}});
 
   add("rotary/fast", BlockKind::kRotary,
       {{"speed", 2.0f}, {"drive", 0.3f}, {"mix", 1.0f}});
